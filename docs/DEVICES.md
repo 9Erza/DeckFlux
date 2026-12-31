@@ -43,7 +43,8 @@ Protocol version 1 of the same family; constants learned from
 [4ndv/opendeck-akp153](https://github.com/4ndv/opendeck-akp153) (GPL-3.0). Keys take 85×85 JPEG,
 rotated 90° and mirrored both ways. Slots count down each column starting at the right one, and a
 key's input code is its slot plus one. A key reports its press only, so it cannot be held: use a
-double press. The three small side screens of the original 293S are left dark. No keep-alive is
+double press. The narrow screen beside the keys (three slots on the original 293S) is left dark. Images
+show upright on the FHOU (checked from a photo). No keep-alive is
 sent.
 
 To check by hand: every key shows its own image upright, each press lights the matching key in

@@ -33,4 +33,6 @@ AKP05E and the computer:
 
 - Let a profile that follows a program name the deck it applies to.
 - Clear the FHOU screens on quit.
+- Use the narrow screen beside the FHOU keys (slots 15-17 of the protocol), for example for a clock
+  or volume levels.
 - Twitch actions (needs an application registered by the owner).

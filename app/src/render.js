@@ -27,6 +27,8 @@ export async function renderImage(binding, [width, height]) {
   // The screens are small: keep a margin, and give a lone label or icon more room.
   const margin = width * 0.08;
   const room = width - 2 * margin;
+  // The lower edge of a key cap hides the bottom of its screen.
+  const foot = height * 0.14;
   const position = style.position ?? (icon || isTile(action) ? "bottom" : "middle");
   const scaleText = { small: 0.8, large: 1.3 }[style.size] ?? 1;
   let font = Math.round(height * (icon ? 0.17 : 0.24) * scaleText);
@@ -50,7 +52,7 @@ export async function renderImage(binding, [width, height]) {
       const h = image.height * scale;
       g.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
     } else {
-      const space = lines.length && position !== "middle" ? height - textHeight - margin : height;
+      const space = lines.length && position !== "middle" ? height - textHeight - (position === "bottom" ? foot : margin) : height;
       // The cup is a full-colour drawing and may be bigger than a line icon.
       const fraction = icon === "lucide:cup" ? 0.8 : builtIn ? 0.62 : 0.86;
       const box = Math.min(width, space) * fraction;
@@ -68,7 +70,7 @@ export async function renderImage(binding, [width, height]) {
     const top = {
       top: margin,
       middle: (height - textHeight) / 2,
-      bottom: height - margin - textHeight,
+      bottom: height - foot - textHeight,
     }[position];
     // An outline keeps the text readable on top of a picture.
     g.lineWidth = font / 6;
