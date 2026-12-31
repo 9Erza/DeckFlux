@@ -347,7 +347,7 @@
       </select>
       <details
         onfocusout={() => (confirming = "")}
-        ontoggle={(e) => e.target.open && invoke("open_programs").then((list) => (programs = list))}
+        ontoggle={(e) => e.target.open && invoke("open_programs").then((l) => (programs = l.filter((p) => p !== "deckflux.exe")))}
       >
         <summary aria-label={t("app.profileOptions")} title={t("app.profileOptions")}>⋯</summary>
         <div class="menu">
