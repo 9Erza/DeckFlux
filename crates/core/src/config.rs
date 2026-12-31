@@ -1,0 +1,116 @@
+use std::{collections::BTreeMap, fmt, fs, io, io::Write, path::Path};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{ActionRef, Control};
+
+const VERSION: u32 = 1;
+pub const ROOT_FOLDER: &str = "root";
+
+pub type Controls = BTreeMap<Control, Binding>;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Binding {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action: Option<ActionRef>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Profile {
+    pub name: String,
+    /// Folder id to its bindings. [`ROOT_FOLDER`] is shown first.
+    pub folders: BTreeMap<String, Controls>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Config {
+    pub version: u32,
+    pub brightness: u8,
+    pub active_profile: String,
+    /// Profile id to profile.
+    pub profiles: BTreeMap<String, Profile>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        let profile = Profile {
+            name: "Default".into(),
+            folders: BTreeMap::from([(ROOT_FOLDER.into(), Controls::new())]),
+        };
+        Self {
+            version: VERSION,
+            brightness: 60,
+            active_profile: "default".into(),
+            profiles: BTreeMap::from([("default".into(), profile)]),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum ConfigError {
+    Io(io::Error),
+    Parse(serde_json::Error),
+    /// Written by a newer DeckFlux; loading and saving it would lose data.
+    NewerVersion(u32),
+}
+
+impl fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Io(e) => write!(f, "configuration file: {e}"),
+            Self::Parse(e) => write!(f, "invalid configuration: {e}"),
+            Self::NewerVersion(v) => write!(f, "configuration version {v} is newer than {VERSION}"),
+        }
+    }
+}
+
+impl std::error::Error for ConfigError {}
+
+impl From<io::Error> for ConfigError {
+    fn from(e: io::Error) -> Self {
+        Self::Io(e)
+    }
+}
+
+impl From<serde_json::Error> for ConfigError {
+    fn from(e: serde_json::Error) -> Self {
+        Self::Parse(e)
+    }
+}
+
+impl Config {
+    /// A missing file gives the default configuration. Any other problem is an
+    /// error, so a damaged file is never silently replaced.
+    pub fn load(path: &Path) -> Result<Self, ConfigError> {
+        let text = match fs::read_to_string(path) {
+            Ok(text) => text,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) => return Err(e.into()),
+        };
+        let value: serde_json::Value = serde_json::from_str(&text)?;
+        if let Some(version) = value["version"].as_u64()
+            && version > u64::from(VERSION)
+        {
+            return Err(ConfigError::NewerVersion(version as u32));
+        }
+        Ok(serde_json::from_value(value)?)
+    }
+
+    /// Writes a temporary file first, so a crash cannot leave a half-written configuration.
+    pub fn save(&self, path: &Path) -> Result<(), ConfigError> {
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let temp = path.with_extension("json.tmp");
+        let mut file = fs::File::create(&temp)?;
+        file.write_all(&serde_json::to_vec_pretty(self)?)?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temp, path)?;
+        Ok(())
+    }
+}

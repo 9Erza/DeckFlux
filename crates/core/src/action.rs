@@ -1,0 +1,74 @@
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+/// An action as stored in the configuration. It is referenced by id and version
+/// so that actions from future plugins survive a load and save untouched.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ActionRef {
+    pub id: String,
+    pub version: u32,
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub params: Value,
+}
+
+/// The built-in actions, all at version 1.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(tag = "id", content = "params", rename_all = "snake_case")]
+pub enum Action {
+    /// Keys pressed together, modifiers first, for example `["ctrl", "shift", "m"]`.
+    Hotkey {
+        keys: Vec<String>,
+    },
+    Text {
+        text: String,
+    },
+    Run {
+        program: String,
+        #[serde(default)]
+        args: Vec<String>,
+    },
+    /// A URL or a file path, opened with the system default application.
+    Open {
+        target: String,
+    },
+    Media {
+        command: Media,
+    },
+    SwitchProfile {
+        profile: String,
+    },
+    OpenFolder {
+        folder: String,
+    },
+    Back,
+    Sequence {
+        steps: Vec<ActionRef>,
+        #[serde(default)]
+        delay_ms: u64,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Media {
+    PlayPause,
+    Next,
+    Previous,
+    VolumeUp,
+    VolumeDown,
+    Mute,
+}
+
+impl ActionRef {
+    /// Returns `None` for an unknown id, a newer version or invalid parameters.
+    pub fn resolve(&self) -> Option<Action> {
+        if self.version != 1 {
+            return None;
+        }
+        let mut value = json!({ "id": self.id });
+        if !self.params.is_null() {
+            value["params"] = self.params.clone();
+        }
+        serde_json::from_value(value).ok()
+    }
+}
