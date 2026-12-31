@@ -1,0 +1,58 @@
+# Shared agent instructions, lock files, and example configuration are tracked
+# on purpose. Do not ignore them.
+
+# Windows
+Thumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# macOS
+.DS_Store
+._*
+
+# Linux
+.directory
+.Trash-*/
+
+# IDEs and editors
+.idea/
+*.iml
+.vs/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/settings.json
+!.vscode/tasks.json
+*.code-workspace
+*.sublime-workspace
+*.swp
+*~
+
+# Temporary files, logs, and caches
+*.tmp
+*.bak
+*.log
+.cache/
+
+# Environment files and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Rust build artifacts (Cargo.lock is tracked)
+target/
+*.rs.bk
+*.pdb
+
+# Local AI tool data
+.claude/settings.local.json
+.claude/worktrees/
+CLAUDE.local.md
+AGENTS.override.md
+.aider.chat.history.md
+.aider.input.history
+.aider.tags.cache*/
