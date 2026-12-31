@@ -13,7 +13,8 @@ First version meant for other people.
 - Undo in the editor, and decks that go dark after a while.
 - The narrow screen beside the FHOU keys, and names for your decks.
 - A reworked look of the editor, which shows live values and what you press on the deck.
-- Live tiles for how full the system drive is, and for graphics card load and temperature.
+- Live tiles for how full the system drive is, and for graphics card load and temperature
+  and network speed.
 - Live tiles, pages, folders, profiles that follow the active program, export and import.
 - English and Polish interface.
 

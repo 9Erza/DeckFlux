@@ -157,6 +157,32 @@ pub fn gpu_temperature() -> Option<u8> {
     None
 }
 
+/// Network traffic of the busiest connection, so that a VPN is not counted twice.
+#[derive(Default)]
+pub struct Network(Option<(sysinfo::Networks, std::time::Instant)>);
+
+impl Network {
+    /// Bytes a second received and sent since the previous call, so the first
+    /// one returns `None`.
+    pub fn read(&mut self) -> Option<(u64, u64)> {
+        let Some((networks, since)) = &mut self.0 else {
+            self.0 = Some((
+                sysinfo::Networks::new_with_refreshed_list().ok()?,
+                std::time::Instant::now(),
+            ));
+            return None;
+        };
+        networks.refresh(true);
+        let seconds = since.elapsed().as_secs_f64().max(0.1);
+        *since = std::time::Instant::now();
+        let most = |of: fn(&sysinfo::NetworkData) -> u64| {
+            let bytes = networks.values().map(of).max().unwrap_or(0);
+            (bytes as f64 / seconds) as u64
+        };
+        Some((most(|n| n.received()), most(|n| n.transmitted())))
+    }
+}
+
 /// Percent of the system drive in use.
 pub fn disk_used() -> Option<u8> {
     let root = std::env::var("SystemDrive").map_or_else(|_| "/".into(), |d| format!("{d}\\"));

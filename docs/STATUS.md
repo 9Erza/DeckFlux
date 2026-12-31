@@ -37,7 +37,7 @@ AKP05E and the computer:
 
 ## Ideas for next time
 
-- More live tiles: network speed, video memory, fan and power; a 60-second graph or a ring as tile
+- More live tiles: video memory, fan and power; a 60-second graph or a ring as tile
   styles. CPU temperature needs a kernel driver, so it is left out.
 - Let a profile that follows a program name the deck it applies to.
 - Clear the FHOU screens on quit.

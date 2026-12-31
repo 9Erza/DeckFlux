@@ -397,6 +397,8 @@
       <option value="disk">{commandTitle("monitor", "disk")}</option>
       <option value="gpu">{commandTitle("monitor", "gpu")}</option>
       <option value="gpu_temp">{commandTitle("monitor", "gpu_temp")}</option>
+      <option value="download">{commandTitle("monitor", "download")}</option>
+      <option value="upload">{commandTitle("monitor", "upload")}</option>
     </select>
   </label>
 {:else if action?.id === "counter"}

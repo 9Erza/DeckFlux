@@ -363,6 +363,10 @@ fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> 
         Tile::Timer { time, .. } => duration(time),
         Tile::Counter(count) => count.to_string(),
         Tile::Monitor(Stat::Disk) => load.disk().map_or_else(|| "-".into(), |p| format!("{p}%")),
+        Tile::Monitor(stat @ (Stat::Download | Stat::Upload)) => match load.network() {
+            Some((down, up)) => speed(if stat == Stat::Download { down } else { up }),
+            None => "-".into(),
+        },
         Tile::Monitor(Stat::Gpu) => load.gpu().map_or_else(|| "-".into(), |p| format!("{p}%")),
         Tile::Monitor(Stat::GpuTemp) => {
             load.gpu_temp().map_or_else(|| "-".into(), |t| format!("{t}°C"))
@@ -389,6 +393,14 @@ fn duration(time: Duration) -> String {
     }
 }
 
+/// Bytes a second in the largest unit that keeps the number short.
+fn speed(bytes: u64) -> String {
+    match bytes {
+        1_000_000.. => format!("{:.1} MB/s", bytes as f64 / 1e6),
+        _ => format!("{} kB/s", bytes / 1000),
+    }
+}
+
 /// The last reading if it is younger than `seconds`, else a new one.
 fn cached(
     last: &mut Option<(Instant, Option<u8>)>,
@@ -412,6 +424,8 @@ struct Load {
     last: Option<(Instant, Option<(u8, u8)>)>,
     drive: Option<(Instant, Option<u8>)>,
     card: deckflux_platform::Gpu,
+    network: deckflux_platform::Network,
+    traffic: Option<(Instant, Option<(u64, u64)>)>,
     busy: Option<(Instant, Option<u8>)>,
     heat: Option<(Instant, Option<u8>)>,
 }
@@ -420,6 +434,17 @@ impl Load {
     /// The drive fills slowly and costs more to ask, so every ten seconds.
     fn disk(&mut self) -> Option<u8> {
         cached(&mut self.drive, 10, deckflux_platform::disk_used)
+    }
+
+    fn network(&mut self) -> Option<(u64, u64)> {
+        match self.traffic {
+            Some((at, value)) if at.elapsed() < Duration::from_secs(2) => value,
+            _ => {
+                let value = self.network.read();
+                self.traffic = Some((Instant::now(), value));
+                value
+            }
+        }
     }
 
     fn gpu(&mut self) -> Option<u8> {

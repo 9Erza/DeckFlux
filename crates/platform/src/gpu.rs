@@ -148,6 +148,8 @@ mod tests {
     fn show_this_computer() {
         let mut gpu = Gpu::default();
         gpu.usage();
+        let mut network = crate::Network::default();
+        network.read();
         std::thread::sleep(std::time::Duration::from_secs(1));
         for _ in 0..3 {
             let start = std::time::Instant::now();
@@ -159,6 +161,8 @@ mod tests {
                 middle - start,
                 middle.elapsed()
             );
+            let start = std::time::Instant::now();
+            println!("network bytes/s {:?} {:?}", network.read(), start.elapsed());
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
     }

@@ -175,6 +175,9 @@ pub enum Stat {
     /// How busy the graphics card is.
     Gpu,
     GpuTemp,
+    /// Network speed, received and sent.
+    Download,
+    Upload,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]

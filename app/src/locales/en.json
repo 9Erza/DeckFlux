@@ -317,5 +317,9 @@
   "short.ram": "RAM",
   "short.disk": "Disk",
   "short.gpu": "GPU",
-  "short.gpu_temp": "GPU temp."
+  "short.gpu_temp": "GPU temp.",
+  "command.monitor.download": "Download speed",
+  "command.monitor.upload": "Upload speed",
+  "short.download": "Down",
+  "short.upload": "Up"
 }
