@@ -41,6 +41,15 @@
   let newer = $state();
 
   let layout = $derived(deck ?? OFFLINE);
+  // The pictures the deck shows right now, for the folder that is open here.
+  let shown = $derived.by(() => {
+    const prefix = `${config?.active_profile}/${folder}/`;
+    return Object.fromEntries(
+      Object.entries(values)
+        .filter(([button]) => button.startsWith(prefix))
+        .map(([button, picture]) => [button.slice(prefix.length), picture]),
+    );
+  });
   const deckName = (d) => config.deck_names?.[d.id] || d.name;
   let profile = $derived(config?.profiles[config.active_profile]);
   let controls = $derived(profile?.folders[folder] ?? {});
@@ -811,7 +820,7 @@
         profiles={config.profiles}
         {selected}
         {pressed}
-        {values}
+        values={shown}
         onselect={(control) => (selected = control)}
         onmove={move}
         onmenu={openMenu}

@@ -299,9 +299,12 @@ async fn serve(
                     let url = (live || face.level.is_some()).then(|| data_url(&picture)).flatten();
                     let mut shared = app.lock();
                     let values = shared.values.entry(d.id).or_default();
+                    // Pictures of a folder no longer on the deck would go stale.
+                    let folder = face.button.strip_suffix(&control.to_string()).unwrap_or_default();
+                    values.retain(|button, _| button.starts_with(folder));
                     match url {
-                        Some(url) => values.insert(control.to_string(), url),
-                        None => values.remove(&control.to_string()),
+                        Some(url) => values.insert(face.button, url),
+                        None => values.remove(&face.button),
                     };
                 }
                 deck.set_image(screen, picture).await?;
@@ -355,6 +358,8 @@ async fn serve(
 /// Everything a screen shows.
 #[derive(Clone, PartialEq)]
 struct Face {
+    /// The button it belongs to, across profiles and folders.
+    button: String,
     image: Option<String>,
     overlay: Overlay,
     color: [u8; 3],
@@ -406,7 +411,7 @@ fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> 
     }
     let style = binding.and_then(|b| b.style.as_ref());
     let color = tile::color(style.and_then(|s| s["text_color"].as_str()));
-    Face { image, overlay, color, level: None }
+    Face { button: engine.button(control), image, overlay, color, level: None }
 }
 
 /// `4:05`, or `1:02:03` from an hour up. A started second counts, so a countdown

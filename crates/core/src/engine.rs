@@ -241,7 +241,7 @@ impl Engine {
     }
 
     /// Names a button across profiles and folders.
-    fn button(&self, control: Control) -> String {
+    pub fn button(&self, control: Control) -> String {
         let folder = self.view.folders.last().map_or(ROOT_FOLDER, String::as_str);
         format!("{}/{folder}/{control}", self.config.active_profile)
     }

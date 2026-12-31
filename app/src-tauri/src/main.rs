@@ -38,7 +38,7 @@ pub struct Shared {
     pub engine: Engine,
     /// The connected decks, by id.
     pub decks: BTreeMap<&'static str, DeckInfo>,
-    /// What each deck's live tiles read now, by deck and control, for the window.
+    /// The live screens as pictures, by deck and button, for the window.
     pub values: BTreeMap<&'static str, BTreeMap<String, String>>,
     /// Raised when the decks have to be redrawn.
     pub revision: u64,
@@ -143,7 +143,7 @@ fn save_config(
     Ok(())
 }
 
-/// The live tile values on the deck being edited; the window asks while it is shown.
+/// The live screens of the deck being edited, by button; the window asks while it is shown.
 #[tauri::command]
 fn live(app: State<'_, App>) -> BTreeMap<String, String> {
     let shared = app.lock();
