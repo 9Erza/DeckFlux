@@ -8,7 +8,7 @@ export const ACTIONS = {
   brightness: { title: "Deck light", icon: "sun", params: () => ({ step: 10 }) },
   microphone: { title: "Microphone", icon: "mic", params: () => ({ command: "toggle" }) },
   app_volume: { title: "App volume", icon: "volume-up", params: () => ({ program: "", command: "up" }) },
-  audio_output: { title: "Sound output", icon: "headphones", params: () => ({ devices: [] }) },
+  audio_output: { title: "Switch speakers", icon: "headphones", params: () => ({ devices: [] }) },
   close_program: { title: "Close program", icon: "power", params: () => ({ program: "" }) },
   webhook: { title: "Webhook", icon: "webhook", params: () => ({ url: "", body: "" }) },
   toggle: {

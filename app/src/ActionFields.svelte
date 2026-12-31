@@ -207,7 +207,10 @@
     <p>Only programs that are playing sound are listed. Put “Louder” and “Quieter” on a knob.</p>
   {/if}
 {:else if action?.id === "audio_output"}
-  <p>Tick one output to switch to it, or several to cycle between them.</p>
+  <p>
+    Changes where Windows plays sound, for example from speakers to headphones. Tick two
+    devices and each press switches to the other one. Tick one to always switch to it.
+  </p>
   {#each [...new Set([...audio.outputs, ...action.params.devices])] as name (name)}
     <label class="check">
       <input

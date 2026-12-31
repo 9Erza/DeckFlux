@@ -22,6 +22,7 @@
   let clipboard = $state.raw(null);
   let autostart = $state(false);
   let confirming = $state("");
+  let menu = $state.raw(null);
 
   let layout = $derived(deck ?? OFFLINE);
   let profile = $derived(config?.profiles[config.active_profile]);
@@ -165,7 +166,28 @@
     if (clipboard) put(selected, clipboard);
   }
 
+  /** Right click on a control: our own menu instead of the webview's. */
+  function openMenu(control, event) {
+    selected = control;
+    // Opened from the keyboard there is no pointer position, so use the control.
+    const box = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX || box.left;
+    const y = event.clientY || box.bottom;
+    menu = { x: Math.min(x, innerWidth - 180), y: Math.min(y, innerHeight - 130) };
+  }
+
+  function pickFromMenu(action) {
+    menu = null;
+    action();
+  }
+
+  // Only text fields keep the webview menu, for cut and paste.
+  function noBrowserMenu(event) {
+    if (!event.target.closest("input, textarea")) event.preventDefault();
+  }
+
   function keydown(event) {
+    if (event.key === "Escape") menu = null;
     if (event.target.closest("input, textarea, select")) return;
     const command = event.ctrlKey || event.metaKey;
     if (command && event.key === "c") copy();
@@ -238,7 +260,32 @@
   }
 </script>
 
-<svelte:window onkeydown={keydown} />
+<svelte:window
+  onkeydown={keydown}
+  oncontextmenu={noBrowserMenu}
+  onpointerdown={(e) => {
+    if (!e.target.closest(".context")) menu = null;
+  }}
+  onblur={() => (menu = null)}
+/>
+
+{#if menu}
+  <div class="context" role="menu" style:left="{menu.x}px" style:top="{menu.y}px">
+    <button role="menuitem" disabled={!controls[selected]} onclick={() => pickFromMenu(copy)}>
+      <Icon name="copy" size={15} />Copy
+    </button>
+    <button role="menuitem" disabled={!clipboard} onclick={() => pickFromMenu(paste)}>
+      <Icon name="clipboard" size={15} />Paste
+    </button>
+    <button
+      role="menuitem"
+      disabled={!controls[selected]}
+      onclick={() => pickFromMenu(() => put(selected, {}))}
+    >
+      <Icon name="trash" size={15} />Delete
+    </button>
+  </div>
+{/if}
 
 {#if config}
   <div class="app">
@@ -321,8 +368,9 @@
         {selected}
         onselect={(control) => (selected = control)}
         onmove={move}
+        onmenu={openMenu}
       />
-      <p class="hint">Drag to move or swap. Changes reach the deck immediately.</p>
+      <p class="hint">Drag to move or swap, right-click to copy or delete.</p>
     </main>
 
     <aside aria-label="Selected control">
@@ -416,6 +464,29 @@
   .menu .check {
     flex-direction: row;
     align-items: center;
+  }
+  .context {
+    position: fixed;
+    z-index: 2;
+    width: 170px;
+    padding: 0.3rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 12px 32px #000a;
+  }
+  .context button {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    border-color: transparent;
+    background: transparent;
+  }
+  .context button:hover:not(:disabled) {
+    background: var(--control);
   }
   main {
     grid-area: main;

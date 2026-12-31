@@ -51,7 +51,7 @@
   <button class="tool" title="Paste (Ctrl+V)" aria-label="Paste" disabled={!canPaste} onclick={onpaste}>
     <Icon name="clipboard" />
   </button>
-  <button class="tool" title="Clear (Delete)" aria-label="Clear" onclick={onclear}>
+  <button class="tool" title="Delete (Delete key)" aria-label="Delete" onclick={onclear}>
     <Icon name="trash" />
   </button>
 </header>

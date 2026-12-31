@@ -2,7 +2,7 @@
   import Icon from "./Icon.svelte";
   import { controlName, defaultIcon, summary } from "./actions.js";
 
-  let { layout, controls, profiles, selected, onselect, onmove } = $props();
+  let { layout, controls, profiles, selected, onselect, onmove, onmenu } = $props();
 
   const range = (n) => Array.from({ length: n }, (_, i) => i);
   let over = $state("");
@@ -16,6 +16,10 @@
   function drag(control) {
     return {
       draggable: !!controls[control],
+      oncontextmenu: (e) => {
+        e.preventDefault();
+        onmenu(control, e);
+      },
       ondragstart: (e) => e.dataTransfer.setData("text/plain", control),
       ondragover: (e) => {
         e.preventDefault();
