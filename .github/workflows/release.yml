@@ -1,13 +1,18 @@
-# Builds the Windows installer for a version tag, tries it, and puts it into a
-# draft release which a person checks and publishes by hand. The text comes from
+# Builds the Windows installer, tries it, and puts it into a draft release which
+# a person checks and publishes by hand. It starts from a version tag, or by hand
+# with the tag to be, which publishing the draft then creates. The text comes from
 # docs/releases/<tag>.md. macOS is left out until someone has tried it there.
-# Run by hand it only builds and tries the installer.
+# Run by hand without a tag it only builds and tries the installer.
 name: Release
 
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Draft a release for this new tag, for example v0.2.0-alpha.1"
+        required: false
 
 permissions:
   contents: write
@@ -30,16 +35,22 @@ jobs:
         shell: pwsh
         run: ./scripts/smoke.ps1 (Get-Item target/release/bundle/nsis/*-setup.exe).FullName
       - name: Draft the release
-        if: github.ref_type == 'tag'
+        if: github.ref_type == 'tag' || inputs.tag != ''
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
+          # Publishing a draft creates its tag, which starts this once more.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "a release for $TAG exists already"
+            exit 0
+          fi
           cp target/release/bundle/nsis/*-setup.exe .
           sha256sum *-setup.exe > SHA256SUMS.txt
           pre=""
-          case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
-          gh release create "$GITHUB_REF_NAME" --draft $pre --verify-tag \
-            --title "DeckFlux ${GITHUB_REF_NAME#v}" \
-            --notes-file "docs/releases/$GITHUB_REF_NAME.md" \
+          case "$TAG" in *-*) pre="--prerelease" ;; esac
+          gh release create "$TAG" --draft $pre --target "$GITHUB_SHA" \
+            --title "DeckFlux ${TAG#v}" \
+            --notes-file "docs/releases/$TAG.md" \
             *-setup.exe SHA256SUMS.txt THIRD-PARTY-NOTICES.txt

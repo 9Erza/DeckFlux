@@ -3,8 +3,8 @@
 Last updated 2026-12-31. The first public release is `v0.2.0-alpha.1`, Windows only.
 
 To release: set the version in `Cargo.toml`, `tauri.conf.json` and `app/package.json`, write
-`docs/releases/v<version>.md`, push the tag `v<version>`, then check and publish the draft that the
-release workflow makes.
+`docs/releases/v<version>.md`, then either push the tag `v<version>` or run the release workflow by
+hand with that tag. Check and publish the draft it makes.
 
 ## Check by hand
 
