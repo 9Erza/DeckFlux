@@ -212,7 +212,7 @@
   "error.unsupported": "ta funkcja nie działa jeszcze w tym systemie",
   "action.clock": "Zegar",
   "action.timer": "Minutnik",
-  "action.monitor": "CPU / pamięć",
+  "action.monitor": "Obciążenie komputera",
   "group.live": "Kafelki na żywo",
   "fields.seconds": "Pokazuj sekundy",
   "fields.minutes": "Minuty (0 = stoper)",
@@ -309,5 +309,8 @@
   "control.side": "Boczny ekran {n}",
   "inspector.shows": "Pokazuje",
   "app.deckName": "Nazwa tego decka",
-  "app.defaultProfile": "Domyślny"
+  "app.defaultProfile": "Domyślny",
+  "command.monitor.disk": "Zajętość dysku",
+  "command.monitor.gpu": "Karta graficzna (GPU)",
+  "command.monitor.gpu_temp": "Temperatura GPU"
 }

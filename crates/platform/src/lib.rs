@@ -2,6 +2,8 @@
 
 #[cfg(windows)]
 mod audio;
+#[cfg(windows)]
+mod gpu;
 mod home;
 mod obs;
 mod paste;
@@ -133,6 +135,36 @@ impl Load {
         let memory = system.used_memory() * 100 / system.total_memory().max(1);
         Some((system.global_cpu_usage().round() as u8, memory as u8))
     }
+}
+
+#[cfg(windows)]
+pub use gpu::{Gpu, temperature as gpu_temperature};
+
+// shortcut: no card readings outside Windows, add them with macOS support.
+#[cfg(not(windows))]
+#[derive(Default)]
+pub struct Gpu;
+
+#[cfg(not(windows))]
+impl Gpu {
+    pub fn usage(&mut self) -> Option<u8> {
+        None
+    }
+}
+
+#[cfg(not(windows))]
+pub fn gpu_temperature() -> Option<u8> {
+    None
+}
+
+/// Percent of the system drive in use.
+pub fn disk_used() -> Option<u8> {
+    let root = std::env::var("SystemDrive").map_or_else(|_| "/".into(), |d| format!("{d}\\"));
+    let storage = sysinfo::DiskRefreshKind::nothing().with_storage();
+    let disks = sysinfo::Disks::new_with_refreshed_list_specifics(storage).ok()?;
+    let disk = disks.iter().find(|disk| disk.mount_point() == std::path::Path::new(&root))?;
+    let used = disk.total_space().saturating_sub(disk.available_space());
+    Some((used * 100 / disk.total_space().max(1)) as u8)
 }
 
 /// The program an action means, looking up the one in front if asked for.
@@ -425,6 +457,11 @@ mod tests {
         // Nothing listens on this port.
         let error = webhook("http://127.0.0.1:1", "").unwrap_err().to_string();
         assert!(error.starts_with("error.webhook|"), "{error}");
+    }
+
+    #[test]
+    fn reads_the_system_drive() {
+        assert!(disk_used().is_some_and(|percent| percent <= 100));
     }
 
     #[test]

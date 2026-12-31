@@ -362,10 +362,15 @@ fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> 
         }
         Tile::Timer { time, .. } => duration(time),
         Tile::Counter(count) => count.to_string(),
+        Tile::Monitor(Stat::Disk) => load.disk().map_or_else(|| "-".into(), |p| format!("{p}%")),
+        Tile::Monitor(Stat::Gpu) => load.gpu().map_or_else(|| "-".into(), |p| format!("{p}%")),
+        Tile::Monitor(Stat::GpuTemp) => {
+            load.gpu_temp().map_or_else(|| "-".into(), |t| format!("{t}°C"))
+        }
         Tile::Monitor(stat) => match (load.read(), stat) {
             (Some((cpu, _)), Stat::Cpu) => format!("{cpu}%"),
             (Some((_, ram)), Stat::Ram) => format!("{ram}%"),
-            (None, _) => "-".into(),
+            _ => "-".into(),
         },
     });
     let style = binding.and_then(|b| b.style.as_ref());
@@ -384,14 +389,47 @@ fn duration(time: Duration) -> String {
     }
 }
 
-/// Readings of processor and memory, shared by all tiles for a second.
+/// The last reading if it is younger than `seconds`, else a new one.
+fn cached(
+    last: &mut Option<(Instant, Option<u8>)>,
+    seconds: u64,
+    read: impl FnOnce() -> Option<u8>,
+) -> Option<u8> {
+    match *last {
+        Some((at, value)) if at.elapsed() < Duration::from_secs(seconds) => value,
+        _ => {
+            let value = read();
+            *last = Some((Instant::now(), value));
+            value
+        }
+    }
+}
+
+/// What the live tiles of a deck read, each only while one shows it.
 #[derive(Default)]
 struct Load {
     source: deckflux_platform::Load,
     last: Option<(Instant, Option<(u8, u8)>)>,
+    drive: Option<(Instant, Option<u8>)>,
+    card: deckflux_platform::Gpu,
+    busy: Option<(Instant, Option<u8>)>,
+    heat: Option<(Instant, Option<u8>)>,
 }
 
 impl Load {
+    /// The drive fills slowly and costs more to ask, so every ten seconds.
+    fn disk(&mut self) -> Option<u8> {
+        cached(&mut self.drive, 10, deckflux_platform::disk_used)
+    }
+
+    fn gpu(&mut self) -> Option<u8> {
+        cached(&mut self.busy, 2, || self.card.usage())
+    }
+
+    fn gpu_temp(&mut self) -> Option<u8> {
+        cached(&mut self.heat, 2, deckflux_platform::gpu_temperature)
+    }
+
     fn read(&mut self) -> Option<(u8, u8)> {
         match self.last {
             Some((at, value)) if at.elapsed() < Duration::from_secs(1) => value,

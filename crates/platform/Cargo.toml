@@ -13,7 +13,7 @@ enigo = "0.6"
 open = "5"
 serde.workspace = true
 rodio = { version = "0.23", default-features = false, features = ["playback", "flac", "mp3", "mp4", "vorbis", "wav"] }
-sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+sysinfo = { version = "0.40", default-features = false, features = ["disk", "system"] }
 serde_json.workspace = true
 sha2 = "0.11"
 tungstenite = "0.30"
@@ -22,11 +22,13 @@ ureq = "3"
 [target.'cfg(windows)'.dependencies]
 com-policy-config = "0.6"
 windows = { version = "0.61", features = [
+    "Wdk_Graphics_Direct3D",
     "Win32_Devices_FunctionDiscovery",
     "Win32_Foundation",
     "Win32_Media_Audio",
     "Win32_Media_Audio_Endpoints",
     "Win32_System_Com",
+    "Win32_System_Performance",
     "Win32_System_Com_StructuredStorage",
     "Win32_System_SystemInformation",
     "Win32_System_RemoteDesktop",

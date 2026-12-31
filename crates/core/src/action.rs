@@ -170,6 +170,11 @@ pub enum Media {
 pub enum Stat {
     Cpu,
     Ram,
+    /// How full the system drive is.
+    Disk,
+    /// How busy the graphics card is.
+    Gpu,
+    GpuTemp,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]

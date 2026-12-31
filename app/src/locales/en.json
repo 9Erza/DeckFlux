@@ -212,7 +212,7 @@
   "error.unsupported": "this is not supported on this system yet",
   "action.clock": "Clock",
   "action.timer": "Timer",
-  "action.monitor": "CPU / memory",
+  "action.monitor": "Computer load",
   "group.live": "Live tiles",
   "fields.seconds": "Show seconds",
   "fields.minutes": "Minutes (0 = stopwatch)",
@@ -309,5 +309,8 @@
   "control.side": "Side screen {n}",
   "inspector.shows": "Shows",
   "app.deckName": "Name of this deck",
-  "app.defaultProfile": "Default"
+  "app.defaultProfile": "Default",
+  "command.monitor.disk": "System drive used",
+  "command.monitor.gpu": "Graphics card (GPU)",
+  "command.monitor.gpu_temp": "GPU temperature"
 }

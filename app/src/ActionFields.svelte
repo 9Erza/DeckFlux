@@ -394,6 +394,9 @@
     <select value={action.params.source} onchange={(e) => set("source", e.target.value)}>
       <option value="cpu">{commandTitle("monitor", "cpu")}</option>
       <option value="ram">{commandTitle("monitor", "ram")}</option>
+      <option value="disk">{commandTitle("monitor", "disk")}</option>
+      <option value="gpu">{commandTitle("monitor", "gpu")}</option>
+      <option value="gpu_temp">{commandTitle("monitor", "gpu_temp")}</option>
     </select>
   </label>
 {:else if action?.id === "counter"}
