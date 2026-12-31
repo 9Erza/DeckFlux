@@ -292,5 +292,13 @@
   "error.notSound": "Tego pliku DeckFlux nie umie odtworzyć.",
   "error.homeService": "Usługę wpisz jako domena.nazwa, np. light.toggle.",
   "error.homeSetup": "Wpisz adres Home Assistant w ustawieniach.",
-  "error.homeFailed": "Home Assistant: {detail}"
+  "error.homeFailed": "Home Assistant: {detail}",
+  "action.plugin": "Wtyczka",
+  "fields.pluginAction": "Akcja wtyczki",
+  "fields.choosePlugin": "Wybierz…",
+  "fields.pluginHint": "Wtyczka to program działający z Twoimi uprawnieniami. Instaluj tylko te, którym ufasz.",
+  "fields.openPlugins": "Otwórz folder wtyczek",
+  "error.noPlugin": "Ta wtyczka nie jest zainstalowana.",
+  "error.pluginFailed": "Wtyczka: {detail}",
+  "error.pluginSlow": "Wtyczka {detail} działała za długo i została zatrzymana."
 }

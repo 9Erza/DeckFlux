@@ -5,6 +5,8 @@ const go = { id: "switch_profile", version: 1, params: { profile: "a" } };
 const incoming = { a: { name: "Default", apps: ["x.exe"], folders: { root: {
   "key:0": { action: { id: "sequence", version: 1, params: { steps: [run, go] } } } } } } };
 assert.deepEqual(effects(incoming), ["run: calc.exe -x"]);
+const plugin = { id: "plugin", params: { plugin: "hello", action: "greet", values: { who: "Ada" } } };
+assert.deepEqual(effects({ a: { folders: { root: { "key:0": { double_action: plugin } } } } }), ["plugin: hello greet Ada"]);
 const config = { profiles: { a: { name: "Default", folders: { root: {} } } } };
 assert.deepEqual(addProfiles(config, incoming, () => "new"), ["new"]);
 assert.equal(config.profiles.new.name, "Default (2)");

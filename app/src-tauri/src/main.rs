@@ -168,6 +168,23 @@ fn sound_devices() -> Vec<String> {
     deckflux_platform::sound_devices()
 }
 
+/// The plugins installed beside the configuration.
+#[tauri::command(async)]
+fn list_plugins(app: State<'_, App>) -> Vec<deckflux_platform::Plugin> {
+    let folder = app.lock().path.with_file_name("plugins");
+    deckflux_platform::plugins(&folder)
+}
+
+/// Creates the plugins folder if needed and shows it.
+#[tauri::command]
+fn open_plugins(app: State<'_, App>) -> Result<(), String> {
+    let folder = app.lock().path.with_file_name("plugins");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let target = folder.display().to_string();
+    let action = deckflux_core::Action::Open { target };
+    deckflux_platform::execute(&action).map_err(|e| e.to_string())
+}
+
 fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -200,7 +217,9 @@ fn main() {
             read_export,
             check_update,
             open_releases,
-            sound_devices
+            sound_devices,
+            list_plugins,
+            open_plugins
         ])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("config.json");

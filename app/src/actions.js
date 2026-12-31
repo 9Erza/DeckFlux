@@ -14,6 +14,7 @@ export const ACTIONS = {
   page: { icon: "layers", params: () => ({ step: 1 }) },
   sound: { icon: "music", params: () => ({ path: "", device: "" }) },
   home_assistant: { icon: "house", params: () => ({ service: "light.toggle", entity: "" }) },
+  plugin: { icon: "power", params: () => ({ plugin: "", action: "", values: {} }) },
   obs: { icon: "video", params: () => ({ command: "scene", name: "" }) },
   brightness: { icon: "sun", params: () => ({ step: 10 }) },
   microphone: { icon: "mic", params: () => ({ command: "toggle" }) },
@@ -159,6 +160,8 @@ export function summary(action, profiles = {}) {
       return p.path ? p.path.split(/[\\/]/).pop() : t("summary.stopSounds");
     case "home_assistant":
       return p.entity || p.service || fallback;
+    case "plugin":
+      return p.action || fallback;
     case "obs":
       return p.name ? `OBS: ${p.name}` : `OBS: ${commandTitle("obs", p.command)}`;
     case "microphone":

@@ -2,6 +2,7 @@
 
 use std::{
     collections::BTreeMap,
+    path::{Path, PathBuf},
     sync::mpsc::{Sender, channel},
     thread,
     time::{Duration, Instant, SystemTime},
@@ -25,7 +26,10 @@ pub fn start(handle: AppHandle, app: App) {
         for (batch, servers) in queue {
             // A batch that waits gets its own thread, so it holds up no other
             // key. The rest run here, in the order they were pressed.
-            if batch.iter().any(|(delay, _)| *delay > 0) {
+            let slow = |(delay, action): &(u64, Action)| {
+                *delay > 0 || matches!(action, Action::Plugin { .. })
+            };
+            if batch.iter().any(slow) {
                 let window = window.clone();
                 thread::spawn(move || run(batch, &servers, &window));
             } else {
@@ -64,11 +68,14 @@ pub fn start(handle: AppHandle, app: App) {
 struct Servers {
     obs: ObsServer,
     home: HomeAssistantServer,
+    plugins: PathBuf,
 }
 
 impl Servers {
-    fn of(config: &Config) -> Self {
+    /// Plugins live beside the configuration file.
+    fn of(config: &Config, path: &Path) -> Self {
         Self {
+            plugins: path.with_file_name("plugins"),
             obs: config.obs.clone().unwrap_or_default(),
             home: config.home_assistant.clone().unwrap_or_default(),
         }
@@ -83,6 +90,9 @@ fn run(batch: Actions, servers: &Servers, window: &AppHandle) {
             Action::Obs { command, name } => deckflux_platform::obs(&servers.obs, *command, name),
             Action::HomeAssistant { service, entity } => {
                 deckflux_platform::home_assistant(&servers.home, service, entity)
+            }
+            Action::Plugin { plugin, action, values } => {
+                deckflux_platform::run_plugin(&servers.plugins, plugin, action, values)
             }
             other => deckflux_platform::execute(other),
         };
@@ -340,7 +350,7 @@ fn act(
         }
         let changed = switched || dimmed || before.as_ref() != shared.engine.visible();
         shared.dirty |= changed;
-        let servers = Servers::of(shared.engine.config());
+        let servers = Servers::of(shared.engine.config(), &shared.path);
         (batch, servers, changed)
     };
     if changed {

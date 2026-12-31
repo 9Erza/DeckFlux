@@ -5,6 +5,8 @@ mod audio;
 mod home;
 mod obs;
 mod paste;
+mod plugin;
+pub use plugin::{Plugin, plugins, run_plugin};
 mod sound;
 pub use home::home_assistant;
 pub use sound::sound_devices;
@@ -62,6 +64,7 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         // Needs the server settings, so it has its own function.
         | Action::Obs { .. }
         | Action::HomeAssistant { .. }
+        | Action::Plugin { .. }
         | Action::Sequence { .. } => {}
     }
     Ok(())

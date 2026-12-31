@@ -15,7 +15,7 @@
     live: ["clock", "timer", "monitor", "counter"],
     streaming: ["obs", "sound", "home_assistant"],
     deck: ["open_folder", "back", "page", "switch_profile", "brightness"],
-    advanced: ["sequence", "toggle", "webhook"],
+    advanced: ["sequence", "toggle", "webhook", "plugin"],
   };
 
   // Sequences and toggles cannot be nested in the editor.
@@ -55,6 +55,11 @@
       obs = { scenes: [], inputs: [], error: errorText(e) };
     }
   }
+
+  let plugins = $state.raw([]);
+  $effect(() => {
+    if (action?.id === "plugin") invoke("list_plugins").then((list) => (plugins = list));
+  });
 
   let soundDevices = $state.raw([]);
   $effect(() => {
@@ -329,6 +334,39 @@
     <input placeholder="light.desk" value={action.params.entity} onchange={(e) => set("entity", e.target.value.trim())} />
   </label>
   <p>{t("fields.homeHint")}</p>
+{:else if action?.id === "plugin"}
+  {@const plugin = plugins.find((p) => p.id === action.params.plugin)}
+  {@const chosen = plugin?.actions.find((a) => a.id === action.params.action)}
+  <label>
+    {t("fields.pluginAction")}
+    <select
+      value={chosen ? `${plugin.id}/${chosen.id}` : ""}
+      onchange={(e) => {
+        const [plugin, id] = e.target.value.split("/");
+        onchange({ ...action, params: { plugin, action: id ?? "", values: {} } });
+      }}
+    >
+      <option value="">{t("fields.choosePlugin")}</option>
+      {#each plugins as p (p.id)}
+        <optgroup label={p.name}>
+          {#each p.actions as a (a.id)}
+            <option value="{p.id}/{a.id}">{a.name}</option>
+          {/each}
+        </optgroup>
+      {/each}
+    </select>
+  </label>
+  {#each chosen?.fields ?? [] as field (field.id)}
+    <label>
+      {field.label}
+      <input
+        value={action.params.values[field.id] ?? ""}
+        onchange={(e) => set("values", { ...action.params.values, [field.id]: e.target.value })}
+      />
+    </label>
+  {/each}
+  <p>{t("fields.pluginHint")}</p>
+  <button onclick={() => invoke("open_plugins")}>{t("fields.openPlugins")}</button>
 {:else if action?.id === "clock"}
   <label class="check">
     <input type="checkbox" checked={action.params.seconds} onchange={(e) => set("seconds", e.target.checked)} />

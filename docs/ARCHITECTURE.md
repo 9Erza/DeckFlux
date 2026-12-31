@@ -13,7 +13,8 @@ The core imports no Tauri, operating system or HID library.
 
 - **Actions are referenced by id and version.** An unknown action is kept as it is when
   the configuration is saved, so plugins can be added later without migrating profiles.
-  Plugins and integrations are not part of the MVP.
+  Built-in integrations came first; [plugins](PLUGINS.md) are separate programs started per
+  press, so they cost nothing while unused and cannot crash DeckFlux.
 - **The window renders key images** (icon and label) and stores them in the configuration
   as PNG data URLs. The device loop only rotates and sends them, so it needs no font
   rendering and works while the window is closed.

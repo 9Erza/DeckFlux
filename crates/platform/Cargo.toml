@@ -11,6 +11,7 @@ arboard = "3"
 base64 = "0.22"
 enigo = "0.6"
 open = "5"
+serde.workspace = true
 rodio = { version = "0.23", default-features = false, features = ["playback", "flac", "mp3", "mp4", "vorbis", "wav"] }
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 serde_json.workspace = true

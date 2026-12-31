@@ -292,5 +292,13 @@
   "error.notSound": "This file is not a sound DeckFlux can play.",
   "error.homeService": "Write the service as domain.name, for example light.toggle.",
   "error.homeSetup": "Enter the Home Assistant address in settings.",
-  "error.homeFailed": "Home Assistant: {detail}"
+  "error.homeFailed": "Home Assistant: {detail}",
+  "action.plugin": "Plugin",
+  "fields.pluginAction": "Plugin action",
+  "fields.choosePlugin": "Choose…",
+  "fields.pluginHint": "A plugin is a program that runs with your rights. Install only ones you trust.",
+  "fields.openPlugins": "Open the plugins folder",
+  "error.noPlugin": "This plugin is not installed.",
+  "error.pluginFailed": "Plugin: {detail}",
+  "error.pluginSlow": "The plugin {detail} took too long and was stopped."
 }

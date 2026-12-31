@@ -116,6 +116,13 @@ pub enum Action {
         #[serde(default)]
         entity: String,
     },
+    /// An action of a plugin installed on this computer.
+    Plugin {
+        plugin: String,
+        action: String,
+        #[serde(default)]
+        values: std::collections::BTreeMap<String, String>,
+    },
     Mouse {
         command: Mouse,
     },

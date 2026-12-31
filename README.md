@@ -33,6 +33,7 @@ On Windows, with the AJAZZ AKP05E:
 - Live tiles: clock, timer and stopwatch, processor and memory use.
 - OBS Studio: scenes, recording, streaming, muting a source, virtual camera and replay.
 - A soundboard and Home Assistant.
+- Experimental [plugins](docs/PLUGINS.md) in any language.
 - Pages turned by swiping the touch strip, and a press counter.
 - Export and import of profiles, with a list of what an imported file can do, and daily backups.
 - Profiles, folders, custom icons, labels and colours, and ready-made buttons.
@@ -43,8 +44,8 @@ The application is built with a Rust core and a Tauri 2 and Svelte 5 interface. 
 ## Planned
 
 - Support for more devices.
-- macOS verification on real hardware, then installers.
-- A plugin system. Interoperability with Stream Deck-style plugins may be explored where technically and legally feasible; existing Elgato plugins are **not supported**.
+- macOS verification on real hardware, then published installers.
+- More integrations, and interoperability with Stream Deck-style plugins where technically and legally feasible; existing Elgato plugins are **not supported**.
 
 ## Compatibility
 

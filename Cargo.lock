@@ -960,6 +960,7 @@ dependencies = [
  "enigo",
  "open",
  "rodio",
+ "serde",
  "serde_json",
  "sha2",
  "sysinfo",
