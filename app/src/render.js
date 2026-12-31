@@ -12,8 +12,15 @@ export async function renderImage(binding, [width, height]) {
 
   const canvas = Object.assign(document.createElement("canvas"), { width, height });
   const g = canvas.getContext("2d");
-  g.fillStyle = color ?? DEFAULT_COLOR;
+  // The background is a rounded tile. The screens cannot show transparency, so
+  // the corners around it are black, like the deck itself.
+  g.fillStyle = DEFAULT_COLOR;
   g.fillRect(0, 0, width, height);
+  g.beginPath();
+  g.roundRect(0, 0, width, height, Math.min(width, height) * 0.2);
+  g.fillStyle = color ?? DEFAULT_COLOR;
+  g.fill();
+  g.clip();
 
   // The screens are small: keep a margin, and give a lone label or icon more room.
   const margin = width * 0.08;
@@ -42,7 +49,9 @@ export async function renderImage(binding, [width, height]) {
       g.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
     } else {
       const space = lines.length && position !== "middle" ? height - textHeight - margin : height;
-      const box = Math.min(width, space) * (builtIn ? 0.62 : 0.86);
+      // The cup is a full-colour drawing and may be bigger than a line icon.
+      const fraction = icon === "lucide:cup" ? 0.8 : builtIn ? 0.62 : 0.86;
+      const box = Math.min(width, space) * fraction;
       const scale = box / Math.max(image.width, image.height);
       const w = image.width * scale;
       const h = image.height * scale;

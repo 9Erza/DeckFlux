@@ -68,10 +68,8 @@ impl Default for Config {
 /// which the user can change or remove like any other.
 fn starter_controls() -> Controls {
     let support = Binding {
-        label: "Buy me a coffee".into(),
-        icon: Some("lucide:buymeacoffee".into()),
+        icon: Some("lucide:cup".into()),
         color: Some("#ffdd00".into()),
-        style: Some(json!({ "text_color": "#000000", "icon_color": "#000000" })),
         action: Some(ActionRef {
             id: "open".into(),
             version: 1,

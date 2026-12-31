@@ -21,8 +21,8 @@ The core imports no Tauri, operating system or HID library.
   stored in the configuration as `lucide:<name>`.
 - **A key may have a second action for holding it** (500 ms). Such a key acts on release.
   Knobs and the strip report no release, so they have one action.
-- **A new installation has one "Buy me a coffee" key**, removable like any other. Its mark
-  comes from Simple Icons (CC0); the name and logo are trademarks of their owner.
+- **A new installation has one "Buy me a coffee" key**, removable like any other. Its cup
+  (`app/src/cup.svg`) is DeckFlux's own drawing, not the service's logo.
 - **Closing the window destroys the webview.** The device loop keeps running in the tray.
 - The configuration is `config.json` in the Tauri application config directory. A file
   that cannot be read, or has a newer version, is never overwritten.

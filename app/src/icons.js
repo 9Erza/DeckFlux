@@ -1,6 +1,6 @@
-// Lucide icons (ISC licence), bundled with the app so it works offline, and the
-// Buy Me a Coffee mark from Simple Icons (CC0; the trademark is its owner's).
-import coffeeBrand from "simple-icons/icons/buymeacoffee.svg?raw";
+// Lucide icons (ISC licence), bundled with the app so it works offline,.
+// cup.svg is DeckFlux's own drawing.
+import cup from "./cup.svg?raw";
 import calculator from "lucide-static/icons/calculator.svg?raw";
 import mouse from "lucide-static/icons/mouse.svg?raw";
 import appWindow from "lucide-static/icons/app-window.svg?raw";
@@ -45,8 +45,6 @@ import volumeDown from "lucide-static/icons/volume-1.svg?raw";
 import volumeUp from "lucide-static/icons/volume-2.svg?raw";
 import mute from "lucide-static/icons/volume-x.svg?raw";
 
-const buymeacoffee = coffeeBrand.replace("<svg ", '<svg width="24" height="24" fill="currentColor" ');
-
 /** A binding stores a built-in icon as `lucide:<name>`; names must stay stable. */
 export const ICONS = {
   play, "skip-back": skipBack, "skip-forward": skipForward, "volume-down": volumeDown,
@@ -54,5 +52,5 @@ export const ICONS = {
   monitor, "app-window": appWindow, terminal, code, gamepad, globe, mail, message, search,
   folder, house, undo, layers, "list-ordered": listOrdered, keyboard, type, clipboard, copy,
   settings, power, lock, sun, moon, bell, star, heart, check, ban, trash, mouse, calculator,
-  buymeacoffee,
+  cup,
 };
