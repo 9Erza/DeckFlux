@@ -1,16 +1,20 @@
 # Status and next steps
 
-Last updated 2026-12-31. Version 0.2.0 is prepared and **not released**: publishing it needs the
-owner's yes (push a `v0.2.0` tag, then check and publish the draft release).
+Last updated 2026-12-31. The first public release is `v0.2.0-alpha.1`, Windows only.
+
+To release: set the version in `Cargo.toml`, `tauri.conf.json` and `app/package.json`, write
+`docs/releases/v<version>.md`, push the tag `v<version>`, then check and publish the draft that the
+release workflow makes.
 
 ## Check by hand
 
-Nothing below has been tried by a person yet. Automated tests and the interface do not cover it.
+Seen working by the owner: both decks draw their screens, and the clock on the FHOU side screen
+shows the right time. Nothing below has been confirmed by hand yet.
 
 FHOU deck:
 
 1. Pressing a key runs what that key shows.
-2. The narrow screen beside the keys shows its three fields upright and uncut, top to bottom.
+2. The three fields beside the keys are upright and uncut, top to bottom.
 3. Unplugging and plugging it back draws it again.
 
 AKP05E and the computer:
@@ -44,9 +48,9 @@ Added 2026-12-31 in the cloud, never run on Windows:
 - Profiles that follow a program switch on every connected deck.
 - Sound, program following, locking and idle detection are Windows only (see [MACOS.md](MACOS.md)).
 
-## Before a public release
+## Also check
 
-- Check on Windows that an OBS password or Home Assistant token entered before moves to
+- Check that an OBS password or Home Assistant token entered before moves to
   Credential Manager (entries named `DeckFlux`), and that OBS and Home Assistant still work.
 
 ## Ideas for next time

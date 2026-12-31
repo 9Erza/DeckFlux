@@ -157,6 +157,17 @@ mod tests {
         assert_eq!(disk, config);
     }
 
+    /// Against the real store, which the Windows test machine has.
+    #[cfg(windows)]
+    #[test]
+    fn the_system_store_keeps_a_value() {
+        let name = format!("test-{}", std::process::id());
+        assert!(System.write(&name, "żółć secret"));
+        assert_eq!(System.read(&name).as_deref(), Some("żółć secret"));
+        System.delete(&name);
+        assert_eq!(System.read(&name), None);
+    }
+
     #[test]
     fn leaves_them_in_the_file_when_the_store_refuses() {
         let vault = Memory { broken: true, ..Memory::default() };

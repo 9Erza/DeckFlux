@@ -15,6 +15,7 @@ serde.workspace = true
 rodio = { version = "0.23", default-features = false, features = ["playback", "flac", "mp3", "mp4", "vorbis", "wav"] }
 sysinfo = { version = "0.40", default-features = false, features = ["disk", "network", "system"] }
 serde_json.workspace = true
+semver = "1"
 sha2 = "0.11"
 tungstenite = "0.30"
 ureq = "3"

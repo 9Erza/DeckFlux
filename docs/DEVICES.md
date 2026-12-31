@@ -3,7 +3,7 @@
 | Device | VID:PID | Status |
 |--------|---------|--------|
 | AJAZZ AKP05E | `0300:3004` | images and input verified on Windows 11 |
-| FHOU 15-key deck (Mirabox 293S clone) | `5548:6670` | driver written, screens and keys **not yet checked by eye or hand** |
+| FHOU 15-key deck (Mirabox 293S clone) | `5548:6670` | key images and side screen seen on Windows 11; presses **not yet confirmed** |
 
 ## AJAZZ AKP05E
 
@@ -44,8 +44,8 @@ Protocol version 1 of the same family; constants learned from
 rotated 90° and mirrored both ways. Slots count down each column starting at the right one, and a
 key's input code is its slot plus one. A key reports its press only, so it cannot be held: use a
 double press. The narrow screen beside the keys is driven as three fields (slots 15 to 17, as on the
-original 293S), **not yet checked by eye**. Images
-show upright on the FHOU (checked from a photo). No keep-alive is
+original 293S). Images
+and the clock on the side screen show on the FHOU (checked by the owner). No keep-alive is
 sent.
 
 To check by hand: every key shows its own image upright, each press lights the matching key in

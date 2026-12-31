@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-DeckFlux has no releases yet, so no version currently receives security updates. This section will be updated with the first release.
+DeckFlux is in alpha. Only the newest release and the `main` branch receive fixes.
 
 ## Reporting a vulnerability
 

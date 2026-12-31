@@ -1,5 +1,6 @@
-# Builds the installers for a version tag into a draft release, which a person
-# checks and publishes by hand.
+# Builds the Windows installer for a version tag, tries it, and puts it into a
+# draft release which a person checks and publishes by hand. The text comes from
+# docs/releases/<tag>.md. macOS is left out until someone has tried it there.
 name: Release
 
 on:
@@ -10,23 +11,32 @@ permissions:
   contents: write
 
 jobs:
-  draft:
-    runs-on: ubuntu-latest
-    steps:
-      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --generate-notes
-        env:
-          GH_TOKEN: ${{ github.token }}
-  installers:
-    needs: draft
-    strategy:
-      matrix:
-        os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+  windows:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - run: npm ci && npm run tauri build
+      - run: npm ci && npm test
         working-directory: app
-      - run: gh release upload "$GITHUB_REF_NAME" target/release/bundle/*/DeckFlux*.*[eg]
+      - run: python scripts/notices.py THIRD-PARTY-NOTICES.txt
+      # The licences travel with the program.
+      - run: >-
+          npm run tauri build -- --config
+          '{"bundle":{"resources":{"../../LICENSE":"LICENSE.txt","../../THIRD-PARTY-NOTICES.txt":"THIRD-PARTY-NOTICES.txt"}}}'
+        working-directory: app
+        shell: bash
+      - name: Install and start it
+        shell: pwsh
+        run: ./scripts/smoke.ps1 (Get-Item target/release/bundle/nsis/*-setup.exe).FullName
+      - name: Draft the release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          cp target/release/bundle/nsis/*-setup.exe .
+          sha256sum *-setup.exe > SHA256SUMS.txt
+          pre=""
+          case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" --draft $pre --verify-tag \
+            --title "DeckFlux ${GITHUB_REF_NAME#v}" \
+            --notes-file "docs/releases/$GITHUB_REF_NAME.md" \
+            *-setup.exe SHA256SUMS.txt THIRD-PARTY-NOTICES.txt

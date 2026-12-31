@@ -6,7 +6,7 @@ Instructions for every AI agent working in this repository, regardless of vendor
 
 DeckFlux is a planned open-source desktop application for Elgato Stream Deck devices and similar macro decks. See [README.md](README.md) for goals and status.
 
-- The MVP is in development: a Rust core with a Tauri 2 and Svelte 5 interface. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- Released as an alpha for Windows: a Rust core with a Tauri 2 and Svelte 5 interface. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Device support and what has been verified is listed in [docs/DEVICES.md](docs/DEVICES.md).
 - Hand checks still owed, known limits and next steps are in [docs/STATUS.md](docs/STATUS.md).
 - Checks: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`. Build the interface first (`npm install && npm run build` in `app`), the app crate embeds it. Interface logic is tested with `npm test` there.

@@ -921,7 +921,7 @@ dependencies = [
 
 [[package]]
 name = "deckflux"
-version = "0.2.0"
+version = "0.2.0-alpha.1"
 dependencies = [
  "ab_glyph",
  "base64 0.22.1",
@@ -944,7 +944,7 @@ dependencies = [
 
 [[package]]
 name = "deckflux-core"
-version = "0.2.0"
+version = "0.2.0-alpha.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -952,7 +952,7 @@ dependencies = [
 
 [[package]]
 name = "deckflux-devices"
-version = "0.2.0"
+version = "0.2.0-alpha.1"
 dependencies = [
  "deckflux-core",
  "image",
@@ -962,7 +962,7 @@ dependencies = [
 
 [[package]]
 name = "deckflux-platform"
-version = "0.2.0"
+version = "0.2.0-alpha.1"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -971,6 +971,7 @@ dependencies = [
  "enigo",
  "open",
  "rodio",
+ "semver",
  "serde",
  "serde_json",
  "sha2",
@@ -982,7 +983,7 @@ dependencies = [
 
 [[package]]
 name = "deckflux-probe"
-version = "0.2.0"
+version = "0.2.0-alpha.1"
 dependencies = [
  "image",
  "mirajazz",

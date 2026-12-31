@@ -1,69 +1,105 @@
 # DeckFlux
 
-**A free, open-source macro deck companion for Windows and macOS.**
-
-DeckFlux aims to be an independent, lightweight, and extensible alternative to vendor software for Elgato Stream Deck devices and similar programmable macro decks from other manufacturers.
+DeckFlux is a free, open-source application for Stream Deck-style macro keypads: you choose what
+each key, knob and screen does, and it runs from the tray. It needs no account, sends no
+telemetry and works offline.
 
 > [!IMPORTANT]
-> **Project status: early development.** An MVP builds and runs on Windows with the AJAZZ AKP05E. The features below are **goals** unless [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/DEVICES.md](docs/DEVICES.md) say otherwise. There are no releases or installers yet.
+> **Alpha.** DeckFlux is young and changes quickly. It runs on Windows, and only a few things have
+> been checked by hand on real hardware (see [what has been tested](#devices-and-what-has-been-tested)).
 
-## Why DeckFlux?
+![The DeckFlux editor with an AJAZZ AKP05E](docs/images/editor-keys-and-knobs.png)
 
-Affordable macro decks can be great pieces of hardware, but their companion apps may be limited, unreliable, or difficult to trust. DeckFlux aims to provide an open, understandable alternative that puts the user in control.
+## What it does
 
-This is a personal, non-commercial project, developed in the open for everyday use, learning, and as part of a software development portfolio.
+- **Keys, knobs, the touch strip and swipes**, with a second action for holding a key and a third
+  for pressing it twice.
+- **Actions**: shortcuts, typing text, media keys, programs and websites, mouse and system
+  commands, sequences, A/B toggles and webhooks.
+- **Sound**: mute the microphone, switch speakers or microphones, change the volume of one program
+  or of the program in front, play sound files.
+- **Live tiles**: processor, memory, disk, network and graphics card readings as a number, graph,
+  ring or bar with warning colours; clock, timer and Pomodoro, counter, weather, the track playing
+  now, website status, a value from a web API and the output of your own command.
+- **Integrations**: OBS Studio and Home Assistant.
+- **Organisation**: profiles that follow the program in front, folders, pages, ready-made pages and
+  buttons, your own icons and colours, undo and redo, export and import.
+- **Quiet**: decks go dark on a locked or idle computer and can be dimmed at night. Readings are
+  taken only while a tile that shows them is on a deck.
+- **English and Polish** ([adding a language](docs/TRANSLATING.md) needs no code).
 
-## Goals
+## Devices and what has been tested
 
-- **Windows and macOS first.** Both are primary target platforms. Windows is the initial development and testing environment; macOS is considered in the design from the start and will be tested on physical hardware later. Linux may follow.
-- **Vendor-independent device support.** Communicate with devices from different manufacturers through a modular hardware layer.
-- **Local-first and private.** Work offline, with no required account, subscription, cloud service, or telemetry.
-- **Lightweight.** Prioritize responsive hardware interaction and low idle resource use.
-- **Maintainable and secure.** Prefer clear, well-documented code and straightforward diagnostics.
+| Device | State |
+|--------|-------|
+| AJAZZ AKP05E | Screens and input checked on Windows 11. |
+| FHOU 15-key deck (Mirabox 293S hardware) | Key images and the screen beside the keys checked. Key presses are not yet confirmed by hand. |
 
-## What works today
+Other devices, including Elgato's, are not supported yet. A product name does not guarantee
+compatibility, because revisions can differ; [docs/DEVICES.md](docs/DEVICES.md) has the USB ids.
 
-On Windows, with the AJAZZ AKP05E (several decks can be connected, each with its own profile):
+Several of the newest features have only automated tests behind them;
+[docs/STATUS.md](docs/STATUS.md) lists what still needs a check by hand. macOS builds in CI but has
+never been run, so no macOS installer is published. Linux is not supported.
 
-- Keys, knobs, the touch strip and swipes, with further actions for holding a key or pressing it twice.
-- Hotkeys, text, media keys, programs, websites, mouse and system actions, sequences, A/B toggles and webhooks.
-- Sound control: mute, microphone, speakers and per-program volume. Mute and toggle buttons show their state, and the strip shows the volume above each knob.
-- Profiles that follow the active program, and the volume of that program.
-- Opening a program or switching to it, and pasting long texts without losing the clipboard.
-- Live tiles: clock, timer and stopwatch, processor and memory use.
-- OBS Studio: scenes, recording, streaming, muting a source, virtual camera and replay.
-- A soundboard and Home Assistant.
-- Undo in the editor, and decks that go dark when you leave them.
-- Experimental [plugins](docs/PLUGINS.md) in any language.
-- Pages turned by swiping the touch strip, and a press counter.
-- Export and import of profiles, with a list of what an imported file can do, and daily backups.
-- Profiles, folders, custom icons, labels and colours, and ready-made buttons.
-- An English and Polish interface ([adding a language](docs/TRANSLATING.md) needs no code).
+## Install
 
-The application is built with a Rust core and a Tauri 2 and Svelte 5 interface. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) to build and run it.
+1. Download `DeckFlux_…_x64-setup.exe` from the
+   [releases page](https://github.com/9Erza/DeckFlux/releases) (Windows 10 or 11, 64-bit).
+2. The installer is **not code-signed**, so Windows SmartScreen will warn about it. Choose
+   *More info* → *Run anyway* if you trust this repository. To check the file first, compare
+   `Get-FileHash .\DeckFlux_…-setup.exe` with `SHA256SUMS.txt` from the same release.
+3. Quit the deck maker's program: only one application can drive a deck.
 
-## Planned
+DeckFlux keeps its settings in `%APPDATA%\io.github.9erza.deckflux`, its log in
+`%LOCALAPPDATA%\io.github.9erza.deckflux\logs`, and the OBS password and Home Assistant token in
+Windows Credential Manager.
 
-- Support for more devices.
-- macOS verification on real hardware, then published installers.
-- More integrations, and interoperability with Stream Deck-style plugins where technically and legally feasible; existing Elgato plugins are **not supported**.
+## What goes over the network
 
-## Compatibility
+Nothing, until you set something up that needs it:
 
-Only the AJAZZ AKP05E on Windows 11 has been tested by hand. The FHOU 15-key deck (a Mirabox 293S clone) has a driver that still waits for that test. See [docs/DEVICES.md](docs/DEVICES.md).
+- **Check for updates** asks github.com, only when you press it.
+- A **weather** tile sends the town name to [Open-Meteo](https://open-meteo.com).
+- **Website status**, **web value**, **webhook** and **Home Assistant** actions contact the
+  addresses you enter.
 
-The project was initially motivated by an **AJAZZ AKP05E** and an **FHOU-branded 15-key macro deck**. Support for any specific model is not confirmed. Product names alone do not guarantee compatibility, because revisions may use different USB identifiers or protocols. A compatibility matrix will be added when actual test results are available.
+## Imported profiles and plugins
+
+A profile can start programs and send requests. DeckFlux lists what an imported file would be able
+to do before adding it; import only files you trust. [Plugins](docs/PLUGINS.md) are experimental
+programs that run with your rights.
+
+## Build from source
+
+You need Rust (stable), Node.js and, on Windows, the WebView2 runtime.
+
+```sh
+cd app
+npm install
+npm run tauri dev      # run
+npm run tauri build    # installer
+```
+
+The core is written in Rust, the window with Tauri 2 and Svelte 5.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes the parts and the decisions behind them.
 
 ## Contributing
 
-Discussions, hardware protocol notes, and feedback are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) before you start, and [SECURITY.md](SECURITY.md) for reporting vulnerabilities. AI coding agents must follow [AGENTS.md](AGENTS.md).
+Bug reports, protocol notes and information about devices are welcome; see
+[CONTRIBUTING.md](CONTRIBUTING.md) and, for vulnerabilities, [SECURITY.md](SECURITY.md). AI coding
+agents must follow [AGENTS.md](AGENTS.md).
+
+## Support
+
+DeckFlux is a personal, non-commercial project. If it is useful to you, you can
+[buy the author a coffee](https://buymeacoffee.com/9erza).
 
 ## License
 
-DeckFlux is free software, licensed under the GNU General Public License, version 3 or (at your option) any later version. See [LICENSE](LICENSE) for the full text.
+GNU General Public License, version 3 or (at your option) any later version. See
+[LICENSE](LICENSE). SPDX: `GPL-3.0-or-later`.
 
-SPDX-License-Identifier: `GPL-3.0-or-later`
-
-## Disclaimer
-
-DeckFlux is an independent project. It is **not affiliated with, endorsed by, or sponsored by** Elgato, Corsair, AJAZZ, FHOU, or any other hardware manufacturer. All product names and trademarks belong to their respective owners.
+DeckFlux is an independent project, **not affiliated with, endorsed by or sponsored by** Elgato,
+Corsair, AJAZZ, Mirabox, FHOU or any other manufacturer. Product names and trademarks belong to
+their owners.
