@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import { addProfiles, effects } from "../src/profiles.js";
-const run = { id: "run", version: 1, params: { program: "calc.exe", args: ["-x"] } };
+const run = { id: "run", version: 1, params: { program: "calc.exe", args: ["-x"], switch: true } };
 const go = { id: "switch_profile", version: 1, params: { profile: "a" } };
 const incoming = { a: { name: "Default", apps: ["x.exe"], folders: { root: {
   "key:0": { action: { id: "sequence", version: 1, params: { steps: [run, go] } } } } } } };

@@ -24,7 +24,7 @@ export function effects(profiles) {
         for (const root of [binding.action, binding.long_action])
           for (const { id, params } of steps(root))
             if (!HARMLESS.has(id))
-              found.add(`${id}: ${Object.values(params ?? {}).flat().join(" ")}`.slice(0, 200));
+              found.add(`${id}: ${Object.values(params ?? {}).flat().filter((v) => typeof v !== "boolean").join(" ")}`.slice(0, 200));
   return [...found].sort();
 }
 
