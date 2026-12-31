@@ -1,0 +1,11 @@
+[package]
+name = "deckflux-probe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+image.workspace = true
+mirajazz.workspace = true
+tokio.workspace = true
