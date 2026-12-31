@@ -5,7 +5,9 @@
   import Deck from "./Deck.svelte";
   import Icon from "./Icon.svelte";
   import Inspector from "./Inspector.svelte";
-  import { newAction, onLook } from "./actions.js";
+  import { actionTitle, newAction, onLook } from "./actions.js";
+  import { open, save as saveDialog } from "@tauri-apps/plugin-dialog";
+  import { addProfiles, effects } from "./profiles.js";
   import { LANGUAGES, errorText, setLanguage, t } from "./i18n.svelte.js";
   import { readIcon, renderImage } from "./render.js";
 
@@ -26,6 +28,8 @@
   let confirming = $state("");
   let menu = $state.raw(null);
   let programs = $state.raw([]);
+  // Profiles read from a file, waiting for the user's yes.
+  let incoming = $state.raw(null);
 
   let layout = $derived(deck ?? OFFLINE);
   let profile = $derived(config?.profiles[config.active_profile]);
@@ -299,6 +303,49 @@
     if (name && !profile.apps?.includes(name)) setApps([...(profile.apps ?? []), name]);
   }
 
+  const FILES = [{ name: "DeckFlux", extensions: ["json"] }];
+
+  async function exportProfiles() {
+    try {
+      const path = await saveDialog({ filters: FILES, defaultPath: "deckflux-profiles.json" });
+      if (path) await invoke("export_config", { path });
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function chooseImport() {
+    try {
+      const path = await open({ filters: FILES, multiple: false });
+      if (!path) return;
+      const { profiles } = await invoke("read_export", { path });
+      incoming = { profiles, effects: effects(profiles) };
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function acceptImport() {
+    const { profiles } = incoming;
+    incoming = null;
+    const next = structuredClone(config);
+    for (const id of addProfiles(next, profiles)) {
+      // Draw the screens again, so each shows what it really holds.
+      for (const controls of Object.values(next.profiles[id].folders))
+        for (const [control, b] of Object.entries(controls)) {
+          const size = screenSize(control, layout);
+          if (size) await draw(b, size).catch(() => (b.image = undefined));
+        }
+    }
+    await save(next);
+  }
+
+  /** `run: calc.exe` with the action's name in the current language. */
+  function effectLine(line) {
+    const [id, ...rest] = line.split(": ");
+    return `${actionTitle(id)}: ${rest.join(": ")}`;
+  }
+
   function setObs(patch) {
     edit((c) => (c.obs = { port: 4455, password: "", ...c.obs, ...patch }));
   }
@@ -343,6 +390,27 @@
     >
       <Icon name="trash" size={15} />{t("common.delete")}
     </button>
+  </div>
+{/if}
+
+{#if incoming}
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="import-title">
+    <div>
+      <h2 id="import-title">{t("import.title")}</h2>
+      <p>{Object.values(incoming.profiles).map((p) => p.name).join(", ")}</p>
+      {#if incoming.effects.length}
+        <p>{t("import.warning")}</p>
+        <ul>
+          {#each incoming.effects as line (line)}
+            <li>{effectLine(line)}</li>
+          {/each}
+        </ul>
+      {/if}
+      <div class="buttons">
+        <button onclick={() => (incoming = null)}>{t("common.cancel")}</button>
+        <button onclick={acceptImport}>{t("import.accept")}</button>
+      </div>
+    </div>
   </div>
 {/if}
 
@@ -427,6 +495,8 @@
               {/each}
             </select>
           </label>
+          <button onclick={exportProfiles}>{t("app.export")}</button>
+          <button onclick={chooseImport}>{t("app.import")}</button>
           <label>
             {t("app.obsPort")}
             <input
@@ -513,6 +583,31 @@
 {/if}
 
 <style>
+  .modal {
+    position: fixed;
+    inset: 0;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    background: #000a;
+  }
+  .modal > div {
+    width: min(480px, 90vw);
+    max-height: 80vh;
+    overflow: auto;
+    padding: 1.25rem;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+  .modal li {
+    overflow-wrap: anywhere;
+  }
+  .modal .buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+  }
   .app {
     display: grid;
     grid-template: "header header" auto "main aside" minmax(0, 1fr) / minmax(0, 1fr) 320px;

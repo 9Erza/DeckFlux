@@ -250,5 +250,12 @@
   "fields.previousPage": "Previous page",
   "app.pageNumber": "Page {n}",
   "app.newPage": "+ Page",
-  "app.newPageHint": "Swiping the strip turns the pages"
+  "app.newPageHint": "Swiping the strip turns the pages",
+  "app.export": "Export profiles…",
+  "app.import": "Import profiles…",
+  "import.title": "Import these profiles?",
+  "import.warning": "Their buttons can do the following on your computer. Import only files you trust.",
+  "import.accept": "Import",
+  "common.cancel": "Cancel",
+  "error.noFile": "There is no such file."
 }

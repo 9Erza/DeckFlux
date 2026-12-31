@@ -250,5 +250,12 @@
   "fields.previousPage": "Poprzednia strona",
   "app.pageNumber": "Strona {n}",
   "app.newPage": "+ Strona",
-  "app.newPageHint": "Przesunięcie po pasku zmienia strony"
+  "app.newPageHint": "Przesunięcie po pasku zmienia strony",
+  "app.export": "Eksportuj profile…",
+  "app.import": "Importuj profile…",
+  "import.title": "Zaimportować te profile?",
+  "import.warning": "Ich przyciski mogą robić na Twoim komputerze to, co poniżej. Importuj tylko pliki, którym ufasz.",
+  "import.accept": "Importuj",
+  "common.cancel": "Anuluj",
+  "error.noFile": "Nie ma takiego pliku."
 }

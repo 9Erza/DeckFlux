@@ -1,0 +1,12 @@
+import assert from "node:assert";
+import { addProfiles, effects } from "../src/profiles.js";
+const run = { id: "run", version: 1, params: { program: "calc.exe", args: ["-x"] } };
+const go = { id: "switch_profile", version: 1, params: { profile: "a" } };
+const incoming = { a: { name: "Default", apps: ["x.exe"], folders: { root: {
+  "key:0": { action: { id: "sequence", version: 1, params: { steps: [run, go] } } } } } } };
+assert.deepEqual(effects(incoming), ["run: calc.exe -x"]);
+const config = { profiles: { a: { name: "Default", folders: { root: {} } } } };
+assert.deepEqual(addProfiles(config, incoming, () => "new"), ["new"]);
+assert.equal(config.profiles.new.name, "Default (2)");
+assert.equal(config.profiles.new.apps, undefined);
+assert.equal(config.profiles.new.folders.root["key:0"].action.params.steps[1].params.profile, "new");

@@ -90,6 +90,10 @@ fn save_config(
     if let Some(error) = &shared.load_error {
         return Err(error.clone());
     }
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    if let Err(e) = Config::back_up(&shared.path, &today, 10) {
+        eprintln!("cannot back up the configuration: {e}");
+    }
     config.save(&shared.path).map_err(|e| e.to_string())?;
     shared.engine.set_config(config);
     shared.dirty = true;
@@ -113,6 +117,25 @@ fn open_programs() -> Vec<String> {
 fn obs_lists(app: State<'_, App>) -> Result<(Vec<String>, Vec<String>), String> {
     let server = app.lock().engine.config().obs.clone().unwrap_or_default();
     deckflux_platform::obs_lists(&server).map_err(|e| e.to_string())
+}
+
+/// Writes the profiles to a file the user picked, to move or share them.
+#[tauri::command]
+fn export_config(app: State<'_, App>, path: PathBuf) -> Result<(), String> {
+    let mut config = app.lock().engine.config().clone();
+    // Passwords and preferences of this computer stay here.
+    config.obs = None;
+    config.language = None;
+    config.save(&path).map_err(|e| e.to_string())
+}
+
+/// Reads such a file. Nothing changes until the window saves what the user accepts.
+#[tauri::command]
+fn read_export(path: PathBuf) -> Result<Config, String> {
+    if !path.is_file() {
+        return Err("error.noFile".into());
+    }
+    Config::load(&path).map_err(|e| e.to_string())
 }
 
 fn show_window(app: &AppHandle) {
@@ -142,7 +165,9 @@ fn main() {
             save_config,
             audio_lists,
             open_programs,
-            obs_lists
+            obs_lists,
+            export_config,
+            read_export
         ])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("config.json");

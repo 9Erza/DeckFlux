@@ -168,6 +168,33 @@ impl Config {
         Ok(serde_json::from_value(value)?)
     }
 
+    /// Keeps a copy of the file as it was before the first change of `day`, in a
+    /// `backups` folder beside it, and only the `keep` newest of them.
+    pub fn back_up(path: &Path, day: &str, keep: usize) -> Result<(), ConfigError> {
+        if !path.exists() {
+            return Ok(());
+        }
+        let folder = path.with_file_name("backups");
+        let copy = folder.join(format!("config-{day}.json"));
+        if copy.exists() {
+            return Ok(());
+        }
+        fs::create_dir_all(&folder)?;
+        fs::copy(path, copy)?;
+        // Only our own files are counted and removed; their names sort by date.
+        let ours = |name: &str| name.starts_with("config-") && name.ends_with(".json");
+        let mut copies: Vec<_> = fs::read_dir(&folder)?
+            .flatten()
+            .filter(|entry| entry.file_name().to_str().is_some_and(ours))
+            .map(|entry| entry.path())
+            .collect();
+        copies.sort();
+        for old in &copies[..copies.len().saturating_sub(keep)] {
+            fs::remove_file(old)?;
+        }
+        Ok(())
+    }
+
     /// Writes a temporary file first, so a crash cannot leave a half-written configuration.
     pub fn save(&self, path: &Path) -> Result<(), ConfigError> {
         if let Some(parent) = path.parent() {

@@ -207,3 +207,20 @@ fn swipes_turn_pages_and_a_held_counter_starts_over() {
     engine.input(Control::SwipeLeft, true, now);
     assert!(!engine.visible().unwrap().contains_key(&Control::Key(0)));
 }
+
+#[test]
+fn keeps_one_backup_a_day_and_only_the_newest() {
+    let folder = std::env::temp_dir().join(format!("deckflux-backup-{}", std::process::id()));
+    let path = folder.join("config.json");
+    Config::default().save(&path).unwrap();
+    for day in ["2027-01-01", "2027-01-01", "2027-01-02", "2027-01-03"] {
+        Config::back_up(&path, day, 2).unwrap();
+    }
+    let mut kept: Vec<_> = fs::read_dir(folder.join("backups"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    kept.sort();
+    assert_eq!(kept, ["config-2027-01-02.json", "config-2027-01-03.json"]);
+    fs::remove_dir_all(folder).unwrap();
+}
