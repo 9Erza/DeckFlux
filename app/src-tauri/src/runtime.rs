@@ -52,7 +52,9 @@ fn watch<D: Deck, F: Future<Output = Result<Option<D>, DeviceError>>>(
     actions: Sender<(Actions, Servers)>,
 ) {
     thread::spawn(move || {
-        let tokio = tokio::runtime::Builder::new_current_thread()
+        // The image conversion needs a runtime with worker threads.
+        let tokio = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
             .enable_all()
             .build()
             .expect("cannot start the device runtime");
@@ -211,7 +213,7 @@ async fn serve(
                         if d.strip_image.is_some() {
                             levels = (0..d.knobs).map(|i| level(engine, i)).collect();
                         }
-                        ask = Instant::now() + Duration::from_secs(1);
+                        ask = Instant::now() + Duration::from_secs(2);
                     }
                     let changed: Vec<_> = keys
                         .chain(strip)
@@ -253,7 +255,10 @@ async fn serve(
             }
         }
 
-        for input in deck.read(Duration::from_millis(50)).await? {
+        // Input ends the wait at once; the timeout only paces redraws and holds.
+        let pending = app.lock().engine.on_deck(d.id, |e| e.pending());
+        let wait = Duration::from_millis(if pending { 25 } else { 100 });
+        for input in deck.read(wait).await? {
             // A locked computer takes no input from the deck.
             if locked {
                 continue;
