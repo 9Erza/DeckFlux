@@ -421,20 +421,20 @@
       {#if !selected}
         <p class="hint">{t("app.nothingSelected")}</p>
       {:else}
-      <Inspector
-        control={selected}
-        binding={controls[selected] ?? {}}
-        profiles={config.profiles}
-        {folders}
-        canPaste={!!clipboard}
-        onupdate={update}
-        onnewfolder={newFolder}
-        oncopy={copy}
-        onpaste={paste}
-        onclear={() => put(selected, {})}
-        onfile={pickFile}
-        onstyleall={styleAll}
-      />
+        <Inspector
+          control={selected}
+          binding={controls[selected] ?? {}}
+          profiles={config.profiles}
+          {folders}
+          canPaste={!!clipboard}
+          onupdate={update}
+          onnewfolder={newFolder}
+          oncopy={copy}
+          onpaste={paste}
+          onclear={() => put(selected, {})}
+          onfile={pickFile}
+          onstyleall={styleAll}
+        />
       {/if}
     </aside>
   </div>

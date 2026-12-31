@@ -4,7 +4,7 @@ DeckFlux is in early development. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.m
 
 ## Discuss first
 
-Open an [issue](https://github.com/9Erza/DeckFlux/issues) before preparing a larger change. The architecture and technology stack are still being decided, and pull requests that assume a particular choice may not be accepted.
+Open an [issue](https://github.com/9Erza/DeckFlux/issues) before preparing a larger change. The project is young and its design still changes often, so agree on the approach first.
 
 Do not report security vulnerabilities in public issues. Follow [SECURITY.md](SECURITY.md) instead.
 

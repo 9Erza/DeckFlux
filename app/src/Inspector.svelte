@@ -31,6 +31,10 @@
   let shown = $derived(lit ? (look.color ?? defaults.color) : look.color);
   const swatch = (color) => (lit ? (color ?? "#000000") : color);
 
+  let currentIcon = $derived(
+    look.icon ?? (lit ? defaults.icon : undefined) ?? binding.icon ?? defaultIcon(binding.action),
+  );
+
   function change(patch) {
     if (!lit) return onupdate(patch);
     const on = { ...binding.on, ...patch };
@@ -112,7 +116,7 @@
       <div class="icons">
         {#each Object.keys(ICONS) as name (name)}
           <button
-            class:on={(look.icon ?? (lit ? defaults.icon : undefined) ?? binding.icon ?? defaultIcon(binding.action)) === `lucide:${name}`}
+            class:on={currentIcon === `lucide:${name}`}
             aria-label={name}
             onclick={() => chooseIcon(`lucide:${name}`)}
           >

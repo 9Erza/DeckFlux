@@ -4,7 +4,7 @@
 |------|------|------------|------|
 | core | `crates/core` | serde only | controls, actions, profiles, folders, versioned configuration |
 | devices | `crates/devices` | core, mirajazz | `Deck` trait, device drivers, mock deck |
-| platform | `crates/platform` | core, enigo, open | runs actions through the operating system |
+| platform | `crates/platform` | core, enigo, open, ureq, Windows Core Audio | runs actions through the operating system |
 | app | `app` | all of the above, Tauri 2, Svelte 5 | tray, device loop, configuration window |
 
 The core imports no Tauri, operating system or HID library.

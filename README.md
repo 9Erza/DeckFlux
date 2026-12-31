@@ -21,38 +21,30 @@ This is a personal, non-commercial project, developed in the open for everyday u
 - **Lightweight.** Prioritize responsive hardware interaction and low idle resource use.
 - **Maintainable and secure.** Prefer clear, well-documented code and straightforward diagnostics.
 
-## Planned features
+## What works today
 
-- Configurable actions and macros for keys, knobs, and other supported controls.
-- Profiles and folders for organizing layouts.
-- Custom icons, labels, and key images on devices that support them.
-- Integrations and a plugin system. Interoperability with Stream Deck-style plugins may be explored where technically and legally feasible; existing Elgato plugins are **not currently supported**.
-- A modern, intuitive configuration interface.
+On Windows, with the AJAZZ AKP05E:
 
-## Technology direction
+- Keys, knobs, the touch strip and swipes, with a second action for holding a key.
+- Hotkeys, text, media keys, programs, websites, mouse and system actions, sequences, A/B toggles and webhooks.
+- Sound control: mute, microphone, speakers and per-program volume. Mute and toggle buttons show their state.
+- Profiles, folders, custom icons, labels and colours, and ready-made buttons.
+- An English and Polish interface ([adding a language](docs/TRANSLATING.md) needs no code).
 
-**Rust** is the strongly preferred language for the application core and hardware communication. The rest of the stack, including the UI framework, has not been chosen. **Tauri** is one candidate to be evaluated.
+The application is built with a Rust core and a Tauri 2 and Svelte 5 interface. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) to build and run it.
 
-Platform-specific and device-specific code will be kept separate from the core logic so that Windows and macOS can share the same foundation.
+## Planned
 
-## Roadmap
-
-The following is a tentative direction, not a release schedule:
-
-1. Research existing solutions, protocols, and frameworks; define the architecture and MVP scope.
-2. Identify devices by USB VID/PID and document their capabilities and protocols.
-3. Build a minimal Windows prototype that discovers a device and responds to input.
-4. Add profiles, actions, and supported key/display updates.
-5. Implement a usable desktop configuration interface.
-6. Establish macOS builds and test on real Apple Silicon hardware.
-7. Explore a plugin API and compatible third-party integrations.
-8. Consider Linux support once the initial platforms are stable.
+- Profiles that follow the active program, live tiles (clock, timer, CPU and memory) and OBS control.
+- Support for more devices.
+- macOS verification on real hardware, then installers.
+- A plugin system. Interoperability with Stream Deck-style plugins may be explored where technically and legally feasible; existing Elgato plugins are **not supported**.
 
 ## Compatibility
 
 Only the AJAZZ AKP05E on Windows 11 has been tested. See [docs/DEVICES.md](docs/DEVICES.md).
 
-The project is initially motivated by an **AJAZZ AKP05E** and an **FHOU-branded 15-key macro deck**. Support for any specific model is not confirmed. Product names alone do not guarantee compatibility, because revisions may use different USB identifiers or protocols. A compatibility matrix will be added when actual test results are available.
+The project was initially motivated by an **AJAZZ AKP05E** and an **FHOU-branded 15-key macro deck**. Support for any specific model is not confirmed. Product names alone do not guarantee compatibility, because revisions may use different USB identifiers or protocols. A compatibility matrix will be added when actual test results are available.
 
 ## Contributing
 

@@ -198,7 +198,7 @@
   </datalist>
   {#if action.id === "app_volume"}
     <label>
-      Command
+      {t("fields.command")}
       <select value={action.params.command} onchange={(e) => set("command", e.target.value)}>
         {#each Object.keys(COMMANDS.app_volume) as id (id)}
           <option value={id}>{commandTitle("app_volume", id)}</option>
@@ -238,7 +238,7 @@
   {/each}
 {:else if action?.id === "microphone" || action?.id === "mouse" || action?.id === "system"}
   <label>
-    Command
+    {t("fields.command")}
     <select value={action.params.command} onchange={(e) => set("command", e.target.value)}>
       {#each Object.keys(COMMANDS[action.id]) as id (id)}
         <option value={id}>{commandTitle(action.id, id)}</option>
@@ -265,7 +265,7 @@
   </label>
 {:else if action?.id === "media"}
   <label>
-    Command
+    {t("fields.command")}
     <select value={action.params.command} onchange={(e) => set("command", e.target.value)}>
       {#each Object.keys(MEDIA) as id (id)}
         <option value={id}>{commandTitle("media", id)}</option>
