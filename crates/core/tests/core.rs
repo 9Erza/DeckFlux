@@ -64,6 +64,19 @@ fn a_new_installation_links_to_the_author_and_brightness_stays_visible() {
 }
 
 #[test]
+fn a_toggle_alternates_between_its_actions() {
+    let text = |t: &str| action("text", json!({ "text": t }));
+    let mut config = Config::default();
+    let toggle = action("toggle", json!({ "first": text("a"), "second": text("b") }));
+    bind(&mut config, ROOT_FOLDER, Control::Key(0), toggle);
+    let mut engine = Engine::new(config);
+    let ran = |t: &str| [(0, Action::Text { text: t.into() })];
+    for expected in ["a", "b", "a"] {
+        assert_eq!(press(&mut engine, Control::Key(0)), ran(expected));
+    }
+}
+
+#[test]
 fn folders_and_sequences() {
     let mut config = Config::default();
     let folder = action("open_folder", json!({ "folder": "media" }));

@@ -6,6 +6,16 @@ export const ACTIONS = {
   system: { title: "System", icon: "monitor", params: () => ({ command: "screenshot" }) },
   mouse: { title: "Mouse", icon: "mouse", params: () => ({ command: "scroll_down" }) },
   brightness: { title: "Deck light", icon: "sun", params: () => ({ step: 10 }) },
+  microphone: { title: "Microphone", icon: "mic", params: () => ({ command: "toggle" }) },
+  app_volume: { title: "App volume", icon: "volume-up", params: () => ({ program: "", command: "up" }) },
+  audio_output: { title: "Sound output", icon: "headphones", params: () => ({ devices: [] }) },
+  close_program: { title: "Close program", icon: "power", params: () => ({ program: "" }) },
+  webhook: { title: "Webhook", icon: "webhook", params: () => ({ url: "", body: "" }) },
+  toggle: {
+    title: "A / B toggle",
+    icon: "repeat",
+    params: () => ({ first: newAction("media"), second: newAction("media") }),
+  },
   run: { title: "Program", icon: "app-window", params: () => ({ program: "", args: [] }) },
   open: { title: "Website or file", icon: "globe", params: () => ({ target: "" }) },
   open_folder: { title: "Folder", icon: "folder", params: () => ({ folder: "" }) },
@@ -25,8 +35,18 @@ export const MEDIA = {
   mute: { title: "Mute", icon: "mute" },
 };
 
-/** Commands of the `mouse` and `system` actions. */
+/** The `command` choices of the actions that have one. */
 export const COMMANDS = {
+  microphone: {
+    toggle: { title: "Mute / unmute", icon: "mic-off" },
+    mute: { title: "Mute", icon: "mic-off" },
+    unmute: { title: "Unmute", icon: "mic" },
+  },
+  app_volume: {
+    up: { title: "Louder", icon: "volume-up" },
+    down: { title: "Quieter", icon: "volume-down" },
+    mute: { title: "Mute / unmute", icon: "mute" },
+  },
   mouse: {
     left_click: { title: "Left click", icon: "mouse" },
     right_click: { title: "Right click", icon: "mouse" },
@@ -45,13 +65,6 @@ export const COMMANDS = {
     calculator: { title: "Calculator", icon: "calculator" },
     file_manager: { title: "File manager", icon: "folder" },
   },
-};
-
-/** Ready-made shortcuts; on macOS `ctrl` becomes `meta`. */
-export const SHORTCUTS = {
-  Copy: "ctrl+c", Paste: "ctrl+v", Cut: "ctrl+x", Undo: "ctrl+z", Redo: "ctrl+y",
-  Save: "ctrl+s", "Select all": "ctrl+a", Find: "ctrl+f", "New tab": "ctrl+t",
-  "Close tab": "ctrl+w", "Reopen tab": "ctrl+shift+t", Refresh: "f5", "Full screen": "f11",
 };
 
 export function newAction(id) {
@@ -78,6 +91,14 @@ export function summary(action, profiles = {}) {
       return p.text || fallback;
     case "media":
       return MEDIA[p.command]?.title ?? fallback;
+    case "microphone":
+      return `Mic: ${COMMANDS.microphone[p.command]?.title ?? ""}`;
+    case "app_volume":
+      return `${p.program?.replace(/\.exe$/i, "") || fallback}: ${COMMANDS.app_volume[p.command]?.title}`;
+    case "audio_output":
+      return p.devices?.join(" / ") || fallback;
+    case "close_program":
+      return p.program ? `Close ${p.program.replace(/\.exe$/i, "")}` : fallback;
     case "mouse":
     case "system":
       return COMMANDS[action.id][p.command]?.title ?? fallback;

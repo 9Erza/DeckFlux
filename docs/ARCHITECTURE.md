@@ -23,6 +23,10 @@ The core imports no Tauri, operating system or HID library.
   Knobs and the strip report no release, so they have one action.
 - **A new installation has one "Buy me a coffee" key**, removable like any other. Its cup
   (`app/src/cup.svg`) is DeckFlux's own drawing, not the service's logo.
+- **Sound control is Windows only for now** (Core Audio, in the platform layer). Changing the
+  default output uses the undocumented `IPolicyConfig` interface (crate `com-policy-config`, MIT),
+  which a Windows update could break. Elsewhere these actions report that they are unsupported.
+- **Ready-made buttons are data** (`app/src/presets.js`), built from the ordinary actions.
 - **Closing the window destroys the webview.** The device loop keeps running in the tray.
 - The configuration is `config.json` in the Tauri application config directory. A file
   that cannot be read, or has a newer version, is never overwritten.

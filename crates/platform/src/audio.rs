@@ -1,0 +1,192 @@
+//! Windows Core Audio: microphone mute, per-program volume and the default output.
+
+use com_policy_config::{IPolicyConfig, PolicyConfigClient};
+use deckflux_core::{Microphone, Volume};
+use windows::{
+    Win32::{
+        Devices::FunctionDiscovery::PKEY_Device_FriendlyName,
+        Foundation::CloseHandle,
+        Media::Audio::{
+            DEVICE_STATE_ACTIVE, EDataFlow, Endpoints::IAudioEndpointVolume, IAudioSessionControl2,
+            IAudioSessionManager2, IMMDevice, IMMDeviceEnumerator, ISimpleAudioVolume,
+            MMDeviceEnumerator, eCapture, eCommunications, eConsole, eMultimedia, eRender,
+        },
+        System::{
+            Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, STGM_READ},
+            Threading::{
+                OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+                QueryFullProcessImageNameW,
+            },
+        },
+    },
+    core::{Interface, PCWSTR, PWSTR},
+};
+
+use crate::ExecuteError;
+
+/// One notch of a knob.
+const STEP: f32 = 0.05;
+
+fn enumerator() -> Result<IMMDeviceEnumerator, ExecuteError> {
+    // SAFETY: COM calls with valid arguments. Initialising a thread twice is
+    // harmless, and the threads that call this live as long as the program.
+    unsafe {
+        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
+        Ok(CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?)
+    }
+}
+
+fn active(flow: EDataFlow) -> Result<Vec<IMMDevice>, ExecuteError> {
+    let enumerator = enumerator()?;
+    // SAFETY: COM calls on interfaces we own, indices within the count.
+    unsafe {
+        let devices = enumerator.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE)?;
+        (0..devices.GetCount()?).map(|i| Ok(devices.Item(i)?)).collect()
+    }
+}
+
+/// Mutes or unmutes every microphone, so no program keeps listening on another one.
+pub fn microphone(command: Microphone) -> Result<(), ExecuteError> {
+    let enumerator = enumerator()?;
+    // SAFETY: COM calls on interfaces we own; a null event context is allowed.
+    unsafe {
+        let mute = match command {
+            Microphone::Mute => true,
+            Microphone::Unmute => false,
+            Microphone::Toggle => {
+                let main = enumerator.GetDefaultAudioEndpoint(eCapture, eCommunications)?;
+                let volume: IAudioEndpointVolume = main.Activate(CLSCTX_ALL, None)?;
+                !volume.GetMute()?.as_bool()
+            }
+        };
+        for device in active(eCapture)? {
+            let volume: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None)?;
+            volume.SetMute(mute, std::ptr::null())?;
+        }
+    }
+    Ok(())
+}
+
+/// The programs that currently have a sound session, with their volume controls.
+fn sessions() -> Result<Vec<(String, ISimpleAudioVolume)>, ExecuteError> {
+    let mut out = Vec::new();
+    for device in active(eRender)? {
+        // SAFETY: COM calls on interfaces we own, indices within the count.
+        unsafe {
+            let manager: IAudioSessionManager2 = device.Activate(CLSCTX_ALL, None)?;
+            let sessions = manager.GetSessionEnumerator()?;
+            for i in 0..sessions.GetCount()? {
+                let control = sessions.GetSession(i)?;
+                let process = control.cast::<IAudioSessionControl2>()?.GetProcessId()?;
+                if let Some(name) = process_name(process) {
+                    out.push((name, control.cast()?));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The file name of a running program, for example `spotify.exe`.
+fn process_name(id: u32) -> Option<String> {
+    let mut buffer = [0u16; 1024];
+    let mut length = buffer.len() as u32;
+    // SAFETY: the buffer outlives the call and `length` is its size; the handle
+    // is closed right after use.
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, id).ok()?;
+        let result = QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            PWSTR(buffer.as_mut_ptr()),
+            &mut length,
+        );
+        let _ = CloseHandle(process);
+        result.ok()?;
+    }
+    let path = String::from_utf16_lossy(&buffer[..length as usize]);
+    path.rsplit('\\').next().map(str::to_lowercase)
+}
+
+/// Programs whose volume can be changed right now.
+pub fn programs() -> Result<Vec<String>, ExecuteError> {
+    let mut names: Vec<String> = sessions()?.into_iter().map(|(name, _)| name).collect();
+    names.sort();
+    names.dedup();
+    Ok(names)
+}
+
+pub fn program_volume(program: &str, command: Volume) -> Result<(), ExecuteError> {
+    let wanted = program.to_lowercase();
+    let found: Vec<_> = sessions()?.into_iter().filter(|(name, _)| *name == wanted).collect();
+    if found.is_empty() {
+        return Err(format!("{program} is not playing any sound").into());
+    }
+    // SAFETY: COM calls on interfaces we own; a null event context is allowed.
+    unsafe {
+        // A program may have several sessions; keep them together.
+        let mute = !found[0].1.GetMute()?.as_bool();
+        let level = found[0].1.GetMasterVolume()?;
+        for (_, volume) in &found {
+            match command {
+                Volume::Mute => volume.SetMute(mute, std::ptr::null())?,
+                Volume::Up => volume.SetMasterVolume((level + STEP).min(1.0), std::ptr::null())?,
+                Volume::Down => {
+                    volume.SetMasterVolume((level - STEP).max(0.0), std::ptr::null())?
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn friendly_name(device: &IMMDevice) -> Result<String, ExecuteError> {
+    // SAFETY: the friendly name property is a wide string.
+    unsafe {
+        let value = device.OpenPropertyStore(STGM_READ)?.GetValue(&PKEY_Device_FriendlyName)?;
+        Ok(value.Anonymous.Anonymous.Anonymous.pwszVal.to_string()?)
+    }
+}
+
+fn id(device: &IMMDevice) -> Result<String, ExecuteError> {
+    // SAFETY: GetId returns a null-terminated string.
+    unsafe { Ok(device.GetId()?.to_string()?) }
+}
+
+/// Names of the speakers and headphones that are plugged in.
+pub fn outputs() -> Result<Vec<String>, ExecuteError> {
+    active(eRender)?.iter().map(friendly_name).collect()
+}
+
+/// Makes the next of `names` the default output: one name always selects it,
+/// several are cycled through. Names that are not plugged in are skipped.
+pub fn next_output(names: &[String]) -> Result<(), ExecuteError> {
+    let devices = active(eRender)?;
+    let plugged: Vec<(String, &IMMDevice)> =
+        devices.iter().map(|d| Ok((friendly_name(d)?, d))).collect::<Result<_, ExecuteError>>()?;
+    let wanted: Vec<&IMMDevice> = names
+        .iter()
+        .filter_map(|name| plugged.iter().find(|(n, _)| n == name).map(|(_, d)| *d))
+        .collect();
+    // SAFETY: COM calls on interfaces we own.
+    let current = id(&unsafe { enumerator()?.GetDefaultAudioEndpoint(eRender, eConsole)? })?;
+    let mut after = 0;
+    for (i, device) in wanted.iter().enumerate() {
+        if id(device)? == current {
+            after = i + 1;
+        }
+    }
+    let Some(target) = wanted.get(after % wanted.len().max(1)) else {
+        return Err("none of the chosen sound outputs is plugged in".into());
+    };
+    let target: Vec<u16> = id(target)?.encode_utf16().chain([0]).collect();
+    // SAFETY: the id is null-terminated and outlives the calls. IPolicyConfig is
+    // undocumented, so a Windows update could make this fail.
+    unsafe {
+        let policy: IPolicyConfig = CoCreateInstance(&PolicyConfigClient, None, CLSCTX_ALL)?;
+        for role in [eConsole, eMultimedia, eCommunications] {
+            policy.SetDefaultEndpoint(PCWSTR(target.as_ptr()), role)?;
+        }
+    }
+    Ok(())
+}

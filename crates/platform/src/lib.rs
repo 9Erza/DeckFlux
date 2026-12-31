@@ -1,6 +1,9 @@
 //! Executes actions through the operating system.
 
-use std::{process::Command, thread};
+#[cfg(windows)]
+mod audio;
+
+use std::{process::Command, thread, time::Duration};
 
 use deckflux_core::{Action, Media, Mouse, System};
 use enigo::{Axis, Button, Direction, Enigo, Key, Keyboard, Mouse as _, Settings};
@@ -16,12 +19,18 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         Action::Run { program, args } => spawn(program, args)?,
         Action::Mouse { command } => mouse(*command)?,
         Action::System { command } => system(*command)?,
+        Action::Microphone { command } => microphone(*command)?,
+        Action::AppVolume { program, command } => program_volume(program, *command)?,
+        Action::AudioOutput { devices } => next_output(devices)?,
+        Action::CloseProgram { program } => close(program)?,
+        Action::Webhook { url, body } => webhook(url.clone(), body.clone()),
         Action::Open { target } => open::that_detached(target)?,
         Action::SwitchProfile { .. }
         | Action::OpenFolder { .. }
         | Action::Back
         | Action::Wait { .. }
         | Action::Brightness { .. }
+        | Action::Toggle { .. }
         | Action::Sequence { .. } => {}
     }
     Ok(())
@@ -80,6 +89,72 @@ fn system(command: System) -> Result<(), ExecuteError> {
 #[cfg(not(any(windows, target_os = "macos")))]
 fn system(command: System) -> Result<(), ExecuteError> {
     Err(format!("{command:?} is not supported on this system yet").into())
+}
+
+#[cfg(windows)]
+use audio::{microphone, next_output, program_volume};
+
+/// Sound outputs and the programs playing sound, for the editor's lists.
+#[cfg(windows)]
+pub fn audio_lists() -> Result<(Vec<String>, Vec<String>), ExecuteError> {
+    Ok((audio::outputs()?, audio::programs()?))
+}
+
+#[cfg(not(windows))]
+pub fn audio_lists() -> Result<(Vec<String>, Vec<String>), ExecuteError> {
+    Err(NO_AUDIO.into())
+}
+
+#[cfg(not(windows))]
+const NO_AUDIO: &str = "sound control is not supported on this system yet";
+
+#[cfg(not(windows))]
+fn microphone(_: deckflux_core::Microphone) -> Result<(), ExecuteError> {
+    Err(NO_AUDIO.into())
+}
+
+#[cfg(not(windows))]
+fn program_volume(_: &str, _: deckflux_core::Volume) -> Result<(), ExecuteError> {
+    Err(NO_AUDIO.into())
+}
+
+#[cfg(not(windows))]
+fn next_output(_: &[String]) -> Result<(), ExecuteError> {
+    Err(NO_AUDIO.into())
+}
+
+/// Asks a program to close, so it can still offer to save.
+fn close(program: &str) -> Result<(), ExecuteError> {
+    // The name is one argument, never a shell line; wildcards would close too much.
+    if program.is_empty() || program.contains('*') {
+        return Err("name one program to close".into());
+    }
+    if cfg!(windows) {
+        spawn("taskkill.exe", &["/IM", program])
+    } else {
+        spawn("pkill", &["-x", "--", program])
+    }
+}
+
+/// Sends a GET, or a POST when there is a body. A slow server must not hold up
+/// other actions, so the request has its own thread.
+fn webhook(url: String, body: String) {
+    thread::spawn(move || {
+        let agent: ureq::Agent = ureq::Agent::config_builder()
+            .timeout_global(Some(Duration::from_secs(10)))
+            .build()
+            .into();
+        let result = if body.is_empty() {
+            agent.get(&url).call()
+        } else {
+            let json = body.trim_start().starts_with(['{', '[']);
+            let kind = if json { "application/json" } else { "text/plain" };
+            agent.post(&url).header("content-type", kind).send(body)
+        };
+        if let Err(e) = result {
+            eprintln!("webhook failed: {e}");
+        }
+    });
 }
 
 fn enigo() -> Result<Enigo, ExecuteError> {
@@ -169,6 +244,16 @@ fn parse_key(name: &str) -> Option<Key> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Reads the real sound system; run by hand with `--ignored`.
+    #[cfg(windows)]
+    #[test]
+    #[ignore]
+    fn lists_sound_outputs_and_programs() {
+        let (outputs, programs) = audio_lists().unwrap();
+        println!("outputs: {outputs:?}\nprograms: {programs:?}");
+        assert!(!outputs.is_empty());
+    }
 
     #[test]
     fn parses_key_names() {

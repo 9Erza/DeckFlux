@@ -178,6 +178,12 @@
       {folders}
       onchange={(a) => onupdate(holding ? { long_action: a } : { action: a })}
       onnewfolder={holding ? undefined : onnewfolder}
+      onpreset={({ title, icon, action: a }) =>
+        onupdate(
+          holding
+            ? { long_action: a }
+            : { action: a, icon, label: binding.label || (hasScreen ? title : undefined) },
+        )}
     />
   {/key}
 </section>

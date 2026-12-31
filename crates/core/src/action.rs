@@ -34,6 +34,32 @@ pub enum Action {
     Media {
         command: Media,
     },
+    Microphone {
+        command: Microphone,
+    },
+    /// The volume of one program, named by its file, for example `spotify.exe`.
+    AppVolume {
+        program: String,
+        command: Volume,
+    },
+    /// Makes one of these sound outputs the default, cycling if there are several.
+    AudioOutput {
+        devices: Vec<String>,
+    },
+    CloseProgram {
+        program: String,
+    },
+    /// An HTTP request sent in the background.
+    Webhook {
+        url: String,
+        #[serde(default)]
+        body: String,
+    },
+    /// Runs `first` and `second` in turns.
+    Toggle {
+        first: ActionRef,
+        second: ActionRef,
+    },
     Mouse {
         command: Mouse,
     },
@@ -96,6 +122,22 @@ pub enum System {
     TaskManager,
     Calculator,
     FileManager,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Microphone {
+    Toggle,
+    Mute,
+    Unmute,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Volume {
+    Up,
+    Down,
+    Mute,
 }
 
 impl ActionRef {

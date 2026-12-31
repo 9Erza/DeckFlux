@@ -73,6 +73,12 @@ fn save_config(app: State<'_, App>, config: Config) -> Result<(), String> {
     Ok(())
 }
 
+/// Sound outputs and programs playing sound, to fill the editor's lists.
+#[tauri::command(async)]
+fn audio_lists() -> Result<(Vec<String>, Vec<String>), String> {
+    deckflux_platform::audio_lists().map_err(|e| e.to_string())
+}
+
 fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -95,7 +101,7 @@ fn main() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--hidden"]),
         ))
-        .invoke_handler(tauri::generate_handler![get_state, save_config])
+        .invoke_handler(tauri::generate_handler![get_state, save_config, audio_lists])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("config.json");
             let (config, load_error) = match Config::load(&path) {

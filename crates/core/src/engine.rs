@@ -1,4 +1,7 @@
-use std::time::{Duration, Instant};
+use std::{
+    collections::HashSet,
+    time::{Duration, Instant},
+};
 
 use crate::{Action, ActionRef, Config, Control, Controls, ROOT_FOLDER};
 
@@ -21,11 +24,13 @@ pub struct Engine {
     config: Config,
     folders: Vec<String>,
     held: Vec<Held>,
+    /// Buttons whose toggle runs its second action next.
+    toggled: HashSet<String>,
 }
 
 impl Engine {
     pub fn new(config: Config) -> Self {
-        Self { config, folders: Vec::new(), held: Vec::new() }
+        Self { config, folders: Vec::new(), held: Vec::new(), toggled: HashSet::new() }
     }
 
     pub fn config(&self) -> &Config {
@@ -55,7 +60,7 @@ impl Engine {
             return match self.held.iter().position(|h| h.control == control) {
                 Some(i) => {
                     let held = self.held.remove(i);
-                    self.run(held.press)
+                    self.run(held.control, held.press)
                 }
                 None => Vec::new(),
             };
@@ -69,7 +74,7 @@ impl Engine {
                 self.held.push(Held { control, since: now, press, hold });
                 Vec::new()
             }
-            _ => self.run(press),
+            _ => self.run(control, press),
         }
     }
 
@@ -78,16 +83,28 @@ impl Engine {
         let mut out = Actions::new();
         while let Some(i) = self.held.iter().position(|h| now - h.since >= LONG_PRESS) {
             let held = self.held.remove(i);
-            out.extend(self.run(Some(held.hold)));
+            out.extend(self.run(held.control, Some(held.hold)));
         }
         out
     }
 
     /// Navigation is applied here; everything else is returned in order, with
     /// sequences flattened, for the platform layer to execute.
-    fn run(&mut self, action: Option<ActionRef>) -> Actions {
+    fn run(&mut self, control: Control, action: Option<ActionRef>) -> Actions {
         let mut out = Actions::new();
-        if let Some(action) = action.and_then(|a| a.resolve()) {
+        let mut action = action.and_then(|a| a.resolve());
+        if let Some(Action::Toggle { first, second }) = action {
+            let folder = self.folders.last().map_or(ROOT_FOLDER, String::as_str);
+            let button = format!("{}/{folder}/{control}", self.config.active_profile);
+            let next = if self.toggled.remove(&button) {
+                second
+            } else {
+                self.toggled.insert(button);
+                first
+            };
+            action = next.resolve();
+        }
+        if let Some(action) = action {
             self.apply(action, 0, &mut out);
         }
         out

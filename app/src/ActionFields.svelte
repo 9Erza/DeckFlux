@@ -1,15 +1,43 @@
 <script>
+  import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { ACTIONS, COMMANDS, MEDIA, SHORTCUTS, hotkeyFrom, newAction } from "./actions.js";
+  import { ACTIONS, COMMANDS, MEDIA, hotkeyFrom, newAction } from "./actions.js";
+  import { PRESETS, presetAction } from "./presets.js";
   import ActionFields from "./ActionFields.svelte";
   import Icon from "./Icon.svelte";
 
-  let { action, profiles, folders, onchange, onnewfolder, nested = false } = $props();
+  let { action, profiles, folders, onchange, onnewfolder, onpreset, nested = false } = $props();
 
-  // Sequences cannot be nested in the editor.
+  const GROUPS = {
+    Basics: ["hotkey", "text", "media", "run", "open", "close_program"],
+    "Sound and system": ["microphone", "app_volume", "audio_output", "system", "mouse"],
+    Deck: ["open_folder", "back", "switch_profile", "brightness"],
+    Advanced: ["sequence", "toggle", "webhook"],
+  };
+
+  // Sequences and toggles cannot be nested in the editor.
   let choices = $derived(
-    Object.entries(ACTIONS).filter(([id, a]) => (nested ? id !== "sequence" : !a.stepOnly)),
+    Object.entries(ACTIONS).filter(([id, a]) =>
+      nested ? id !== "sequence" && id !== "toggle" : !a.stepOnly,
+    ),
   );
+
+  let query = $state("");
+  const matches = (text) => text.toLowerCase().includes(query.trim().toLowerCase());
+
+  let audio = $state.raw({ outputs: [], programs: [], error: "" });
+  let needsAudio = $derived(["app_volume", "audio_output", "close_program"].includes(action?.id));
+  $effect(() => {
+    if (needsAudio) loadAudio();
+  });
+  async function loadAudio() {
+    try {
+      const [outputs, programs] = await invoke("audio_lists");
+      audio = { outputs, programs, error: "" };
+    } catch (e) {
+      audio = { outputs: [], programs: [], error: String(e) };
+    }
+  }
 
   function set(name, value) {
     onchange({ ...action, params: { ...action.params, [name]: value } });
@@ -26,10 +54,9 @@
     set("steps", steps);
   }
 
-  const mac = navigator.userAgent.includes("Mac");
-
-  function preset(shortcut) {
-    if (shortcut) set("keys", (mac ? shortcut.replace("ctrl", "meta") : shortcut).split("+"));
+  function toggleDevice(name, on) {
+    const devices = action.params.devices.filter((d) => d !== name);
+    set("devices", on ? [...devices, name] : devices);
   }
 
   function pick(id) {
@@ -54,28 +81,55 @@
     </select>
   </label>
 {:else}
-  <div class="tiles" role="group" aria-label="Action">
-    <button class:on={!action} aria-pressed={!action} onclick={() => pick("")}>
-      <Icon name="ban" />None
-    </button>
-    {#each choices as [id, { title, icon }] (id)}
-      <button class:on={action?.id === id} aria-pressed={action?.id === id} onclick={() => pick(id)}>
-        <Icon name={icon} />{title}
+  <input type="search" placeholder="Search actions…" aria-label="Search actions" bind:value={query} />
+  <div class="catalog">
+    {#if !query}
+      <button class="none" class:on={!action} aria-pressed={!action} onclick={() => pick("")}>
+        <Icon name="ban" />No action
       </button>
+    {/if}
+    {#each Object.entries(GROUPS) as [group, ids] (group)}
+      {@const shown = ids.filter((id) => matches(`${ACTIONS[id].title} ${group}`))}
+      {#if shown.length}
+        <h4>{group}</h4>
+        <div class="tiles" role="group" aria-label={group}>
+          {#each shown as id (id)}
+            <button class:on={action?.id === id} aria-pressed={action?.id === id} onclick={() => pick(id)}>
+              <Icon name={ACTIONS[id].icon} />{ACTIONS[id].title}
+            </button>
+          {/each}
+        </div>
+      {/if}
     {/each}
+    {#if onpreset}
+      <h4>Ready-made</h4>
+      {#each Object.entries(PRESETS) as [set_, presets] (set_)}
+        {@const shown = presets.filter(([title]) => matches(`${title} ${set_}`))}
+        {#if shown.length}
+          <details open={!!query}>
+            <summary>{set_}</summary>
+            <div class="tiles">
+              {#each shown as preset (preset[0])}
+                <button
+                  onclick={() => {
+                    query = "";
+                    onpreset({ title: preset[0], icon: `lucide:${preset[1]}`, action: presetAction(preset) });
+                  }}
+                >
+                  <Icon name={preset[1]} />{preset[0]}
+                </button>
+              {/each}
+            </div>
+          </details>
+        {/if}
+      {/each}
+    {/if}
   </div>
 {/if}
 
+{#if audio.error && needsAudio}<p>{audio.error}</p>{/if}
+
 {#if action?.id === "hotkey"}
-  <label>
-    Common shortcuts
-    <select onchange={(e) => preset(e.target.value)}>
-      <option value="">Choose…</option>
-      {#each Object.entries(SHORTCUTS) as [title, keys] (title)}
-        <option value={keys}>{title}</option>
-      {/each}
-    </select>
-  </label>
   <label>
     Shortcut
     <input
@@ -126,7 +180,61 @@
     />
   </label>
   <button class="browse" onclick={() => browse("target")}>Choose a file…</button>
-{:else if action?.id === "mouse" || action?.id === "system"}
+{:else if action?.id === "app_volume" || action?.id === "close_program"}
+  <label>
+    Program
+    <input
+      list="programs"
+      placeholder="spotify.exe"
+      value={action.params.program}
+      onchange={(e) => set("program", e.target.value.trim())}
+    />
+  </label>
+  <datalist id="programs">
+    {#each audio.programs as program (program)}
+      <option value={program}></option>
+    {/each}
+  </datalist>
+  {#if action.id === "app_volume"}
+    <label>
+      Command
+      <select value={action.params.command} onchange={(e) => set("command", e.target.value)}>
+        {#each Object.entries(COMMANDS.app_volume) as [id, { title }] (id)}
+          <option value={id}>{title}</option>
+        {/each}
+      </select>
+    </label>
+    <p>Only programs that are playing sound are listed. Put “Louder” and “Quieter” on a knob.</p>
+  {/if}
+{:else if action?.id === "audio_output"}
+  <p>Tick one output to switch to it, or several to cycle between them.</p>
+  {#each [...new Set([...audio.outputs, ...action.params.devices])] as name (name)}
+    <label class="check">
+      <input
+        type="checkbox"
+        checked={action.params.devices.includes(name)}
+        onchange={(e) => toggleDevice(name, e.target.checked)}
+      />
+      {name}
+    </label>
+  {/each}
+{:else if action?.id === "webhook"}
+  <label>
+    Address
+    <input placeholder="https://…" value={action.params.url} onchange={(e) => set("url", e.target.value.trim())} />
+  </label>
+  <label>
+    Body (empty sends a GET, otherwise a POST)
+    <textarea rows="3" value={action.params.body ?? ""} onchange={(e) => set("body", e.target.value)}></textarea>
+  </label>
+{:else if action?.id === "toggle"}
+  {#each [["first", "First press"], ["second", "Next press"]] as [side, title] (side)}
+    <fieldset>
+      <legend>{title}</legend>
+      <ActionFields action={action.params[side]} {profiles} {folders} nested onchange={(a) => set(side, a)} />
+    </fieldset>
+  {/each}
+{:else if action?.id === "microphone" || action?.id === "mouse" || action?.id === "system"}
   <label>
     Command
     <select value={action.params.command} onchange={(e) => set("command", e.target.value)}>
@@ -219,11 +327,40 @@
 {/if}
 
 <style>
+  input[type="search"] {
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .catalog {
+    margin-bottom: 1rem;
+  }
+  .none {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    margin-top: 0.6rem;
+  }
+  h4 {
+    margin: 0.8rem 0 0.35rem;
+    font-size: 12px;
+    color: var(--muted);
+  }
   .tiles {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 0.35rem;
-    margin-bottom: 1rem;
+  }
+  summary {
+    cursor: pointer;
+    padding: 0.3rem 0;
+  }
+  p {
+    color: var(--muted);
+  }
+  .check {
+    flex-direction: row;
+    align-items: center;
   }
   .tiles button {
     display: flex;

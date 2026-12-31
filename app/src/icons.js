@@ -3,6 +3,8 @@
 import cup from "./cup.svg?raw";
 import calculator from "lucide-static/icons/calculator.svg?raw";
 import mouse from "lucide-static/icons/mouse.svg?raw";
+import repeat from "lucide-static/icons/arrow-left-right.svg?raw";
+import webhook from "lucide-static/icons/webhook.svg?raw";
 import appWindow from "lucide-static/icons/app-window.svg?raw";
 import ban from "lucide-static/icons/ban.svg?raw";
 import bell from "lucide-static/icons/bell.svg?raw";
@@ -52,5 +54,5 @@ export const ICONS = {
   monitor, "app-window": appWindow, terminal, code, gamepad, globe, mail, message, search,
   folder, house, undo, layers, "list-ordered": listOrdered, keyboard, type, clipboard, copy,
   settings, power, lock, sun, moon, bell, star, heart, check, ban, trash, mouse, calculator,
-  cup,
+  repeat, webhook, cup,
 };
