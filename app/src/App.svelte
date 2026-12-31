@@ -64,7 +64,11 @@
       .catch((e) => (error = String(e)));
     isEnabled().then((on) => (autostart = on));
     const unlisten = listen("changed", refresh);
-    return () => unlisten.then((stop) => stop());
+    const failures = listen("action-failed", (e) => (error = `Action failed: ${e.payload}`));
+    return () => {
+      unlisten.then((stop) => stop());
+      failures.then((stop) => stop());
+    };
   });
 
   async function save(next) {

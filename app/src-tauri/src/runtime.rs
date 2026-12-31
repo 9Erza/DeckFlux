@@ -19,12 +19,14 @@ type Actions = Vec<(u64, Action)>;
 pub fn start(handle: AppHandle, app: App) {
     // Actions run on their own thread, so delays never block the deck.
     let (actions, queue) = channel::<Actions>();
+    let window = handle.clone();
     thread::spawn(move || {
         for batch in queue {
             for (delay, action) in batch {
                 thread::sleep(Duration::from_millis(delay));
                 if let Err(e) = deckflux_platform::execute(&action) {
-                    eprintln!("action failed: {e}");
+                    // The window shows it, if it is open.
+                    let _ = window.emit("action-failed", e.to_string());
                 }
             }
         }
