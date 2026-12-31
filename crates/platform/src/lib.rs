@@ -22,6 +22,7 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         Action::Microphone { command } => microphone(*command)?,
         Action::AppVolume { program, command } => program_volume(program, *command)?,
         Action::AudioOutput { devices } => next_output(devices)?,
+        Action::AudioInput { devices } => next_input(devices)?,
         Action::CloseProgram { program } => close(program)?,
         Action::Webhook { url, body } => webhook(url.clone(), body.clone()),
         Action::Open { target } => open::that_detached(target)?,
@@ -88,25 +89,29 @@ fn system(command: System) -> Result<(), ExecuteError> {
 
 #[cfg(not(any(windows, target_os = "macos")))]
 fn system(command: System) -> Result<(), ExecuteError> {
-    Err(format!("{command:?} is not supported on this system yet").into())
+    let _ = command;
+    Err("error.unsupported".into())
 }
 
 #[cfg(windows)]
-use audio::{microphone, next_output, program_volume};
+use audio::{microphone, next_input, next_output, program_volume};
 
-/// Sound outputs and the programs playing sound, for the editor's lists.
+/// Sound outputs, microphones and the programs playing sound, for the editor's lists.
+pub type AudioLists = (Vec<String>, Vec<String>, Vec<String>);
+
 #[cfg(windows)]
-pub fn audio_lists() -> Result<(Vec<String>, Vec<String>), ExecuteError> {
-    Ok((audio::outputs()?, audio::programs()?))
+pub fn audio_lists() -> Result<AudioLists, ExecuteError> {
+    Ok((audio::outputs()?, audio::inputs()?, audio::programs()?))
 }
 
 #[cfg(not(windows))]
-pub fn audio_lists() -> Result<(Vec<String>, Vec<String>), ExecuteError> {
+pub fn audio_lists() -> Result<AudioLists, ExecuteError> {
     Err(NO_AUDIO.into())
 }
 
+// Errors written as `error.name|detail` are translated by the window.
 #[cfg(not(windows))]
-const NO_AUDIO: &str = "sound control is not supported on this system yet";
+const NO_AUDIO: &str = "error.unsupported";
 
 #[cfg(not(windows))]
 fn microphone(_: deckflux_core::Microphone) -> Result<(), ExecuteError> {
@@ -119,6 +124,11 @@ fn program_volume(_: &str, _: deckflux_core::Volume) -> Result<(), ExecuteError>
 }
 
 #[cfg(not(windows))]
+fn next_input(_: &[String]) -> Result<(), ExecuteError> {
+    Err(NO_AUDIO.into())
+}
+
+#[cfg(not(windows))]
 fn next_output(_: &[String]) -> Result<(), ExecuteError> {
     Err(NO_AUDIO.into())
 }
@@ -127,7 +137,7 @@ fn next_output(_: &[String]) -> Result<(), ExecuteError> {
 fn close(program: &str) -> Result<(), ExecuteError> {
     // The name is one argument, never a shell line; wildcards would close too much.
     if program.is_empty() || program.contains('*') {
-        return Err("name one program to close".into());
+        return Err("error.noProgram".into());
     }
     if cfg!(windows) {
         spawn("taskkill.exe", &["/IM", program])
@@ -164,7 +174,7 @@ fn enigo() -> Result<Enigo, ExecuteError> {
 fn hotkey(names: &[String]) -> Result<(), ExecuteError> {
     let keys = names
         .iter()
-        .map(|name| parse_key(name).ok_or_else(|| format!("unknown key: {name}")))
+        .map(|name| parse_key(name).ok_or_else(|| format!("error.unknownKey|{name}")))
         .collect::<Result<Vec<_>, _>>()?;
     let mut enigo = enigo()?;
     let mut held = Vec::new();
@@ -250,8 +260,8 @@ mod tests {
     #[test]
     #[ignore]
     fn lists_sound_outputs_and_programs() {
-        let (outputs, programs) = audio_lists().unwrap();
-        println!("outputs: {outputs:?}\nprograms: {programs:?}");
+        let (outputs, inputs, programs) = audio_lists().unwrap();
+        println!("outputs: {outputs:?}\ninputs: {inputs:?}\nprograms: {programs:?}");
         assert!(!outputs.is_empty());
     }
 

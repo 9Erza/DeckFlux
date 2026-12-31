@@ -1,4 +1,5 @@
 import { defaultIcon } from "./actions.js";
+import { t } from "./i18n.svelte.js";
 import { ICONS } from "./icons.js";
 
 export const DEFAULT_COLOR = "#000000";
@@ -126,7 +127,7 @@ function load(src) {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error("This file is not an image the app can read."));
+    image.onerror = () => reject(new Error(t("error.image")));
     image.src = src;
   });
 }

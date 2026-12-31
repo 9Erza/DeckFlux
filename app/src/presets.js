@@ -1,48 +1,49 @@
-// Ready-made buttons, as data: [title, icon, action id, params].
+// Ready-made buttons, as data: [id, icon, action id, params].
+// Titles are `preset.<id>` and set names `presetSet.<set>` in the locale files.
 const keys = (shortcut) => ["hotkey", { keys: shortcut.split("+") }];
 
 export const PRESETS = {
-  Editing: [
-    ["Copy", "copy", ...keys("ctrl+c")],
-    ["Paste", "clipboard", ...keys("ctrl+v")],
-    ["Cut", "trash", ...keys("ctrl+x")],
-    ["Undo", "undo", ...keys("ctrl+z")],
-    ["Redo", "undo", ...keys("ctrl+y")],
-    ["Save", "check", ...keys("ctrl+s")],
-    ["Select all", "check", ...keys("ctrl+a")],
-    ["Find", "search", ...keys("ctrl+f")],
+  editing: [
+    ["copy", "copy", ...keys("ctrl+c")],
+    ["paste", "clipboard", ...keys("ctrl+v")],
+    ["cut", "trash", ...keys("ctrl+x")],
+    ["undo", "undo", ...keys("ctrl+z")],
+    ["redo", "undo", ...keys("ctrl+y")],
+    ["save", "check", ...keys("ctrl+s")],
+    ["selectAll", "check", ...keys("ctrl+a")],
+    ["find", "search", ...keys("ctrl+f")],
   ],
-  Browser: [
-    ["New tab", "globe", ...keys("ctrl+t")],
-    ["Close tab", "ban", ...keys("ctrl+w")],
-    ["Reopen tab", "undo", ...keys("ctrl+shift+t")],
-    ["Refresh", "globe", ...keys("f5")],
-    ["Page back", "skip-back", ...keys("alt+left")],
-    ["Page forward", "skip-forward", ...keys("alt+right")],
-    ["Full screen", "monitor", ...keys("f11")],
+  browser: [
+    ["newTab", "globe", ...keys("ctrl+t")],
+    ["closeTab", "ban", ...keys("ctrl+w")],
+    ["reopenTab", "undo", ...keys("ctrl+shift+t")],
+    ["refresh", "globe", ...keys("f5")],
+    ["pageBack", "skip-back", ...keys("alt+left")],
+    ["pageForward", "skip-forward", ...keys("alt+right")],
+    ["fullScreen", "monitor", ...keys("f11")],
   ],
-  Windows: [
-    ["Screenshot", "camera", "system", { command: "screenshot" }],
-    ["Lock screen", "lock", "system", { command: "lock" }],
-    ["Show desktop", "monitor", "system", { command: "show_desktop" }],
-    ["Task manager", "list-ordered", "system", { command: "task_manager" }],
-    ["Calculator", "calculator", "system", { command: "calculator" }],
-    ["File manager", "folder", "system", { command: "file_manager" }],
-    ["Switch window", "app-window", ...keys("alt+tab")],
-    ["Clipboard history", "clipboard", ...keys("meta+v")],
+  windows: [
+    ["screenshot", "camera", "system", { command: "screenshot" }],
+    ["lock", "lock", "system", { command: "lock" }],
+    ["showDesktop", "monitor", "system", { command: "show_desktop" }],
+    ["taskManager", "list-ordered", "system", { command: "task_manager" }],
+    ["calculator", "calculator", "system", { command: "calculator" }],
+    ["fileManager", "folder", "system", { command: "file_manager" }],
+    ["switchWindow", "app-window", ...keys("alt+tab")],
+    ["clipboardHistory", "clipboard", ...keys("meta+v")],
   ],
   // These only work while the program's window is in front.
-  "Calls (window in front)": [
-    ["Teams mute", "mic-off", ...keys("ctrl+shift+m")],
-    ["Zoom mute", "mic-off", ...keys("alt+a")],
-    ["Zoom camera", "video", ...keys("alt+v")],
-    ["Discord mute", "mic-off", ...keys("ctrl+shift+m")],
-    ["Discord deafen", "headphones", ...keys("ctrl+shift+d")],
+  calls: [
+    ["teamsMute", "mic-off", ...keys("ctrl+shift+m")],
+    ["zoomMute", "mic-off", ...keys("alt+a")],
+    ["zoomCamera", "video", ...keys("alt+v")],
+    ["discordMute", "mic-off", ...keys("ctrl+shift+m")],
+    ["discordDeafen", "headphones", ...keys("ctrl+shift+d")],
   ],
-  Sound: [
-    ["Microphone", "mic-off", "microphone", { command: "toggle" }],
-    ["Mute sound", "mute", "media", { command: "mute" }],
-    ["Play / pause", "play", "media", { command: "play_pause" }],
+  sound: [
+    ["microphone", "mic-off", "microphone", { command: "toggle" }],
+    ["muteSound", "mute", "media", { command: "mute" }],
+    ["playPause", "play", "media", { command: "play_pause" }],
   ],
 };
 

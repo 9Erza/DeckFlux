@@ -26,6 +26,10 @@ The core imports no Tauri, operating system or HID library.
 - **Sound control is Windows only for now** (Core Audio, in the platform layer). Changing the
   default output uses the undocumented `IPolicyConfig` interface (crate `com-policy-config`, MIT),
   which a Windows update could break. Elsewhere these actions report that they are unsupported.
+- **Interface texts live in one JSON file per language** (`app/src/locales`, see
+  [TRANSLATING.md](TRANSLATING.md)). The window uses them directly and the build embeds them
+  for the tray menu. The default is the system language, then English. Errors from the
+  platform layer are codes such as `error.notPlaying|name`, translated by the window.
 - **Ready-made buttons are data** (`app/src/presets.js`), built from the ordinary actions.
 - **Closing the window destroys the webview.** The device loop keeps running in the tray.
 - The configuration is `config.json` in the Tauri application config directory. A file

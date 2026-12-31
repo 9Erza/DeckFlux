@@ -120,7 +120,7 @@ pub fn program_volume(program: &str, command: Volume) -> Result<(), ExecuteError
     let wanted = program.to_lowercase();
     let found: Vec<_> = sessions()?.into_iter().filter(|(name, _)| *name == wanted).collect();
     if found.is_empty() {
-        return Err(format!("{program} is not playing any sound").into());
+        return Err(format!("error.notPlaying|{program}").into());
     }
     // SAFETY: COM calls on interfaces we own; a null event context is allowed.
     unsafe {
@@ -158,10 +158,23 @@ pub fn outputs() -> Result<Vec<String>, ExecuteError> {
     active(eRender)?.iter().map(friendly_name).collect()
 }
 
-/// Makes the next of `names` the default output: one name always selects it,
-/// several are cycled through. Names that are not plugged in are skipped.
+/// Names of the microphones that are plugged in.
+pub fn inputs() -> Result<Vec<String>, ExecuteError> {
+    active(eCapture)?.iter().map(friendly_name).collect()
+}
+
 pub fn next_output(names: &[String]) -> Result<(), ExecuteError> {
-    let devices = active(eRender)?;
+    next_default(eRender, names)
+}
+
+pub fn next_input(names: &[String]) -> Result<(), ExecuteError> {
+    next_default(eCapture, names)
+}
+
+/// Makes the next of `names` the default device: one name always selects it,
+/// several are cycled through. Names that are not plugged in are skipped.
+fn next_default(flow: EDataFlow, names: &[String]) -> Result<(), ExecuteError> {
+    let devices = active(flow)?;
     let plugged: Vec<(String, &IMMDevice)> =
         devices.iter().map(|d| Ok((friendly_name(d)?, d))).collect::<Result<_, ExecuteError>>()?;
     let wanted: Vec<&IMMDevice> = names
@@ -169,7 +182,7 @@ pub fn next_output(names: &[String]) -> Result<(), ExecuteError> {
         .filter_map(|name| plugged.iter().find(|(n, _)| n == name).map(|(_, d)| *d))
         .collect();
     // SAFETY: COM calls on interfaces we own.
-    let current = id(&unsafe { enumerator()?.GetDefaultAudioEndpoint(eRender, eConsole)? })?;
+    let current = id(&unsafe { enumerator()?.GetDefaultAudioEndpoint(flow, eConsole)? })?;
     let mut after = 0;
     for (i, device) in wanted.iter().enumerate() {
         if id(device)? == current {
@@ -177,7 +190,7 @@ pub fn next_output(names: &[String]) -> Result<(), ExecuteError> {
         }
     }
     let Some(target) = wanted.get(after % wanted.len().max(1)) else {
-        return Err("none of the chosen sound outputs is plugged in".into());
+        return Err("error.noDevice".into());
     };
     let target: Vec<u16> = id(target)?.encode_utf16().chain([0]).collect();
     // SAFETY: the id is null-terminated and outlives the calls. IPolicyConfig is

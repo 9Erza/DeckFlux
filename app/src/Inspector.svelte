@@ -2,6 +2,7 @@
   import ActionFields from "./ActionFields.svelte";
   import Icon from "./Icon.svelte";
   import { controlName, defaultIcon, summary } from "./actions.js";
+  import { t } from "./i18n.svelte.js";
   import { ICONS } from "./icons.js";
 
   let {
@@ -43,35 +44,37 @@
 <header>
   <div>
     <h2>{controlName(control)}</h2>
-    <p>{summary(binding.action, profiles) || "Nothing assigned"}</p>
+    <p>{summary(binding.action, profiles) || t("inspector.nothing")}</p>
   </div>
-  <button class="tool" title="Copy (Ctrl+C)" aria-label="Copy" onclick={oncopy}>
+  <button class="tool" title={t("inspector.copy")} aria-label={t("common.copy")} onclick={oncopy}>
     <Icon name="copy" />
   </button>
-  <button class="tool" title="Paste (Ctrl+V)" aria-label="Paste" disabled={!canPaste} onclick={onpaste}>
+  <button class="tool" title={t("inspector.paste")} aria-label={t("common.paste")} disabled={!canPaste} onclick={onpaste}>
     <Icon name="clipboard" />
   </button>
-  <button class="tool" title="Delete (Delete key)" aria-label="Delete" onclick={onclear}>
+  <button class="tool" title={t("inspector.delete")} aria-label={t("common.delete")} onclick={onclear}>
     <Icon name="trash" />
   </button>
 </header>
 
 {#if hasScreen}
   <section>
-    <h3>Appearance</h3>
+    <h3>{t("inspector.appearance")}</h3>
     <label>
-      Label
+      {t("inspector.label")}
       <textarea
         rows="2"
         value={binding.label ?? ""}
-        placeholder="Text on the screen"
+        placeholder={t("inspector.labelHint")}
         onchange={(e) => onupdate({ label: e.target.value })}></textarea>
     </label>
     <div class="row">
-      <button aria-expanded={picking} onclick={() => (picking = !picking)}>Choose icon</button>
-      <button onclick={() => file.click()}>Own image…</button>
+      <button aria-expanded={picking} onclick={() => (picking = !picking)}>
+        {t("inspector.chooseIcon")}
+      </button>
+      <button onclick={() => file.click()}>{t("inspector.ownImage")}</button>
       {#if binding.icon !== undefined}
-        <button onclick={() => chooseIcon(undefined)}>Reset</button>
+        <button onclick={() => chooseIcon(undefined)}>{t("inspector.resetIcon")}</button>
       {/if}
       <input bind:this={file} type="file" accept="image/*" hidden onchange={onfile} />
     </div>
@@ -80,7 +83,6 @@
         {#each Object.keys(ICONS) as name (name)}
           <button
             class:on={(binding.icon ?? defaultIcon(binding.action)) === `lucide:${name}`}
-            title={name}
             aria-label={name}
             onclick={() => chooseIcon(`lucide:${name}`)}
           >
@@ -89,7 +91,7 @@
         {/each}
       </div>
     {/if}
-    <div class="swatches" role="group" aria-label="Background colour">
+    <div class="swatches" role="group" aria-label={t("inspector.background")}>
       {#each COLORS as color (color)}
         <button
           class:on={binding.color === color}
@@ -101,32 +103,32 @@
       {/each}
       <input
         type="color"
-        title="Any background colour"
-        aria-label="Any background colour"
+        title={t("inspector.anyColor")}
+        aria-label={t("inspector.anyColor")}
         value={binding.color ?? "#000000"}
         onchange={(e) => onupdate({ color: e.target.value })}
       />
     </div>
     <div class="pair">
       <label>
-        Text position
+        {t("inspector.textPosition")}
         <select value={style.position ?? ""} onchange={(e) => restyle({ position: e.target.value })}>
-          <option value="">Automatic</option>
-          <option value="top">Top</option>
-          <option value="middle">Middle</option>
-          <option value="bottom">Bottom</option>
+          <option value="">{t("inspector.auto")}</option>
+          <option value="top">{t("inspector.top")}</option>
+          <option value="middle">{t("inspector.middle")}</option>
+          <option value="bottom">{t("inspector.bottom")}</option>
         </select>
       </label>
       <label>
-        Text size
+        {t("inspector.textSize")}
         <select value={style.size ?? ""} onchange={(e) => restyle({ size: e.target.value })}>
-          <option value="small">Small</option>
-          <option value="">Normal</option>
-          <option value="large">Large</option>
+          <option value="small">{t("inspector.small")}</option>
+          <option value="">{t("inspector.normal")}</option>
+          <option value="large">{t("inspector.large")}</option>
         </select>
       </label>
       <label>
-        Text colour
+        {t("inspector.textColor")}
         <input
           type="color"
           value={style.text_color ?? "#ffffff"}
@@ -134,7 +136,7 @@
         />
       </label>
       <label>
-        Icon colour
+        {t("inspector.iconColor")}
         <input
           type="color"
           value={style.icon_color ?? "#ffffff"}
@@ -145,29 +147,29 @@
     {#if binding.icon && !binding.icon.startsWith("lucide:")}
       <label class="check">
         <input type="checkbox" checked={!!style.fill} onchange={(e) => restyle({ fill: e.target.checked })} />
-        Image fills the whole screen
+        {t("inspector.fill")}
       </label>
     {/if}
     <div class="row">
       {#if binding.style}
-        <button onclick={() => onupdate({ style: undefined })}>Reset style</button>
+        <button onclick={() => onupdate({ style: undefined })}>{t("inspector.resetStyle")}</button>
       {/if}
-      <button onclick={onstyleall} title="Background, colours, text position and size">
-        Use this style on all keys here
+      <button onclick={onstyleall} title={t("inspector.styleAllHint")}>
+        {t("inspector.styleAll")}
       </button>
     </div>
   </section>
 {/if}
 
 <section>
-  <h3>Action</h3>
+  <h3>{t("inspector.action")}</h3>
   {#if isKey}
-    <div class="tabs" role="group" aria-label="When">
+    <div class="tabs" role="group" aria-label={t("inspector.when")}>
       <button class:on={!holding} aria-pressed={!holding} onclick={() => (holding = false)}>
-        On press
+        {t("inspector.onPress")}
       </button>
       <button class:on={holding} aria-pressed={holding} onclick={() => (holding = true)}>
-        On hold{binding.long_action ? " •" : ""}
+        {t("inspector.onHold")}{binding.long_action ? " •" : ""}
       </button>
     </div>
   {/if}

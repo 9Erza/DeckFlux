@@ -1,6 +1,7 @@
 <script>
   import Icon from "./Icon.svelte";
   import { controlName, defaultIcon, summary } from "./actions.js";
+  import { t } from "./i18n.svelte.js";
 
   let { layout, controls, profiles, selected, onselect, onmove, onmenu } = $props();
 
@@ -9,7 +10,7 @@
 
   function describe(control) {
     const b = controls[control];
-    return b?.label || summary(b?.action, profiles) || "empty";
+    return b?.label || summary(b?.action, profiles) || t("deck.empty");
   }
 
   /** Keys, strip zones and knob actions can be dragged onto each other. */
@@ -71,7 +72,7 @@
     {#if action}
       <Icon name={defaultIcon(action)?.slice(7)} size={14} />
     {/if}
-    <span class="name">{action ? describe(control) : "Add"}</span>
+    <span class="name">{action ? describe(control) : t("deck.add")}</span>
   </button>
 {/snippet}
 
@@ -89,8 +90,8 @@
       {/each}
     </div>
     <div class="swipes">
-      {@render chip("swipe-left", "← swipe")}
-      {@render chip("swipe-right", "swipe →")}
+      {@render chip("swipe-left", t("deck.swipeLeft"))}
+      {@render chip("swipe-right", t("deck.swipeRight"))}
     </div>
   {/if}
 
@@ -101,7 +102,7 @@
           <button
             class="dial"
             class:selected={selected.startsWith("knob-") && selected.endsWith(`:${i}`)}
-            aria-label="Knob {i + 1}"
+            aria-label={t("deck.knob", { n: i + 1 })}
             onclick={() => onselect(`knob-press:${i}`)}
           ></button>
           {@render chip(`knob-left:${i}`, "↺")}
@@ -220,7 +221,6 @@
   .chip.selected,
   .dial.selected {
     border-color: var(--accent);
-    box-shadow: 0 0 0 2px var(--accent);
   }
   .over {
     outline: 2px dashed var(--accent);

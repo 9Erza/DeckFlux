@@ -46,6 +46,10 @@ pub enum Action {
     AudioOutput {
         devices: Vec<String>,
     },
+    /// The same as `AudioOutput`, for the default microphone.
+    AudioInput {
+        devices: Vec<String>,
+    },
     CloseProgram {
         program: String,
     },

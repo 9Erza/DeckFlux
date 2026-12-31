@@ -6,6 +6,7 @@
   import Icon from "./Icon.svelte";
   import Inspector from "./Inspector.svelte";
   import { newAction } from "./actions.js";
+  import { LANGUAGES, errorText, setLanguage, t } from "./i18n.svelte.js";
   import { readIcon, renderImage } from "./render.js";
 
   // Shown while no deck is connected, so profiles can still be edited.
@@ -19,6 +20,7 @@
   let error = $state("");
   let folder = $state("root");
   let selected = $state("key:0");
+  let systemLanguage = "en";
   let clipboard = $state.raw(null);
   let autostart = $state(false);
   let confirming = $state("");
@@ -38,6 +40,8 @@
   async function refresh() {
     const state = await invoke("get_state");
     config = state.config;
+    systemLanguage = state.system_language;
+    setLanguage(config.language, systemLanguage);
     deck = state.deck;
     loadError = state.load_error ?? "";
     if (!config.profiles[config.active_profile]?.folders[folder]) folder = "root";
@@ -65,7 +69,10 @@
       .catch((e) => (error = String(e)));
     isEnabled().then((on) => (autostart = on));
     const unlisten = listen("changed", refresh);
-    const failures = listen("action-failed", (e) => (error = `Action failed: ${e.payload}`));
+    const failures = listen(
+      "action-failed",
+      (e) => (error = t("error.action", { detail: errorText(e.payload) })),
+    );
     return () => {
       unlisten.then((stop) => stop());
       failures.then((stop) => stop());
@@ -74,6 +81,7 @@
 
   async function save(next) {
     config = next;
+    setLanguage(next.language, systemLanguage);
     try {
       await invoke("save_config", { config: next });
       error = "";
@@ -91,6 +99,7 @@
 
   /** Stores a binding, redrawing its screen; an empty one is removed. */
   async function put(control, binding, name = folder) {
+    if (!control) return;
     const next = { ...binding };
     const size = screenSize(control, layout);
     delete next.image;
@@ -159,7 +168,7 @@
   }
 
   function copy() {
-    clipboard = controls[selected] ?? null;
+    if (selected) clipboard = controls[selected] ?? null;
   }
 
   function paste() {
@@ -187,7 +196,10 @@
   }
 
   function keydown(event) {
-    if (event.key === "Escape") menu = null;
+    if (event.key === "Escape") {
+      menu = null;
+      selected = "";
+    }
     if (event.target.closest("input, textarea, select")) return;
     const command = event.ctrlKey || event.metaKey;
     if (command && event.key === "c") copy();
@@ -197,11 +209,11 @@
 
   async function newFolder() {
     let i = 1;
-    while (profile.folders[`Folder ${i}`]) i++;
-    const name = `Folder ${i}`;
+    while (profile.folders[t("app.folderNumber", { n: i })]) i++;
+    const name = t("app.folderNumber", { n: i });
     const [control, from] = [selected, folder];
     await edit((_, p) => (p.folders[name] = {}));
-    await put("key:0", { label: "Back", action: newAction("back") }, name);
+    await put("key:0", { label: t("action.back"), action: newAction("back") }, name);
     const action = { ...newAction("open_folder"), params: { folder: name } };
     await put(control, { ...config.profiles[config.active_profile].folders[from][control], action }, from);
   }
@@ -235,8 +247,8 @@
     edit((c) => {
       const count = Object.keys(c.profiles).length + 1;
       c.profiles[id] = copyOf
-        ? { ...structuredClone(copyOf), name: `${copyOf.name} copy` }
-        : { name: `Profile ${count}`, folders: { root: {} } };
+        ? { ...structuredClone(copyOf), name: t("app.profileCopy", { name: copyOf.name }) }
+        : { name: t("app.profileNumber", { n: count }), folders: { root: {} } };
       c.active_profile = id;
     });
   }
@@ -265,6 +277,12 @@
   oncontextmenu={noBrowserMenu}
   onpointerdown={(e) => {
     if (!e.target.closest(".context")) menu = null;
+    // A click on empty space drops the selection.
+    if (!e.target.closest("button, input, select, textarea, label, header, aside, .context")) {
+      // Let a text field that is being edited save first.
+      document.activeElement?.blur();
+      selected = "";
+    }
   }}
   onblur={() => (menu = null)}
 />
@@ -272,17 +290,17 @@
 {#if menu}
   <div class="context" role="menu" style:left="{menu.x}px" style:top="{menu.y}px">
     <button role="menuitem" disabled={!controls[selected]} onclick={() => pickFromMenu(copy)}>
-      <Icon name="copy" size={15} />Copy
+      <Icon name="copy" size={15} />{t("common.copy")}
     </button>
     <button role="menuitem" disabled={!clipboard} onclick={() => pickFromMenu(paste)}>
-      <Icon name="clipboard" size={15} />Paste
+      <Icon name="clipboard" size={15} />{t("common.paste")}
     </button>
     <button
       role="menuitem"
       disabled={!controls[selected]}
       onclick={() => pickFromMenu(() => put(selected, {}))}
     >
-      <Icon name="trash" size={15} />Delete
+      <Icon name="trash" size={15} />{t("common.delete")}
     </button>
   </div>
 {/if}
@@ -291,10 +309,10 @@
   <div class="app">
     <header>
       <strong>DeckFlux</strong>
-      <span class="status" class:on={deck}>{deck ? deck.name : "No deck connected"}</span>
+      <span class="status" class:on={deck}>{deck ? deck.name : t("app.noDeck")}</span>
       <span class="space"></span>
       <select
-        aria-label="Profile"
+        aria-label={t("app.profile")}
         value={config.active_profile}
         onchange={(e) => {
           folder = "root";
@@ -306,27 +324,27 @@
         {/each}
       </select>
       <details onfocusout={() => (confirming = "")}>
-        <summary aria-label="Profile options" title="Profile options">⋯</summary>
+        <summary aria-label={t("app.profileOptions")} title={t("app.profileOptions")}>⋯</summary>
         <div class="menu">
           <label>
-            Profile name
+            {t("app.profileName")}
             <input
               value={profile.name}
               onchange={(e) => edit((_, p) => (p.name = e.target.value.trim() || p.name))}
             />
           </label>
-          <button onclick={() => addProfile()}>New profile</button>
-          <button onclick={() => addProfile(profile)}>Duplicate profile</button>
+          <button onclick={() => addProfile()}>{t("app.newProfile")}</button>
+          <button onclick={() => addProfile(profile)}>{t("app.duplicateProfile")}</button>
           <button disabled={Object.keys(config.profiles).length < 2} onclick={deleteProfile}>
-            {confirming === "profile" ? "Click again to delete" : "Delete profile"}
+            {t(confirming === "profile" ? "app.confirmDelete" : "app.deleteProfile")}
           </button>
         </div>
       </details>
       <details>
-        <summary aria-label="Settings" title="Settings"><Icon name="settings" size={16} /></summary>
+        <summary aria-label={t("app.settings")} title={t("app.settings")}><Icon name="settings" size={16} /></summary>
         <div class="menu">
           <label>
-            Deck brightness: {config.brightness}%
+            {t("app.brightness", { n: config.brightness })}
             <input
               type="range"
               min="5"
@@ -337,17 +355,33 @@
           </label>
           <label class="check">
             <input type="checkbox" checked={autostart} onchange={toggleAutostart} />
-            Start with the system
+            {t("app.autostart")}
+          </label>
+          <label>
+            {t("app.language")}
+            <select
+              value={config.language ?? ""}
+              onchange={(e) => edit((c) => (c.language = e.target.value || undefined))}
+            >
+              <option value="">{t("app.languageAuto")}</option>
+              {#each Object.entries(LANGUAGES) as [code, texts] (code)}
+                <option value={code}>{texts._name}</option>
+              {/each}
+            </select>
           </label>
         </div>
       </details>
     </header>
 
     <main>
-      {#if loadError || error}<p class="error" role="alert">{loadError || error}</p>{/if}
-      <nav aria-label="Folders">
+      {#if loadError || error}
+        <p class="error" role="alert">
+          {loadError ? t("error.config", { detail: loadError }) : errorText(error)}
+        </p>
+      {/if}
+      <nav aria-label={t("app.folders")}>
         <button class:on={folder === "root"} onclick={() => (folder = "root")}>
-          <Icon name="house" size={15} />Home
+          <Icon name="house" size={15} />{t("app.home")}
         </button>
         {#each folders as name (name)}
           <button class:on={folder === name} onclick={() => (folder = name)}>
@@ -355,9 +389,9 @@
           </button>
         {/each}
         {#if folder !== "root"}
-          <input aria-label="Folder name" title="Rename this folder" value={folder} onchange={renameFolder} />
+          <input aria-label={t("app.folderName")} title={t("app.renameFolder")} value={folder} onchange={renameFolder} />
           <button onclick={deleteFolder} onblur={() => (confirming = "")}>
-            {confirming === "folder" ? "Click again to delete" : "Delete folder"}
+            {t(confirming === "folder" ? "app.confirmDelete" : "app.deleteFolder")}
           </button>
         {/if}
       </nav>
@@ -370,10 +404,13 @@
         onmove={move}
         onmenu={openMenu}
       />
-      <p class="hint">Drag to move or swap, right-click to copy or delete.</p>
+      <p class="hint">{t("app.hint")}</p>
     </main>
 
-    <aside aria-label="Selected control">
+    <aside aria-label={t("app.selectedControl")}>
+      {#if !selected}
+        <p class="hint">{t("app.nothingSelected")}</p>
+      {:else}
       <Inspector
         control={selected}
         binding={controls[selected] ?? {}}
@@ -388,6 +425,7 @@
         onfile={pickFile}
         onstyleall={styleAll}
       />
+      {/if}
     </aside>
   </div>
 {/if}

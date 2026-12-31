@@ -32,6 +32,7 @@ Update this section when any of it changes.
 - Keep core logic separate from code that depends on the operating system or a specific device.
 - Consider both Windows and macOS in every design, including paths, permissions, and input handling.
 - Update documentation in the same change that alters behavior or architecture.
+- Interface text is never written in code: add it to `app/src/locales` (see [docs/TRANSLATING.md](docs/TRANSLATING.md)).
 
 ## Dependencies and third-party material
 

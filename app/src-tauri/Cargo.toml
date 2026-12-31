@@ -16,6 +16,7 @@ deckflux-platform = { path = "../../crates/platform" }
 image = { workspace = true, features = ["png"] }
 serde.workspace = true
 serde_json.workspace = true
+sys-locale = "0.3"
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-dialog = "2"

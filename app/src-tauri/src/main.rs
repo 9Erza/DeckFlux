@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod i18n;
 mod runtime;
 
 use std::{
@@ -10,7 +11,7 @@ use std::{
 use deckflux_core::{Config, Engine};
 use serde::Serialize;
 use tauri::{
-    AppHandle, Manager, RunEvent, State, WebviewWindowBuilder,
+    AppHandle, Manager, RunEvent, State, WebviewWindowBuilder, Wry,
     menu::{Menu, MenuItem},
     tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
 };
@@ -35,6 +36,20 @@ pub struct Shared {
     load_error: Option<String>,
 }
 
+/// The tray menu entries, kept to change their language.
+struct TrayItems {
+    open: MenuItem<Wry>,
+    quit: MenuItem<Wry>,
+}
+
+impl TrayItems {
+    fn translate(&self, language: Option<&str>) {
+        let system = i18n::system_language();
+        let _ = self.open.set_text(i18n::text(language, &system, "tray.open"));
+        let _ = self.quit.set_text(i18n::text(language, &system, "tray.quit"));
+    }
+}
+
 #[derive(Clone)]
 pub struct App(Arc<Mutex<Shared>>);
 
@@ -49,6 +64,7 @@ struct Snapshot {
     config: Config,
     deck: Option<DeckInfo>,
     load_error: Option<String>,
+    system_language: String,
 }
 
 #[tauri::command]
@@ -58,11 +74,17 @@ fn get_state(app: State<'_, App>) -> Snapshot {
         config: shared.engine.config().clone(),
         deck: shared.deck,
         load_error: shared.load_error.clone(),
+        system_language: i18n::system_language(),
     }
 }
 
 #[tauri::command]
-fn save_config(app: State<'_, App>, config: Config) -> Result<(), String> {
+fn save_config(
+    app: State<'_, App>,
+    tray: State<'_, TrayItems>,
+    config: Config,
+) -> Result<(), String> {
+    tray.translate(config.language.as_deref());
     let mut shared = app.lock();
     if let Some(error) = &shared.load_error {
         return Err(error.clone());
@@ -75,7 +97,7 @@ fn save_config(app: State<'_, App>, config: Config) -> Result<(), String> {
 
 /// Sound outputs and programs playing sound, to fill the editor's lists.
 #[tauri::command(async)]
-fn audio_lists() -> Result<(Vec<String>, Vec<String>), String> {
+fn audio_lists() -> Result<deckflux_platform::AudioLists, String> {
     deckflux_platform::audio_lists().map_err(|e| e.to_string())
 }
 
@@ -108,14 +130,18 @@ fn main() {
                 Ok(config) => (config, None),
                 Err(e) => (Config::default(), Some(format!("{}: {e}", path.display()))),
             };
+            let language = config.language.clone();
             let engine = Engine::new(config);
             let shared = Shared { engine, deck: None, dirty: true, path, load_error };
             let state = App(Arc::new(Mutex::new(shared)));
             app.manage(state.clone());
             runtime::start(app.handle().clone(), state);
 
-            let open = MenuItem::with_id(app, "open", "Open DeckFlux", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", "", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "", true, None::<&str>)?;
+            let items = TrayItems { open: open.clone(), quit: quit.clone() };
+            items.translate(language.as_deref());
+            app.manage(items);
             let mut tray = TrayIconBuilder::new()
                 .tooltip("DeckFlux")
                 .menu(&Menu::with_items(app, &[&open, &quit])?)

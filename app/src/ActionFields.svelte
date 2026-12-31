@@ -1,7 +1,8 @@
 <script>
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { ACTIONS, COMMANDS, MEDIA, hotkeyFrom, newAction } from "./actions.js";
+  import { ACTIONS, COMMANDS, MEDIA, actionTitle, commandTitle, hotkeyFrom, newAction } from "./actions.js";
+  import { errorText, t } from "./i18n.svelte.js";
   import { PRESETS, presetAction } from "./presets.js";
   import ActionFields from "./ActionFields.svelte";
   import Icon from "./Icon.svelte";
@@ -9,10 +10,10 @@
   let { action, profiles, folders, onchange, onnewfolder, onpreset, nested = false } = $props();
 
   const GROUPS = {
-    Basics: ["hotkey", "text", "media", "run", "open", "close_program"],
-    "Sound and system": ["microphone", "app_volume", "audio_output", "system", "mouse"],
-    Deck: ["open_folder", "back", "switch_profile", "brightness"],
-    Advanced: ["sequence", "toggle", "webhook"],
+    basics: ["hotkey", "text", "media", "run", "open", "close_program"],
+    sound: ["microphone", "audio_input", "app_volume", "audio_output", "system", "mouse"],
+    deck: ["open_folder", "back", "switch_profile", "brightness"],
+    advanced: ["sequence", "toggle", "webhook"],
   };
 
   // Sequences and toggles cannot be nested in the editor.
@@ -25,17 +26,17 @@
   let query = $state("");
   const matches = (text) => text.toLowerCase().includes(query.trim().toLowerCase());
 
-  let audio = $state.raw({ outputs: [], programs: [], error: "" });
-  let needsAudio = $derived(["app_volume", "audio_output", "close_program"].includes(action?.id));
+  let audio = $state.raw({ outputs: [], inputs: [], programs: [], error: "" });
+  let needsAudio = $derived(["app_volume", "audio_output", "audio_input", "close_program"].includes(action?.id));
   $effect(() => {
     if (needsAudio) loadAudio();
   });
   async function loadAudio() {
     try {
-      const [outputs, programs] = await invoke("audio_lists");
-      audio = { outputs, programs, error: "" };
+      const [outputs, inputs, programs] = await invoke("audio_lists");
+      audio = { outputs, inputs, programs, error: "" };
     } catch (e) {
-      audio = { outputs: [], programs: [], error: String(e) };
+      audio = { outputs: [], inputs: [], programs: [], error: errorText(e) };
     }
   }
 
@@ -73,50 +74,50 @@
 
 {#if nested}
   <label>
-    Action
+    {t("fields.action")}
     <select value={action.id} onchange={(e) => pick(e.target.value)}>
-      {#each choices as [id, { title }] (id)}
-        <option value={id}>{title}</option>
+      {#each choices as [id] (id)}
+        <option value={id}>{actionTitle(id)}</option>
       {/each}
     </select>
   </label>
 {:else}
-  <input type="search" placeholder="Search actions…" aria-label="Search actions" bind:value={query} />
+  <input type="search" placeholder={t("fields.search")} aria-label={t("fields.search")} bind:value={query} />
   <div class="catalog">
     {#if !query}
       <button class="none" class:on={!action} aria-pressed={!action} onclick={() => pick("")}>
-        <Icon name="ban" />No action
+        <Icon name="ban" />{t("fields.none")}
       </button>
     {/if}
     {#each Object.entries(GROUPS) as [group, ids] (group)}
-      {@const shown = ids.filter((id) => matches(`${ACTIONS[id].title} ${group}`))}
+      {@const shown = ids.filter((id) => matches(`${actionTitle(id)} ${t(`group.${group}`)}`))}
       {#if shown.length}
-        <h4>{group}</h4>
-        <div class="tiles" role="group" aria-label={group}>
+        <h4>{t(`group.${group}`)}</h4>
+        <div class="tiles" role="group" aria-label={t(`group.${group}`)}>
           {#each shown as id (id)}
             <button class:on={action?.id === id} aria-pressed={action?.id === id} onclick={() => pick(id)}>
-              <Icon name={ACTIONS[id].icon} />{ACTIONS[id].title}
+              <Icon name={ACTIONS[id].icon} />{actionTitle(id)}
             </button>
           {/each}
         </div>
       {/if}
     {/each}
     {#if onpreset}
-      <h4>Ready-made</h4>
+      <h4>{t("fields.readyMade")}</h4>
       {#each Object.entries(PRESETS) as [set_, presets] (set_)}
-        {@const shown = presets.filter(([title]) => matches(`${title} ${set_}`))}
+        {@const shown = presets.filter(([id]) => matches(`${t(`preset.${id}`)} ${t(`presetSet.${set_}`)}`))}
         {#if shown.length}
           <details open={!!query}>
-            <summary>{set_}</summary>
+            <summary>{t(`presetSet.${set_}`)}</summary>
             <div class="tiles">
               {#each shown as preset (preset[0])}
                 <button
                   onclick={() => {
                     query = "";
-                    onpreset({ title: preset[0], icon: `lucide:${preset[1]}`, action: presetAction(preset) });
+                    onpreset({ title: t(`preset.${preset[0]}`), icon: `lucide:${preset[1]}`, action: presetAction(preset) });
                   }}
                 >
-                  <Icon name={preset[1]} />{preset[0]}
+                  <Icon name={preset[1]} />{t(`preset.${preset[0]}`)}
                 </button>
               {/each}
             </div>
@@ -131,16 +132,16 @@
 
 {#if action?.id === "hotkey"}
   <label>
-    Shortcut
+    {t("fields.shortcut")}
     <input
       readonly
-      placeholder="Click here, then press the keys"
+      placeholder={t("fields.shortcutHint")}
       value={action.params.keys.join(" + ")}
       onkeydown={capture}
     />
   </label>
   <label>
-    Or type it, for shortcuts that Windows grabs itself
+    {t("fields.typeShortcut")}
     <input
       placeholder="meta+d"
       value={action.params.keys.join("+")}
@@ -149,22 +150,22 @@
   </label>
 {:else if action?.id === "text"}
   <label>
-    Text to type
+    {t("fields.text")}
     <textarea rows="3" value={action.params.text} onchange={(e) => set("text", e.target.value)}
     ></textarea>
   </label>
 {:else if action?.id === "run"}
   <label>
-    Program (name or full path)
+    {t("fields.program")}
     <input
       placeholder="notepad.exe"
       value={action.params.program}
       onchange={(e) => set("program", e.target.value.replace(/^"(.*)"$/, "$1"))}
     />
   </label>
-  <button class="browse" onclick={() => browse("program")}>Browse…</button>
+  <button class="browse" onclick={() => browse("program")}>{t("fields.browse")}</button>
   <label>
-    Arguments, one per line
+    {t("fields.args")}
     <textarea
       rows="2"
       value={(action.params.args ?? []).join("\n")}
@@ -172,17 +173,17 @@
   </label>
 {:else if action?.id === "open"}
   <label>
-    Address or file path
+    {t("fields.target")}
     <input
       placeholder="https://…"
       value={action.params.target}
       onchange={(e) => set("target", e.target.value.replace(/^"(.*)"$/, "$1"))}
     />
   </label>
-  <button class="browse" onclick={() => browse("target")}>Choose a file…</button>
+  <button class="browse" onclick={() => browse("target")}>{t("fields.chooseFile")}</button>
 {:else if action?.id === "app_volume" || action?.id === "close_program"}
   <label>
-    Program
+    {t("fields.programName")}
     <input
       list="programs"
       placeholder="spotify.exe"
@@ -199,19 +200,17 @@
     <label>
       Command
       <select value={action.params.command} onchange={(e) => set("command", e.target.value)}>
-        {#each Object.entries(COMMANDS.app_volume) as [id, { title }] (id)}
-          <option value={id}>{title}</option>
+        {#each Object.keys(COMMANDS.app_volume) as id (id)}
+          <option value={id}>{commandTitle("app_volume", id)}</option>
         {/each}
       </select>
     </label>
-    <p>Only programs that are playing sound are listed. Put “Louder” and “Quieter” on a knob.</p>
+    <p>{t("fields.appVolumeHint")}</p>
   {/if}
-{:else if action?.id === "audio_output"}
-  <p>
-    Changes where Windows plays sound, for example from speakers to headphones. Tick two
-    devices and each press switches to the other one. Tick one to always switch to it.
-  </p>
-  {#each [...new Set([...audio.outputs, ...action.params.devices])] as name (name)}
+{:else if action?.id === "audio_output" || action?.id === "audio_input"}
+  {@const plugged = action.id === "audio_output" ? audio.outputs : audio.inputs}
+  <p>{t(action.id === "audio_output" ? "fields.outputHint" : "fields.inputHint")}</p>
+  {#each [...new Set([...plugged, ...action.params.devices])] as name (name)}
     <label class="check">
       <input
         type="checkbox"
@@ -223,17 +222,17 @@
   {/each}
 {:else if action?.id === "webhook"}
   <label>
-    Address
+    {t("fields.address")}
     <input placeholder="https://…" value={action.params.url} onchange={(e) => set("url", e.target.value.trim())} />
   </label>
   <label>
-    Body (empty sends a GET, otherwise a POST)
+    {t("fields.body")}
     <textarea rows="3" value={action.params.body ?? ""} onchange={(e) => set("body", e.target.value)}></textarea>
   </label>
 {:else if action?.id === "toggle"}
-  {#each [["first", "First press"], ["second", "Next press"]] as [side, title] (side)}
+  {#each [["first", "fields.firstPress"], ["second", "fields.nextPress"]] as [side, title] (side)}
     <fieldset>
-      <legend>{title}</legend>
+      <legend>{t(title)}</legend>
       <ActionFields action={action.params[side]} {profiles} {folders} nested onchange={(a) => set(side, a)} />
     </fieldset>
   {/each}
@@ -241,22 +240,22 @@
   <label>
     Command
     <select value={action.params.command} onchange={(e) => set("command", e.target.value)}>
-      {#each Object.entries(COMMANDS[action.id]) as [id, { title }] (id)}
-        <option value={id}>{title}</option>
+      {#each Object.keys(COMMANDS[action.id]) as id (id)}
+        <option value={id}>{commandTitle(action.id, id)}</option>
       {/each}
     </select>
   </label>
 {:else if action?.id === "brightness"}
   <label>
-    Change
+    {t("fields.change")}
     <select value={String(action.params.step)} onchange={(e) => set("step", Number(e.target.value))}>
-      <option value="10">Brighter</option>
-      <option value="-10">Dimmer</option>
+      <option value="10">{t("fields.brighter")}</option>
+      <option value="-10">{t("fields.dimmer")}</option>
     </select>
   </label>
 {:else if action?.id === "wait"}
   <label>
-    Milliseconds
+    {t("fields.milliseconds")}
     <input
       type="number"
       min="0"
@@ -268,16 +267,16 @@
   <label>
     Command
     <select value={action.params.command} onchange={(e) => set("command", e.target.value)}>
-      {#each Object.entries(MEDIA) as [id, { title }] (id)}
-        <option value={id}>{title}</option>
+      {#each Object.keys(MEDIA) as id (id)}
+        <option value={id}>{commandTitle("media", id)}</option>
       {/each}
     </select>
   </label>
 {:else if action?.id === "switch_profile"}
   <label>
-    Switch to
+    {t("fields.switchTo")}
     <select value={action.params.profile} onchange={(e) => set("profile", e.target.value)}>
-      <option value="">Choose a profile…</option>
+      <option value="">{t("fields.chooseProfile")}</option>
       {#each Object.entries(profiles) as [id, profile] (id)}
         <option value={id}>{profile.name}</option>
       {/each}
@@ -285,20 +284,20 @@
   </label>
 {:else if action?.id === "open_folder"}
   <label>
-    Folder
+    {t("fields.folder")}
     <select value={action.params.folder} onchange={(e) => set("folder", e.target.value)}>
-      <option value="">Choose a folder…</option>
+      <option value="">{t("fields.chooseFolder")}</option>
       {#each folders as folder (folder)}
         <option value={folder}>{folder}</option>
       {/each}
     </select>
   </label>
   {#if onnewfolder}
-    <button onclick={onnewfolder}>Create new folder</button>
+    <button onclick={onnewfolder}>{t("fields.newFolder")}</button>
   {/if}
 {:else if action?.id === "sequence"}
   <label>
-    Pause between steps (ms)
+    {t("fields.delay")}
     <input
       type="number"
       min="0"
@@ -308,7 +307,7 @@
   </label>
   {#each action.params.steps as step, i (i)}
     <fieldset>
-      <legend>Step {i + 1}</legend>
+      <legend>{t("fields.step", { n: i + 1 })}</legend>
       <ActionFields
         action={step}
         {profiles}
@@ -316,16 +315,16 @@
         nested
         onchange={(next) => set("steps", action.params.steps.with(i, next))}
       />
-      <button aria-label="Move step up" disabled={i === 0} onclick={() => swapSteps(i, i - 1)}>↑</button>
+      <button aria-label={t("fields.stepUp")} disabled={i === 0} onclick={() => swapSteps(i, i - 1)}>↑</button>
       <button
-        aria-label="Move step down"
+        aria-label={t("fields.stepDown")}
         disabled={i === action.params.steps.length - 1}
         onclick={() => swapSteps(i, i + 1)}>↓</button>
-      <button onclick={() => set("steps", action.params.steps.toSpliced(i, 1))}>Remove step</button>
+      <button onclick={() => set("steps", action.params.steps.toSpliced(i, 1))}>{t("fields.removeStep")}</button>
     </fieldset>
   {/each}
   <button onclick={() => set("steps", [...action.params.steps, newAction("hotkey")])}>
-    Add step
+    {t("fields.addStep")}
   </button>
 {/if}
 

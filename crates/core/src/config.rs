@@ -44,6 +44,9 @@ pub struct Profile {
 pub struct Config {
     pub version: u32,
     pub brightness: u8,
+    /// Interface language; `None` follows the system.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub language: Option<String>,
     pub active_profile: String,
     /// Profile id to profile.
     pub profiles: BTreeMap<String, Profile>,
@@ -58,6 +61,7 @@ impl Default for Config {
         Self {
             version: VERSION,
             brightness: 60,
+            language: None,
             active_profile: "default".into(),
             profiles: BTreeMap::from([("default".into(), profile)]),
         }

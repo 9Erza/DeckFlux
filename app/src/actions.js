@@ -1,69 +1,71 @@
 // The built-in actions; ids and parameters mirror crates/core/src/action.rs.
+import { t } from "./i18n.svelte.js";
+
 export const ACTIONS = {
-  hotkey: { title: "Hotkey", icon: "keyboard", params: () => ({ keys: [] }) },
-  text: { title: "Type text", icon: "type", params: () => ({ text: "" }) },
-  media: { title: "Media", icon: "play", params: () => ({ command: "play_pause" }) },
-  system: { title: "System", icon: "monitor", params: () => ({ command: "screenshot" }) },
-  mouse: { title: "Mouse", icon: "mouse", params: () => ({ command: "scroll_down" }) },
-  brightness: { title: "Deck light", icon: "sun", params: () => ({ step: 10 }) },
-  microphone: { title: "Microphone", icon: "mic", params: () => ({ command: "toggle" }) },
-  app_volume: { title: "App volume", icon: "volume-up", params: () => ({ program: "", command: "up" }) },
-  audio_output: { title: "Switch speakers", icon: "headphones", params: () => ({ devices: [] }) },
-  close_program: { title: "Close program", icon: "power", params: () => ({ program: "" }) },
-  webhook: { title: "Webhook", icon: "webhook", params: () => ({ url: "", body: "" }) },
+  hotkey: { icon: "keyboard", params: () => ({ keys: [] }) },
+  text: { icon: "type", params: () => ({ text: "" }) },
+  media: { icon: "play", params: () => ({ command: "play_pause" }) },
+  system: { icon: "monitor", params: () => ({ command: "screenshot" }) },
+  mouse: { icon: "mouse", params: () => ({ command: "scroll_down" }) },
+  brightness: { icon: "sun", params: () => ({ step: 10 }) },
+  microphone: { icon: "mic", params: () => ({ command: "toggle" }) },
+  app_volume: { icon: "volume-up", params: () => ({ program: "", command: "up" }) },
+  audio_output: { icon: "headphones", params: () => ({ devices: [] }) },
+  audio_input: { icon: "mic", params: () => ({ devices: [] }) },
+  close_program: { icon: "power", params: () => ({ program: "" }) },
+  webhook: { icon: "webhook", params: () => ({ url: "", body: "" }) },
   toggle: {
-    title: "A / B toggle",
     icon: "repeat",
     params: () => ({ first: newAction("media"), second: newAction("media") }),
   },
-  run: { title: "Program", icon: "app-window", params: () => ({ program: "", args: [] }) },
-  open: { title: "Website or file", icon: "globe", params: () => ({ target: "" }) },
-  open_folder: { title: "Folder", icon: "folder", params: () => ({ folder: "" }) },
-  back: { title: "Back", icon: "undo", params: () => undefined },
-  switch_profile: { title: "Profile", icon: "layers", params: () => ({ profile: "" }) },
-  sequence: { title: "Sequence", icon: "list-ordered", params: () => ({ steps: [], delay_ms: 100 }) },
+  run: { icon: "app-window", params: () => ({ program: "", args: [] }) },
+  open: { icon: "globe", params: () => ({ target: "" }) },
+  open_folder: { icon: "folder", params: () => ({ folder: "" }) },
+  back: { icon: "undo", params: () => undefined },
+  switch_profile: { icon: "layers", params: () => ({ profile: "" }) },
+  sequence: { icon: "list-ordered", params: () => ({ steps: [], delay_ms: 100 }) },
   // Only offered inside a sequence.
-  wait: { title: "Wait", icon: "moon", params: () => ({ ms: 500 }), stepOnly: true },
+  wait: { icon: "moon", params: () => ({ ms: 500 }), stepOnly: true },
 };
 
 export const MEDIA = {
-  play_pause: { title: "Play / pause", icon: "play" },
-  previous: { title: "Previous track", icon: "skip-back" },
-  next: { title: "Next track", icon: "skip-forward" },
-  volume_down: { title: "Volume down", icon: "volume-down" },
-  volume_up: { title: "Volume up", icon: "volume-up" },
-  mute: { title: "Mute", icon: "mute" },
+  play_pause: { icon: "play" },
+  previous: { icon: "skip-back" },
+  next: { icon: "skip-forward" },
+  volume_down: { icon: "volume-down" },
+  volume_up: { icon: "volume-up" },
+  mute: { icon: "mute" },
 };
 
 /** The `command` choices of the actions that have one. */
 export const COMMANDS = {
   microphone: {
-    toggle: { title: "Mute / unmute", icon: "mic-off" },
-    mute: { title: "Mute", icon: "mic-off" },
-    unmute: { title: "Unmute", icon: "mic" },
+    toggle: { icon: "mic-off" },
+    mute: { icon: "mic-off" },
+    unmute: { icon: "mic" },
   },
   app_volume: {
-    up: { title: "Louder", icon: "volume-up" },
-    down: { title: "Quieter", icon: "volume-down" },
-    mute: { title: "Mute / unmute", icon: "mute" },
+    up: { icon: "volume-up" },
+    down: { icon: "volume-down" },
+    mute: { icon: "mute" },
   },
   mouse: {
-    left_click: { title: "Left click", icon: "mouse" },
-    right_click: { title: "Right click", icon: "mouse" },
-    middle_click: { title: "Middle click", icon: "mouse" },
-    double_click: { title: "Double click", icon: "mouse" },
-    scroll_up: { title: "Scroll up", icon: "mouse" },
-    scroll_down: { title: "Scroll down", icon: "mouse" },
-    scroll_left: { title: "Scroll left", icon: "mouse" },
-    scroll_right: { title: "Scroll right", icon: "mouse" },
+    left_click: { icon: "mouse" },
+    right_click: { icon: "mouse" },
+    middle_click: { icon: "mouse" },
+    double_click: { icon: "mouse" },
+    scroll_up: { icon: "mouse" },
+    scroll_down: { icon: "mouse" },
+    scroll_left: { icon: "mouse" },
+    scroll_right: { icon: "mouse" },
   },
   system: {
-    screenshot: { title: "Screenshot", icon: "camera" },
-    lock: { title: "Lock screen", icon: "lock" },
-    show_desktop: { title: "Show desktop", icon: "monitor" },
-    task_manager: { title: "Task manager", icon: "list-ordered" },
-    calculator: { title: "Calculator", icon: "calculator" },
-    file_manager: { title: "File manager", icon: "folder" },
+    screenshot: { icon: "camera" },
+    lock: { icon: "lock" },
+    show_desktop: { icon: "monitor" },
+    task_manager: { icon: "list-ordered" },
+    calculator: { icon: "calculator" },
+    file_manager: { icon: "folder" },
   },
 };
 
@@ -79,31 +81,44 @@ export function defaultIcon(action) {
   return name && `lucide:${name}`;
 }
 
+const known = (table, key) => table && key in table;
+
+/** The name of an action or of one of its commands, in the current language. */
+export function actionTitle(id) {
+  return known(ACTIONS, id) ? t(`action.${id}`) : id;
+}
+
+export function commandTitle(action, command) {
+  return t(`command.${action}.${command}`);
+}
+
 /** A few words saying what the action does, or "" without an action. */
 export function summary(action, profiles = {}) {
   if (!action) return "";
   const p = action.params ?? {};
-  const fallback = ACTIONS[action.id]?.title ?? action.id;
+  const fallback = actionTitle(action.id);
+  const program = p.program?.replace(/\.exe$/i, "");
   switch (action.id) {
     case "hotkey":
       return p.keys?.join(" + ") || fallback;
     case "text":
       return p.text || fallback;
     case "media":
-      return MEDIA[p.command]?.title ?? fallback;
-    case "microphone":
-      return `Mic: ${COMMANDS.microphone[p.command]?.title ?? ""}`;
-    case "app_volume":
-      return `${p.program?.replace(/\.exe$/i, "") || fallback}: ${COMMANDS.app_volume[p.command]?.title}`;
-    case "audio_output":
-      return p.devices?.join(" / ") || fallback;
-    case "close_program":
-      return p.program ? `Close ${p.program.replace(/\.exe$/i, "")}` : fallback;
+      return commandTitle("media", p.command);
     case "mouse":
     case "system":
-      return COMMANDS[action.id][p.command]?.title ?? fallback;
+      return commandTitle(action.id, p.command);
+    case "microphone":
+      return t("summary.mic", { command: commandTitle("microphone", p.command) });
+    case "app_volume":
+      return `${program || fallback}: ${commandTitle("app_volume", p.command)}`;
+    case "audio_output":
+    case "audio_input":
+      return p.devices?.join(" / ") || fallback;
+    case "close_program":
+      return program ? t("summary.close", { program }) : fallback;
     case "brightness":
-      return p.step < 0 ? "Dimmer" : "Brighter";
+      return t(p.step < 0 ? "fields.dimmer" : "fields.brighter");
     case "run":
       return p.program?.split(/[\\/]/).pop() || fallback;
     case "open":
@@ -113,9 +128,9 @@ export function summary(action, profiles = {}) {
     case "switch_profile":
       return profiles[p.profile]?.name ?? fallback;
     case "wait":
-      return `Wait ${p.ms} ms`;
+      return t("summary.wait", { ms: p.ms });
     case "sequence":
-      return `${p.steps?.length ?? 0} steps`;
+      return t("summary.steps", { n: p.steps?.length ?? 0 });
     default:
       return fallback;
   }
@@ -123,17 +138,8 @@ export function summary(action, profiles = {}) {
 
 /** A readable name for a control id such as `knob-left:0`. */
 export function controlName(control) {
-  if (control === "swipe-left") return "Swipe left";
-  if (control === "swipe-right") return "Swipe right";
   const [kind, index] = control.split(":");
-  const n = Number(index) + 1;
-  return {
-    key: `Key ${n}`,
-    "strip-tap": `Touch strip ${n}`,
-    "knob-left": `Knob ${n}, turn left`,
-    "knob-press": `Knob ${n}, press`,
-    "knob-right": `Knob ${n}, turn right`,
-  }[kind];
+  return t(`control.${kind}`, { n: Number(index) + 1 });
 }
 
 const NAMED = {
