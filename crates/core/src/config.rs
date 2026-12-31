@@ -38,6 +38,9 @@ pub struct Binding {
     /// Run when a key is held instead of pressed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub long_action: Option<ActionRef>,
+    /// Run when a key is pressed twice quickly.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub double_action: Option<ActionRef>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

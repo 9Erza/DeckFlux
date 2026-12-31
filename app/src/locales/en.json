@@ -271,5 +271,6 @@
   "app.checkUpdate": "Check for updates",
   "app.updateHint": "Asks github.com; nothing is downloaded.",
   "app.updateFound": "Version {version} is available. Open the page",
-  "app.upToDate": "You have the latest version ({version})."
+  "app.upToDate": "You have the latest version ({version}).",
+  "inspector.onDouble": "Twice"
 }

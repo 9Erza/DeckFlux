@@ -17,7 +17,10 @@
 
   let hasScreen = $derived(control.startsWith("key:") || control.startsWith("strip-tap:"));
   let picking = $state(false);
-  let holding = $state(false);
+  // Which of a key's actions is being edited.
+  const SLOTS = { press: "action", hold: "long_action", double: "double_action" };
+  let when = $state("press");
+  let slot = $derived(SLOTS[when]);
   let style = $derived(binding.style ?? {});
   let isKey = $derived(control.startsWith("key:"));
   let file;
@@ -46,7 +49,7 @@
   $effect(() => {
     control;
     picking = false;
-    holding = false;
+    when = "press";
     onTab = false;
   });
 
@@ -200,27 +203,26 @@
 <section>
   <h3>{t("inspector.action")}</h3>
   {#if isKey}
-    <div class="tabs" role="group" aria-label={t("inspector.when")}>
-      <button class:on={!holding} aria-pressed={!holding} onclick={() => (holding = false)}>
-        {t("inspector.onPress")}
-      </button>
-      <button class:on={holding} aria-pressed={holding} onclick={() => (holding = true)}>
-        {t("inspector.onHold")}{binding.long_action ? " •" : ""}
-      </button>
+    <div class="tabs three" role="group" aria-label={t("inspector.when")}>
+      {#each [["press", "inspector.onPress"], ["hold", "inspector.onHold"], ["double", "inspector.onDouble"]] as [id, title] (id)}
+        <button class:on={when === id} aria-pressed={when === id} onclick={() => (when = id)}>
+          {t(title)}{id !== "press" && binding[SLOTS[id]] ? " •" : ""}
+        </button>
+      {/each}
     </div>
   {/if}
-  {#key holding}
+  {#key when}
     <ActionFields
-      action={holding ? binding.long_action : binding.action}
+      action={binding[slot]}
       {profiles}
       {folders}
-      onchange={(a) => onupdate(holding ? { long_action: a } : { action: a })}
-      onnewfolder={holding ? undefined : onnewfolder}
+      onchange={(a) => onupdate({ [slot]: a })}
+      onnewfolder={when === "press" ? onnewfolder : undefined}
       onpreset={({ title, icon, action: a }) =>
         onupdate(
-          holding
-            ? { long_action: a }
-            : { action: a, icon, label: binding.label || (hasScreen ? title : undefined) },
+          when === "press"
+            ? { action: a, icon, label: binding.label || (hasScreen ? title : undefined) }
+            : { [slot]: a },
         )}
     />
   {/key}
@@ -268,6 +270,9 @@
     grid-template-columns: 1fr 1fr;
     gap: 0.35rem;
     margin-bottom: 0.6rem;
+  }
+  .tabs.three {
+    grid-template-columns: repeat(3, 1fr);
   }
   .tabs .on {
     border-color: var(--accent);

@@ -21,6 +21,8 @@ The core imports no Tauri, operating system or HID library.
   stored in the configuration as `lucide:<name>`.
 - **A key may have a second action for holding it** (500 ms). Such a key acts on release.
   Knobs and the strip report no release, so they have one action.
+- **A key may have a third action for pressing it twice** within 300 ms; its single press
+  then waits that long.
 - **A new installation has one "Buy me a coffee" key**, removable like any other. Its cup
   (`app/src/cup.svg`) is DeckFlux's own drawing, not the service's logo.
 - **Sound control is Windows only for now** (Core Audio, in the platform layer). Changing the

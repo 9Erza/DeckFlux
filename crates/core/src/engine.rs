@@ -10,6 +10,9 @@ use crate::{Action, ActionRef, Config, Control, Controls, ROOT_FOLDER, Stat};
 /// How long a key has to be held for its second action.
 const LONG_PRESS: Duration = Duration::from_millis(500);
 
+/// How soon the second press of a double press has to follow.
+const DOUBLE_PRESS: Duration = Duration::from_millis(300);
+
 /// Actions in order, each with the delay in milliseconds before it.
 pub type Actions = Vec<(u64, Action)>;
 
@@ -42,11 +45,19 @@ struct Held {
     hold: ActionRef,
 }
 
+/// A first press that may still turn out to be half of a double press.
+struct Waiting {
+    control: Control,
+    since: Instant,
+    press: Option<ActionRef>,
+}
+
 /// Tracks the visible profile and folder and turns presses into actions.
 pub struct Engine {
     config: Config,
     folders: Vec<String>,
     held: Vec<Held>,
+    waiting: Vec<Waiting>,
     /// Buttons whose toggle runs its second action next.
     toggled: HashSet<String>,
     /// The profile to go back to after one that a program brought up.
@@ -62,6 +73,7 @@ impl Engine {
             config,
             folders: Vec::new(),
             held: Vec::new(),
+            waiting: Vec::new(),
             toggled: HashSet::new(),
             home: None,
             timers: HashMap::new(),
@@ -82,6 +94,8 @@ impl Engine {
         let profile = config.profiles.get(&config.active_profile);
         self.folders.retain(|f| profile.is_some_and(|p| p.folders.contains_key(f)));
         self.config = config;
+        // What was waiting belonged to the old bindings.
+        self.waiting.clear();
     }
 
     /// Follows the program in front: its profile if one names it, otherwise the
@@ -178,10 +192,21 @@ impl Engine {
             return match self.held.iter().position(|h| h.control == control) {
                 Some(i) => {
                     let held = self.held.remove(i);
-                    self.run(held.control, held.press)
+                    self.pressed(held.control, held.press, now)
                 }
                 None => Vec::new(),
             };
+        }
+        // The second press of a pair replaces both.
+        if let Some(i) = self.waiting.iter().position(|w| w.control == control) {
+            let first = self.waiting.remove(i);
+            let double = self.double_action(control);
+            if now - first.since < DOUBLE_PRESS {
+                return self.run(control, double);
+            }
+            let mut out = self.run(control, first.press);
+            out.extend(self.input(control, true, now));
+            return out;
         }
         let binding = self.visible().and_then(|c| c.get(&control));
         let mut press = binding.and_then(|b| b.action.clone());
@@ -211,13 +236,30 @@ impl Engine {
                 self.held.push(Held { control, since: now, press, hold });
                 Vec::new()
             }
-            _ => self.run(control, press),
+            _ => self.pressed(control, press, now),
         }
     }
 
-    /// Runs the hold actions that are due.
+    fn double_action(&self, control: Control) -> Option<ActionRef> {
+        self.visible()?.get(&control)?.double_action.clone()
+    }
+
+    /// Runs a finished press, or waits to see whether another one follows.
+    fn pressed(&mut self, control: Control, press: Option<ActionRef>, now: Instant) -> Actions {
+        if self.double_action(control).is_none() {
+            return self.run(control, press);
+        }
+        self.waiting.push(Waiting { control, since: now, press });
+        Vec::new()
+    }
+
+    /// Runs the hold actions that are due, and single presses that stayed single.
     pub fn tick(&mut self, now: Instant) -> Actions {
         let mut out = Actions::new();
+        while let Some(i) = self.waiting.iter().position(|w| now - w.since >= DOUBLE_PRESS) {
+            let waiting = self.waiting.remove(i);
+            out.extend(self.run(waiting.control, waiting.press));
+        }
         while let Some(i) = self.held.iter().position(|h| now - h.since >= LONG_PRESS) {
             let held = self.held.remove(i);
             out.extend(self.run(held.control, Some(held.hold)));

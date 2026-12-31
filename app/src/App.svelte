@@ -133,7 +133,7 @@
     delete next.on_image;
     if (size) await draw(next, size);
     await edit((_, p) => {
-      const used = ["label", "icon", "color", "style", "action", "long_action"].some((k) => next[k]);
+      const used = ["label", "icon", "color", "style", "action", "long_action", "double_action"].some((k) => next[k]);
       if (used) p.folders[name][control] = next;
       else delete p.folders[name][control];
     });
@@ -180,6 +180,7 @@
         for (const b of Object.values(bindings)) {
           fix(b.action);
           fix(b.long_action);
+          fix(b.double_action);
         }
     });
     folder = to;

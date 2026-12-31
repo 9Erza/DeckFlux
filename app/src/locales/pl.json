@@ -271,5 +271,6 @@
   "app.checkUpdate": "Sprawdź aktualizacje",
   "app.updateHint": "Pyta github.com; nic nie jest pobierane.",
   "app.updateFound": "Jest wersja {version}. Otwórz stronę",
-  "app.upToDate": "Masz najnowszą wersję ({version})."
+  "app.upToDate": "Masz najnowszą wersję ({version}).",
+  "inspector.onDouble": "Dwa razy"
 }

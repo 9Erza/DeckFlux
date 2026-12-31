@@ -4,7 +4,8 @@ use std::{
 };
 
 use deckflux_core::{
-    Action, ActionRef, Actions, Binding, Config, ConfigError, Control, Engine, ROOT_FOLDER, Tile,
+    Action, ActionRef, Actions, Binding, Config, ConfigError, Control, Engine, Media, ROOT_FOLDER,
+    Tile,
 };
 use serde_json::json;
 
@@ -223,4 +224,29 @@ fn keeps_one_backup_a_day_and_only_the_newest() {
     kept.sort();
     assert_eq!(kept, ["config-2027-01-02.json", "config-2027-01-03.json"]);
     fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn tells_one_press_from_two() {
+    let media = |command: &str| {
+        let value = json!({ "id": "media", "version": 1, "params": { "command": command } });
+        Some(serde_json::from_value::<ActionRef>(value).unwrap())
+    };
+    let mut config = Config::default();
+    let root = config.profiles.get_mut("default").unwrap().folders.get_mut(ROOT_FOLDER).unwrap();
+    let binding =
+        Binding { action: media("next"), double_action: media("previous"), ..Binding::default() };
+    root.insert(Control::Key(0), binding);
+    let mut engine = Engine::new(config);
+    let start = Instant::now();
+    let at = |ms| start + Duration::from_millis(ms);
+    let commands = |actions: Actions| -> Vec<Action> { actions.into_iter().map(|a| a.1).collect() };
+
+    assert!(engine.input(Control::Key(0), true, at(0)).is_empty());
+    let double = commands(engine.input(Control::Key(0), true, at(100)));
+    assert_eq!(double, [Action::Media { command: Media::Previous }]);
+    assert!(engine.input(Control::Key(0), true, at(1000)).is_empty());
+    assert!(engine.tick(at(1200)).is_empty());
+    let single = commands(engine.tick(at(1300)));
+    assert_eq!(single, [Action::Media { command: Media::Next }]);
 }

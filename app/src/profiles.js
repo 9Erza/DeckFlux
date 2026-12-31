@@ -21,7 +21,7 @@ export function effects(profiles) {
   for (const profile of Object.values(profiles))
     for (const controls of Object.values(profile.folders))
       for (const binding of Object.values(controls))
-        for (const root of [binding.action, binding.long_action])
+        for (const root of [binding.action, binding.long_action, binding.double_action])
           for (const { id, params } of steps(root))
             if (!HARMLESS.has(id))
               found.add(`${id}: ${Object.values(params ?? {}).flat().filter((v) => typeof v !== "boolean").join(" ")}`.slice(0, 200));
@@ -50,6 +50,7 @@ export function addProfiles(config, incoming, newId = () => crypto.randomUUID())
       for (const binding of Object.values(controls)) {
         relink(binding.action);
         relink(binding.long_action);
+        relink(binding.double_action);
       }
     config.profiles[ids[id]] = profile;
   }
