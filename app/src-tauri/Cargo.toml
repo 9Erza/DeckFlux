@@ -1,0 +1,22 @@
+[package]
+name = "deckflux"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64 = "0.22"
+deckflux-core = { path = "../../crates/core" }
+deckflux-devices = { path = "../../crates/devices" }
+deckflux-platform = { path = "../../crates/platform" }
+image = { workspace = true, features = ["png"] }
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
+tokio.workspace = true

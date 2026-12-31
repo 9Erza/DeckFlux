@@ -1,0 +1,137 @@
+//! The background loop that owns the deck: it reconnects, draws and reacts to input.
+
+use std::{
+    sync::mpsc::{Sender, channel},
+    thread,
+    time::{Duration, Instant},
+};
+
+use base64::{Engine as _, engine::general_purpose::STANDARD};
+use deckflux_core::{Action, Control};
+use deckflux_devices::{Deck, DeviceError, Screen, akp05e::Akp05e};
+use image::DynamicImage;
+use tauri::{AppHandle, Emitter};
+
+use crate::{App, DeckInfo};
+
+type Actions = Vec<(u64, Action)>;
+
+pub fn start(handle: AppHandle, app: App) {
+    // Actions run on their own thread, so delays never block the deck.
+    let (actions, queue) = channel::<Actions>();
+    thread::spawn(move || {
+        for batch in queue {
+            for (delay, action) in batch {
+                thread::sleep(Duration::from_millis(delay));
+                if let Err(e) = deckflux_platform::execute(&action) {
+                    eprintln!("action failed: {e}");
+                }
+            }
+        }
+    });
+    thread::spawn(move || {
+        let tokio = tokio::runtime::Runtime::new().expect("cannot start the device runtime");
+        tokio.block_on(async {
+            loop {
+                match Akp05e::open().await {
+                    Ok(Some(deck)) => {
+                        if let Err(e) = serve(deck, &handle, &app, &actions).await {
+                            eprintln!("deck disconnected: {e}");
+                        }
+                        app.lock().deck = None;
+                        let _ = handle.emit("changed", ());
+                    }
+                    Ok(None) => {}
+                    Err(e) => eprintln!("cannot open the deck: {e}"),
+                }
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+        });
+    });
+}
+
+async fn serve(
+    mut deck: impl Deck,
+    handle: &AppHandle,
+    app: &App,
+    actions: &Sender<Actions>,
+) -> Result<(), DeviceError> {
+    let d = *deck.descriptor();
+    {
+        let mut shared = app.lock();
+        shared.deck = Some(DeckInfo {
+            name: d.name,
+            keys: d.keys,
+            key_columns: d.key_columns,
+            knobs: d.knobs,
+            key_image: d.key_image,
+            strip_image: d.strip_image,
+        });
+        shared.dirty = true;
+    }
+    let _ = handle.emit("changed", ());
+
+    let mut keep_alive = Instant::now();
+    loop {
+        let redraw = {
+            let mut shared = app.lock();
+            std::mem::take(&mut shared.dirty).then(|| {
+                let visible = shared.engine.visible();
+                let image = |c| visible.and_then(|v| v.get(&c)).and_then(|b| b.image.clone());
+                let keys = (0..d.keys).map(|i| (Screen::Key(i), d.key_image, Control::Key(i)));
+                let strip = d.strip_image.into_iter().flat_map(|size| {
+                    (0..d.knobs).map(move |i| (Screen::Strip(i), size, Control::StripTap(i)))
+                });
+                let screens: Vec<_> = keys
+                    .chain(strip)
+                    .map(|(screen, size, control)| (screen, size, image(control)))
+                    .collect();
+                (screens, shared.engine.config().brightness)
+            })
+        };
+        if let Some((screens, brightness)) = redraw {
+            deck.set_brightness(brightness).await?;
+            for (screen, (width, height), url) in screens {
+                let picture = url.as_deref().and_then(decode_data_url);
+                let picture = picture.unwrap_or_else(|| DynamicImage::new_rgb8(width, height));
+                deck.set_image(screen, picture).await?;
+            }
+            deck.flush().await?;
+        }
+
+        for input in deck.read(Duration::from_millis(100)).await? {
+            if !input.pressed {
+                continue;
+            }
+            let (batch, changed) = {
+                let mut shared = app.lock();
+                let profile = shared.engine.config().active_profile.clone();
+                let before = shared.engine.visible().cloned();
+                let batch = shared.engine.press(input.control);
+                let switched = profile != shared.engine.config().active_profile;
+                if switched && let Err(e) = shared.engine.config().save(&shared.path) {
+                    eprintln!("{e}");
+                }
+                let changed = switched || before.as_ref() != shared.engine.visible();
+                shared.dirty |= changed;
+                (batch, changed)
+            };
+            if changed {
+                let _ = handle.emit("changed", ());
+            }
+            if !batch.is_empty() {
+                let _ = actions.send(batch);
+            }
+        }
+
+        if keep_alive.elapsed() >= Duration::from_secs(10) {
+            deck.keep_alive().await?;
+            keep_alive = Instant::now();
+        }
+    }
+}
+
+fn decode_data_url(url: &str) -> Option<DynamicImage> {
+    let data = url.strip_prefix("data:image/png;base64,")?;
+    image::load_from_memory(&STANDARD.decode(data).ok()?).ok()
+}

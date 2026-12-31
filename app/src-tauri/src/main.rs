@@ -1,0 +1,145 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod runtime;
+
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex, MutexGuard},
+};
+
+use deckflux_core::{Config, Engine};
+use serde::Serialize;
+use tauri::{
+    AppHandle, Manager, RunEvent, State, WebviewWindowBuilder,
+    menu::{Menu, MenuItem},
+    tray::{MouseButton, TrayIconBuilder, TrayIconEvent},
+};
+
+#[derive(Clone, Copy, Serialize)]
+pub struct DeckInfo {
+    pub name: &'static str,
+    pub keys: u8,
+    pub key_columns: u8,
+    pub knobs: u8,
+    pub key_image: (u32, u32),
+    pub strip_image: Option<(u32, u32)>,
+}
+
+pub struct Shared {
+    pub engine: Engine,
+    pub deck: Option<DeckInfo>,
+    /// The deck needs to be redrawn.
+    pub dirty: bool,
+    pub path: PathBuf,
+    /// Set when the file on disk could not be read; saving would destroy it.
+    load_error: Option<String>,
+}
+
+#[derive(Clone)]
+pub struct App(Arc<Mutex<Shared>>);
+
+impl App {
+    pub fn lock(&self) -> MutexGuard<'_, Shared> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+}
+
+#[derive(Serialize)]
+struct Snapshot {
+    config: Config,
+    deck: Option<DeckInfo>,
+    load_error: Option<String>,
+}
+
+#[tauri::command]
+fn get_state(app: State<'_, App>) -> Snapshot {
+    let shared = app.lock();
+    Snapshot {
+        config: shared.engine.config().clone(),
+        deck: shared.deck,
+        load_error: shared.load_error.clone(),
+    }
+}
+
+#[tauri::command]
+fn save_config(app: State<'_, App>, config: Config) -> Result<(), String> {
+    let mut shared = app.lock();
+    if let Some(error) = &shared.load_error {
+        return Err(error.clone());
+    }
+    config.save(&shared.path).map_err(|e| e.to_string())?;
+    shared.engine.set_config(config);
+    shared.dirty = true;
+    Ok(())
+}
+
+fn show_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        return;
+    }
+    let Some(config) = app.config().app.windows.first() else {
+        return;
+    };
+    if let Err(e) = WebviewWindowBuilder::from_config(app, config).and_then(|w| w.build()) {
+        eprintln!("cannot open the window: {e}");
+    }
+}
+
+fn main() {
+    let app = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--hidden"]),
+        ))
+        .invoke_handler(tauri::generate_handler![get_state, save_config])
+        .setup(|app| {
+            let path = app.path().app_config_dir()?.join("config.json");
+            let (config, load_error) = match Config::load(&path) {
+                Ok(config) => (config, None),
+                Err(e) => (Config::default(), Some(format!("{}: {e}", path.display()))),
+            };
+            let engine = Engine::new(config);
+            let shared = Shared { engine, deck: None, dirty: true, path, load_error };
+            let state = App(Arc::new(Mutex::new(shared)));
+            app.manage(state.clone());
+            runtime::start(app.handle().clone(), state);
+
+            let open = MenuItem::with_id(app, "open", "Open DeckFlux", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+            let mut tray = TrayIconBuilder::new()
+                .tooltip("DeckFlux")
+                .menu(&Menu::with_items(app, &[&open, &quit])?)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "open" => show_window(app),
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, .. } = event {
+                        show_window(tray.app_handle());
+                    }
+                });
+            if let Some(icon) = app.default_window_icon() {
+                tray = tray.icon(icon.clone());
+            }
+            tray.build(app)?;
+
+            if !std::env::args().any(|a| a == "--hidden") {
+                show_window(app.handle());
+            }
+            Ok(())
+        })
+        .build(tauri::generate_context!())
+        .expect("failed to start DeckFlux");
+
+    app.run(|_, event| {
+        // Closing the window frees the webview; the deck keeps working from the tray.
+        if let RunEvent::ExitRequested { api, code: None, .. } = event {
+            api.prevent_exit();
+        }
+    });
+}

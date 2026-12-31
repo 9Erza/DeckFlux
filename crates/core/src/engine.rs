@@ -15,6 +15,16 @@ impl Engine {
         &self.config
     }
 
+    /// Replaces the configuration, staying in the open folder if it still exists.
+    pub fn set_config(&mut self, config: Config) {
+        if config.active_profile != self.config.active_profile {
+            self.folders.clear();
+        }
+        let profile = config.profiles.get(&config.active_profile);
+        self.folders.retain(|f| profile.is_some_and(|p| p.folders.contains_key(f)));
+        self.config = config;
+    }
+
     /// The bindings that are currently on the deck.
     pub fn visible(&self) -> Option<&Controls> {
         let folder = self.folders.last().map_or(ROOT_FOLDER, String::as_str);
