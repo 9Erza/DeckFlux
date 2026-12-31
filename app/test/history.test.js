@@ -16,3 +16,17 @@ assert.equal(history.undo(config("d")).active_profile, "c");
 const first = history.undo(config("c"));
 assert.deepEqual([first.active_profile, first.brightness], ["a", 1]);
 assert.equal(history.undo(first), undefined);
+
+// Redo brings an undone change back until something new is changed.
+{
+  let time = 0;
+  const redo = createHistory(() => (time += 1000));
+  const at = (name) => ({ active_profile: "a", profiles: { a: { name } } });
+  redo.record(at("one"), at("two"));
+  const undone = redo.undo(at("two"));
+  assert.strictEqual(undone.profiles.a.name, "one");
+  assert.strictEqual(redo.redo(undone).profiles.a.name, "two");
+  redo.undo(at("two"));
+  redo.record(at("one"), at("three"));
+  assert.strictEqual(redo.redoSize, 0);
+}

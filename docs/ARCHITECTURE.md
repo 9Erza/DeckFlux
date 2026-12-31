@@ -38,9 +38,18 @@ The core imports no Tauri, operating system or HID library.
   every half second, so it also follows changes made elsewhere. Windows only for mute.
 - **A profile may name programs** that bring it up while they are in front; leaving them
   returns to the profile used before. Windows only for now.
-- **Live tiles** (clock, timer, processor, memory) are ordinary actions. The window draws the
-  background; the device loop writes the value on it with a system font (`ab_glyph`), so it
-  works with the window closed. Only screens that changed are sent.
+- **Live tiles** (clock, timer, counter, statistics, weather and others) are ordinary actions.
+  The window draws the background; the device loop writes the value, a graph or a ring and the
+  warning frame on it (`ab_glyph`, a system font), so it works with the window closed. Only
+  screens that changed are sent. While the window is open it shows those very pictures.
+- **Nothing is read unless a screen shows it.** Statistics are cached for as long as they take
+  to change. What may take seconds (a command, a web address, the weather, the playing track)
+  is asked on its own thread (`feeds.rs`), and a failure is retried within 30 seconds.
+- **Graphics card readings** come from the same Windows counters and D3DKMT calls as Task
+  Manager, without administrator rights. The processor temperature needs a kernel driver, which
+  DeckFlux does not ship; it reads LibreHardwareMonitor's local web server if the user runs it.
+- **Weather** is from [Open-Meteo](https://open-meteo.com) (no key, free for non-commercial
+  use). The town name is sent there only while a weather tile is shown.
 - **OBS control is built in** (obs-websocket 5, in the platform layer): one short connection per
   press, to this computer only. Tested against a stand-in server, not yet against OBS itself.
 - **A locked computer turns the deck dark** and ignores its keys; after sleep every screen is

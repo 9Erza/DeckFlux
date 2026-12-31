@@ -4,7 +4,7 @@
 use std::{fs, sync::OnceLock};
 
 use ab_glyph::{Font, FontVec, PxScale, ScaleFont, point};
-use image::{DynamicImage, Rgba};
+use image::{DynamicImage, Rgba, RgbaImage};
 
 /// A bold font every installation of the system has, so none is bundled.
 // shortcut: Windows and macOS paths only, add more with Linux support.
@@ -24,42 +24,244 @@ fn font() -> Option<&'static FontVec> {
     .as_ref()
 }
 
-/// Draws `text` in the middle of the image, as large as fits.
-pub fn draw(image: DynamicImage, text: &str, color: [u8; 3]) -> DynamicImage {
-    let Some(font) = font() else { return image };
+/// A statistic drawn behind its number. Values are percent of the scale.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Chart {
+    /// Oldest first.
+    Graph(Vec<u8>),
+    Ring(u8),
+    Bar(u8),
+}
+
+/// How many readings a graph is wide.
+pub const HISTORY: usize = 40;
+
+const ACCENT: [u8; 3] = [56, 189, 248];
+pub const WARN: [u8; 3] = [245, 158, 11];
+pub const ALARM: [u8; 3] = [239, 68, 68];
+pub const GOOD: [u8; 3] = [34, 197, 94];
+
+/// What a live screen has on top of its image.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Overlay {
+    pub text: Option<String>,
+    pub chart: Option<Chart>,
+    /// Colours the chart and frames the screen.
+    pub alert: Option<[u8; 3]>,
+    /// A small mark in the corner: the program is open.
+    pub dot: bool,
+}
+
+impl Overlay {
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+pub fn draw(image: DynamicImage, overlay: &Overlay, color: [u8; 3]) -> DynamicImage {
     let mut image = image.into_rgba8();
+    let accent = overlay.alert.unwrap_or(ACCENT);
+    if let Some(chart) = &overlay.chart {
+        draw_chart(&mut image, chart, accent);
+    }
+    if let Some(alert) = overlay.alert {
+        frame(&mut image, alert);
+    }
+    if overlay.dot {
+        disc(&mut image, GOOD);
+    }
+    if let (Some(text), Some(font)) = (&overlay.text, font()) {
+        write(&mut image, font, text, color, overlay.chart.as_ref());
+    }
+    image.into()
+}
+
+/// Mixes `color` into one pixel; outside the image nothing happens.
+fn blend(image: &mut RgbaImage, x: i32, y: i32, color: [u8; 3], cover: f32) {
+    if x < 0 || y < 0 || x >= image.width() as i32 || y >= image.height() as i32 {
+        return;
+    }
+    let pixel = image.get_pixel_mut(x as u32, y as u32);
+    let cover = cover.clamp(0.0, 1.0);
+    let mix =
+        |from: u8, to: u8| (f32::from(from) * (1.0 - cover) + f32::from(to) * cover).round() as u8;
+    let [r, g, b, _] = pixel.0;
+    *pixel = Rgba([mix(r, color[0]), mix(g, color[1]), mix(b, color[2]), 255]);
+}
+
+fn draw_chart(image: &mut RgbaImage, chart: &Chart, color: [u8; 3]) {
     let (width, height) = (image.width() as f32, image.height() as f32);
-    let measure = |size: f32| {
+    match chart {
+        Chart::Graph(values) => {
+            let (left, right) = (width * 0.08, width * 0.92);
+            let (top, bottom) = (height * 0.12, height * 0.68);
+            let step = (right - left) / HISTORY as f32;
+            // A short history grows from the right.
+            let start = right - step * values.len() as f32;
+            for x in start.max(left) as i32..right as i32 {
+                let i = ((x as f32 - start) / step) as usize;
+                let Some(value) = values.get(i) else { continue };
+                let line = bottom - (bottom - top) * f32::from((*value).min(100)) / 100.0;
+                for y in line as i32..bottom as i32 {
+                    let cover = if y < line as i32 + 2 { 1.0 } else { 0.35 };
+                    blend(image, x, y, color, cover);
+                }
+            }
+        }
+        Chart::Ring(percent) => {
+            let (cx, cy) = (width / 2.0, height * 0.44);
+            let outer = height.min(width) * 0.38;
+            let inner = outer - height * 0.07;
+            let filled = f32::from((*percent).min(100)) / 100.0;
+            for y in (cy - outer) as i32..=(cy + outer) as i32 {
+                for x in (cx - outer) as i32..=(cx + outer) as i32 {
+                    let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+                    let r = dx.hypot(dy);
+                    let cover = (outer - r).clamp(0.0, 1.0) * (r - inner).clamp(0.0, 1.0);
+                    if cover == 0.0 {
+                        continue;
+                    }
+                    // Clockwise from the top, as a part of the whole turn.
+                    let turn = (dx.atan2(-dy) / std::f32::consts::TAU).rem_euclid(1.0);
+                    let paint = if turn < filled { color } else { [60, 60, 66] };
+                    blend(image, x, y, paint, cover);
+                }
+            }
+        }
+        Chart::Bar(percent) => {
+            let (left, length) = (width * 0.1, width * 0.8);
+            let filled = length * f32::from((*percent).min(100)) / 100.0;
+            for y in (height * 0.14) as i32..(height * 0.23) as i32 {
+                for x in left as i32..(left + length) as i32 {
+                    let paint = if (x as f32) < left + filled { color } else { [60, 60, 66] };
+                    blend(image, x, y, paint, 1.0);
+                }
+            }
+        }
+    }
+}
+
+/// A rounded border, as thick as a fingernail on the key.
+fn frame(image: &mut RgbaImage, color: [u8; 3]) {
+    let (width, height) = (image.width() as f32, image.height() as f32);
+    let radius = width.min(height) * 0.2;
+    let thick = width.min(height) * 0.05;
+    for y in 0..image.height() {
+        for x in 0..image.width() {
+            // Distance to the edge of the rounded rectangle, positive inside.
+            let dx = ((x as f32 + 0.5 - width / 2.0).abs() - (width / 2.0 - radius)).max(0.0);
+            let dy = ((y as f32 + 0.5 - height / 2.0).abs() - (height / 2.0 - radius)).max(0.0);
+            let straight = (width / 2.0 - (x as f32 + 0.5 - width / 2.0).abs())
+                .min(height / 2.0 - (y as f32 + 0.5 - height / 2.0).abs());
+            let inside = if dx > 0.0 && dy > 0.0 { radius - dx.hypot(dy) } else { straight };
+            if (0.0..thick).contains(&inside) {
+                blend(image, x as i32, y as i32, color, 1.0);
+            }
+        }
+    }
+}
+
+/// The dot in the top right corner.
+fn disc(image: &mut RgbaImage, color: [u8; 3]) {
+    let size = image.width().min(image.height()) as f32;
+    let (cx, cy, r) = (image.width() as f32 - size * 0.14, size * 0.14, size * 0.065);
+    for y in (cy - r) as i32..=(cy + r) as i32 {
+        for x in (cx - r) as i32..=(cx + r) as i32 {
+            let distance = (x as f32 + 0.5 - cx).hypot(y as f32 + 0.5 - cy);
+            blend(image, x, y, color, r - distance);
+        }
+    }
+}
+
+/// Writes one large line, or up to three smaller ones for a longer text.
+fn write(image: &mut RgbaImage, font: &FontVec, text: &str, color: [u8; 3], chart: Option<&Chart>) {
+    let (width, height) = (image.width() as f32, image.height() as f32);
+    let room = width * 0.88;
+    let measure = |text: &str, size: f32| {
         let scaled = font.as_scaled(PxScale::from(size));
         text.chars().map(|c| scaled.h_advance(font.glyph_id(c))).sum::<f32>()
     };
-    let mut size = height * 0.42;
-    size *= (width * 0.88 / measure(size)).min(1.0);
+    let (largest, middle) = match chart {
+        None => (0.42, 0.5),
+        Some(Chart::Ring(_)) => (0.22, 0.44),
+        Some(Chart::Graph(_)) => (0.3, 0.42),
+        Some(Chart::Bar(_)) => (0.36, 0.5),
+    };
+    let room = if matches!(chart, Some(Chart::Ring(_))) { width * 0.46 } else { room };
+    let mut size = height * largest;
+    let one = !text.contains('\n') && size * (room / measure(text, size)) >= height * 0.2;
+    let lines = if one {
+        size *= (room / measure(text, size)).min(1.0);
+        vec![text.to_string()]
+    } else {
+        size = height * 0.19;
+        // Smaller, down to a point, rather than breaking a long word.
+        let longest = text.split_whitespace().map(|w| measure(w, size)).fold(0.0, f32::max);
+        size = (size * (room / longest).min(1.0)).max(height * 0.14);
+        wrap(text, 3, |line| measure(line, size) <= room)
+    };
     let scaled = font.as_scaled(PxScale::from(size));
-    let mut x = (width - measure(size)) / 2.0;
     // Digits have no descenders, so centre on the part above the baseline.
-    let baseline = (height + scaled.ascent() * 0.72) / 2.0;
-    for c in text.chars() {
-        let id = font.glyph_id(c);
-        let glyph = id.with_scale_and_position(size, point(x, baseline));
-        x += scaled.h_advance(id);
-        let Some(outline) = font.outline_glyph(glyph) else { continue };
-        let corner = outline.px_bounds().min;
-        outline.draw(|dx, dy, cover| {
-            let (px, py) = (corner.x as i32 + dx as i32, corner.y as i32 + dy as i32);
-            if px < 0 || py < 0 || px >= image.width() as i32 || py >= image.height() as i32 {
-                return;
-            }
-            let pixel = image.get_pixel_mut(px as u32, py as u32);
-            let cover = cover.clamp(0.0, 1.0);
-            let mix = |from: u8, to: u8| {
-                (f32::from(from) * (1.0 - cover) + f32::from(to) * cover).round() as u8
-            };
-            let [r, g, b, _] = pixel.0;
-            *pixel = Rgba([mix(r, color[0]), mix(g, color[1]), mix(b, color[2]), 255]);
-        });
+    let first = height * middle + scaled.ascent() * 0.36
+        - (lines.len().saturating_sub(1)) as f32 * size * 0.5;
+    for (row, line) in lines.iter().enumerate() {
+        let mut x = (width - measure(line, size)) / 2.0;
+        let baseline = first + row as f32 * size;
+        for c in line.chars() {
+            let id = font.glyph_id(c);
+            let glyph = id.with_scale_and_position(size, point(x, baseline));
+            x += scaled.h_advance(id);
+            let Some(outline) = font.outline_glyph(glyph) else { continue };
+            let corner = outline.px_bounds().min;
+            outline.draw(|dx, dy, cover| {
+                let (px, py) = (corner.x as i32 + dx as i32, corner.y as i32 + dy as i32);
+                blend(image, px, py, color, cover);
+            });
+        }
     }
-    image.into()
+}
+
+/// Breaks `text` into at most `most` lines that `fits`, at spaces where it can,
+/// ending with an ellipsis if not all of it goes in.
+fn wrap(text: &str, most: usize, fits: impl Fn(&str) -> bool) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    // A line break in the text starts a new line here too.
+    for paragraph in text.lines() {
+        let mut line = String::new();
+        for word in paragraph.split_whitespace() {
+            let joined = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+            if fits(&joined) {
+                line = joined;
+                continue;
+            }
+            if !line.is_empty() {
+                lines.push(std::mem::take(&mut line));
+            }
+            // A word longer than a line is cut where the line ends.
+            for c in word.chars() {
+                line.push(c);
+                if !fits(&line) && line.chars().count() > 1 {
+                    line.pop();
+                    lines.push(std::mem::replace(&mut line, c.to_string()));
+                }
+            }
+        }
+        if !line.is_empty() {
+            lines.push(line);
+        }
+    }
+    if lines.len() > most {
+        lines.truncate(most);
+        if let Some(last) = lines.last_mut() {
+            last.push('…');
+            while !fits(last) && last.chars().count() > 1 {
+                last.pop();
+                last.pop();
+                last.push('…');
+            }
+        }
+    }
+    lines
 }
 
 /// Draws a level bar along the bottom edge, grey when muted.
@@ -102,8 +304,48 @@ mod tests {
     #[test]
     fn writes_on_the_image() {
         let blank = DynamicImage::new_rgb8(120, 120);
-        let written = draw(blank, "12:34:56", color(Some("#ff0000"))).into_rgba8();
+        let text = Overlay { text: Some("12:34:56".into()), ..Overlay::default() };
+        let written = draw(blank, &text, color(Some("#ff0000"))).into_rgba8();
         let red = written.pixels().filter(|p| p.0 == [255, 0, 0, 255]).count();
         assert!(red > 50, "{red}");
+    }
+
+    #[test]
+    fn breaks_long_text_into_lines() {
+        let fits = |line: &str| line.chars().count() <= 6;
+        assert_eq!(wrap("one two three", 3, fits), ["one", "two", "three"]);
+        assert_eq!(wrap("abcdefghij", 3, fits), ["abcdef", "ghij"]);
+        assert_eq!(wrap("a\nb", 3, fits), ["a", "b"]);
+        assert_eq!(wrap("aaaaaa bbbbbb cccccc dddd", 2, fits), ["aaaaaa", "bbbbb…"]);
+    }
+
+    #[test]
+    fn a_fuller_ring_colours_more() {
+        let lit = |percent| {
+            let overlay = Overlay { chart: Some(Chart::Ring(percent)), ..Overlay::default() };
+            let image = draw(DynamicImage::new_rgb8(120, 120), &overlay, [255; 3]).into_rgba8();
+            image.pixels().filter(|p| p.0 == [56, 189, 248, 255]).count()
+        };
+        assert_eq!(lit(0), 0);
+        assert!(lit(50) > 0 && lit(100) > lit(50));
+    }
+
+    /// Writes sample screens to the folder in `DECKFLUX_SAMPLES`, to look at.
+    #[test]
+    fn samples() {
+        let Ok(folder) = std::env::var("DECKFLUX_SAMPLES") else { return };
+        let graph = (0..30).map(|i| (50.0 + 40.0 * (i as f32 / 4.0).sin()) as u8).collect();
+        let all = [
+            ("graph", Some(Chart::Graph(graph)), "57%", None),
+            ("ring", Some(Chart::Ring(72)), "72°C", Some(WARN)),
+            ("bar", Some(Chart::Bar(91)), "91%", Some(ALARM)),
+            ("text", None, "Bohemian Rhapsody\nQueen", None),
+            ("long", None, "a longer line of output from some command here", None),
+        ];
+        for (name, chart, text, alert) in all {
+            let overlay = Overlay { text: Some(text.into()), chart, alert, dot: name == "bar" };
+            let image = draw(DynamicImage::new_rgb8(120, 120), &overlay, [255; 3]);
+            image.save(format!("{folder}/{name}.png")).unwrap();
+        }
     }
 }

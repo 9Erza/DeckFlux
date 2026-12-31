@@ -10,16 +10,24 @@ use std::{
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use chrono::Timelike;
 use deckflux_core::{
-    Action, Actions, Config, Control, Engine, HomeAssistantServer, ObsServer, Stat, Tile,
+    Action, Actions, Config, Control, Engine, HomeAssistantServer, ObsServer, Tile,
 };
 use deckflux_devices::{Deck, DeviceError, Screen, akp05e::Akp05e, hsv293s::Hsv293s};
-use image::DynamicImage;
+use image::{DynamicImage, ImageFormat};
 use tauri::{AppHandle, Emitter, Manager};
 
-use crate::{App, DeckInfo, tile};
+use crate::{
+    App, DeckInfo,
+    feeds::Feeds,
+    i18n,
+    readings::{Load, face_of_feed},
+    tile::{self, Overlay},
+};
 
 pub fn start(handle: AppHandle, app: App) {
+    let feeds = Feeds::default();
     // Actions run on their own thread, so delays never block the deck.
     let (actions, queue) = channel::<(Actions, Servers)>();
     let window = handle.clone();
@@ -44,8 +52,8 @@ pub fn start(handle: AppHandle, app: App) {
         }
     });
     // Each model of deck has its own thread, so none waits for another.
-    watch(Akp05e::open, handle.clone(), app.clone(), actions.clone());
-    watch(Hsv293s::open, handle, app, actions);
+    watch(Akp05e::open, handle.clone(), app.clone(), actions.clone(), feeds.clone());
+    watch(Hsv293s::open, handle, app, actions, feeds);
 }
 
 /// Serves a kind of deck whenever one is plugged in.
@@ -54,6 +62,7 @@ fn watch<D: Deck, F: Future<Output = Result<Option<D>, DeviceError>>>(
     handle: AppHandle,
     app: App,
     actions: Sender<(Actions, Servers)>,
+    feeds: Feeds,
 ) {
     thread::spawn(move || {
         // The image conversion needs a runtime with worker threads.
@@ -68,7 +77,7 @@ fn watch<D: Deck, F: Future<Output = Result<Option<D>, DeviceError>>>(
                     Ok(Some(deck)) => {
                         let id = deck.descriptor().id;
                         report::<D>(&app, &handle, None);
-                        if let Err(e) = serve(deck, &handle, &app, &actions).await {
+                        if let Err(e) = serve(deck, &handle, &app, &actions, &feeds).await {
                             crate::log::line(&format!("deck disconnected: {e}"));
                         }
                         app.lock().decks.remove(id);
@@ -154,6 +163,7 @@ async fn serve(
     handle: &AppHandle,
     app: &App,
     actions: &Sender<(Actions, Servers)>,
+    feeds: &Feeds,
 ) -> Result<(), DeviceError> {
     let d = *deck.descriptor();
     {
@@ -187,7 +197,11 @@ async fn serve(
     let mut touched = Instant::now();
     let mut awake = SystemTime::now();
     let mut front = String::new();
-    let mut load = Load::default();
+    let mut load = Load::new(feeds.clone());
+    // Whether the window is there to show what the live screens read.
+    let mut watched = false;
+    // The brightness the deck was last told.
+    let mut lamp = None;
     // The revision last drawn; none yet.
     let mut seen = 0;
     // What each screen shows, so only changes are sent.
@@ -216,6 +230,14 @@ async fn serve(
                 seen = 0;
             }
             follow_front(handle, app, d.id, &mut front);
+            let open = handle.get_webview_window("main").is_some();
+            if open != watched {
+                watched = open;
+                // A new window needs every live picture.
+                shown.clear();
+                seen = 0;
+                app.lock().values.remove(d.id);
+            }
         }
         let redraw = {
             let mut shared = app.lock();
@@ -250,34 +272,37 @@ async fn serve(
                         })
                         .collect();
                     // Dark while locked, so nothing is on show.
-                    let brightness = if locked || asleep { 0 } else { engine.config().brightness };
-                    (changed, dirty.then_some(brightness))
+                    let hour = chrono::Local::now().hour() as u8;
+                    let brightness =
+                        if locked || asleep { 0 } else { engine.config().brightness_at(hour) };
+                    (changed, (dirty || lamp != Some(brightness)).then_some(brightness))
                 })
             })
         };
         if let Some((screens, brightness)) = redraw {
             if let Some(brightness) = brightness {
                 deck.set_brightness(brightness).await?;
+                lamp = Some(brightness);
             }
             let any = !screens.is_empty();
-            if any {
-                let mut shared = app.lock();
-                let values = shared.values.entry(d.id).or_default();
-                for (control, _, _, face) in &screens {
-                    match &face.value {
-                        Some(value) => values.insert(control.to_string(), value.clone()),
-                        None => values.remove(&control.to_string()),
-                    };
-                }
-            }
-            for (_, screen, (width, height), face) in screens {
+            for (control, screen, (width, height), face) in screens {
                 let picture = face.image.as_deref().and_then(decode_data_url);
                 let mut picture = picture.unwrap_or_else(|| DynamicImage::new_rgb8(width, height));
                 if let Some((percent, muted)) = face.level {
                     picture = tile::bar(picture, percent, muted);
                 }
-                if let Some(value) = &face.value {
-                    picture = tile::draw(picture, value, face.color);
+                let live = !face.overlay.is_empty();
+                if live {
+                    picture = tile::draw(picture, &face.overlay, face.color);
+                }
+                if watched {
+                    let url = (live || face.level.is_some()).then(|| data_url(&picture)).flatten();
+                    let mut shared = app.lock();
+                    let values = shared.values.entry(d.id).or_default();
+                    match url {
+                        Some(url) => values.insert(control.to_string(), url),
+                        None => values.remove(&control.to_string()),
+                    };
                 }
                 deck.set_image(screen, picture).await?;
             }
@@ -331,8 +356,7 @@ async fn serve(
 #[derive(Clone, PartialEq)]
 struct Face {
     image: Option<String>,
-    /// The text of a live tile, written over the image.
-    value: Option<String>,
+    overlay: Overlay,
     color: [u8; 3],
     level: Option<(u8, bool)>,
 }
@@ -352,35 +376,37 @@ fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> 
     let image = binding.and_then(|b| {
         if on && b.on_image.is_some() { b.on_image.clone() } else { b.image.clone() }
     });
-    let value = tile.map(|tile| match tile {
-        Tile::Clock { seconds, date } => {
+    let text = |text| Overlay { text: Some(text), ..Overlay::default() };
+    let mut overlay = match tile {
+        None => Overlay::default(),
+        Some(Tile::Clock { seconds, date }) => {
             let format = match (date, seconds) {
                 (true, _) => "%d.%m",
                 (false, true) => "%H:%M:%S",
                 (false, false) => "%H:%M",
             };
-            chrono::Local::now().format(format).to_string()
+            text(chrono::Local::now().format(format).to_string())
         }
-        Tile::Timer { time, .. } => duration(time),
-        Tile::Counter(count) => count.to_string(),
-        Tile::Monitor(Stat::Disk) => load.disk().map_or_else(|| "-".into(), |p| format!("{p}%")),
-        Tile::Monitor(stat @ (Stat::Download | Stat::Upload)) => match load.network() {
-            Some((down, up)) => speed(if stat == Stat::Download { down } else { up }),
-            None => "-".into(),
-        },
-        Tile::Monitor(Stat::Gpu) => load.gpu().map_or_else(|| "-".into(), |p| format!("{p}%")),
-        Tile::Monitor(Stat::GpuTemp) => {
-            load.gpu_temp().map_or_else(|| "-".into(), |t| format!("{t}°C"))
+        Some(Tile::Timer { time, rest, .. }) => {
+            Overlay { alert: rest.then_some(tile::GOOD), ..text(duration(time)) }
         }
-        Tile::Monitor(stat) => match (load.read(), stat) {
-            (Some((cpu, _)), Stat::Cpu) => format!("{cpu}%"),
-            (Some((_, ram)), Stat::Ram) => format!("{ram}%"),
-            _ => "-".into(),
-        },
-    });
+        Some(Tile::Counter(count)) => text(count.to_string()),
+        Some(Tile::Monitor { source, gauge, warn, alarm }) => {
+            load.monitor(source, gauge, warn, alarm)
+        }
+        Some(Tile::Feed(action)) => {
+            let language = engine.config().language.as_deref();
+            face_of_feed(&load.feeds, action, language, &i18n::system_language())
+        }
+    };
+    if let Some(Action::Run { program, .. }) =
+        binding.and_then(|b| b.action.as_ref()).and_then(|a| a.resolve())
+    {
+        overlay.dot = load.is_open(&program);
+    }
     let style = binding.and_then(|b| b.style.as_ref());
     let color = tile::color(style.and_then(|s| s["text_color"].as_str()));
-    Face { image, value, color, level: None }
+    Face { image, overlay, color, level: None }
 }
 
 /// `4:05`, or `1:02:03` from an hour up. A started second counts, so a countdown
@@ -391,80 +417,6 @@ fn duration(time: Duration) -> String {
         format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
     } else {
         format!("{}:{:02}", s / 60, s % 60)
-    }
-}
-
-/// Bytes a second in the largest unit that keeps the number short.
-fn speed(bytes: u64) -> String {
-    match bytes {
-        1_000_000.. => format!("{:.1} MB/s", bytes as f64 / 1e6),
-        _ => format!("{} kB/s", bytes / 1000),
-    }
-}
-
-/// The last reading if it is younger than `seconds`, else a new one.
-fn cached(
-    last: &mut Option<(Instant, Option<u8>)>,
-    seconds: u64,
-    read: impl FnOnce() -> Option<u8>,
-) -> Option<u8> {
-    match *last {
-        Some((at, value)) if at.elapsed() < Duration::from_secs(seconds) => value,
-        _ => {
-            let value = read();
-            *last = Some((Instant::now(), value));
-            value
-        }
-    }
-}
-
-/// What the live tiles of a deck read, each only while one shows it.
-#[derive(Default)]
-struct Load {
-    source: deckflux_platform::Load,
-    last: Option<(Instant, Option<(u8, u8)>)>,
-    drive: Option<(Instant, Option<u8>)>,
-    card: deckflux_platform::Gpu,
-    network: deckflux_platform::Network,
-    traffic: Option<(Instant, Option<(u64, u64)>)>,
-    busy: Option<(Instant, Option<u8>)>,
-    heat: Option<(Instant, Option<u8>)>,
-}
-
-impl Load {
-    /// The drive fills slowly and costs more to ask, so every ten seconds.
-    fn disk(&mut self) -> Option<u8> {
-        cached(&mut self.drive, 10, deckflux_platform::disk_used)
-    }
-
-    fn network(&mut self) -> Option<(u64, u64)> {
-        match self.traffic {
-            Some((at, value)) if at.elapsed() < Duration::from_secs(2) => value,
-            _ => {
-                let value = self.network.read();
-                self.traffic = Some((Instant::now(), value));
-                value
-            }
-        }
-    }
-
-    fn gpu(&mut self) -> Option<u8> {
-        cached(&mut self.busy, 2, || self.card.usage())
-    }
-
-    fn gpu_temp(&mut self) -> Option<u8> {
-        cached(&mut self.heat, 2, deckflux_platform::gpu_temperature)
-    }
-
-    fn read(&mut self) -> Option<(u8, u8)> {
-        match self.last {
-            Some((at, value)) if at.elapsed() < Duration::from_secs(1) => value,
-            _ => {
-                let value = self.source.read();
-                self.last = Some((Instant::now(), value));
-                value
-            }
-        }
     }
 }
 
@@ -529,6 +481,12 @@ fn act(
     if !batch.is_empty() {
         let _ = actions.send((batch, servers));
     }
+}
+
+fn data_url(picture: &DynamicImage) -> Option<String> {
+    let mut png = std::io::Cursor::new(Vec::new());
+    picture.write_to(&mut png, ImageFormat::Png).ok()?;
+    Some(format!("data:image/png;base64,{}", STANDARD.encode(png.into_inner())))
 }
 
 fn decode_data_url(url: &str) -> Option<DynamicImage> {

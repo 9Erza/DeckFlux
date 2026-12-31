@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod feeds;
 mod i18n;
 mod log;
+mod readings;
 mod runtime;
 mod secrets;
 mod tile;

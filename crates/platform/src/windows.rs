@@ -111,3 +111,14 @@ pub fn idle_time() -> Duration {
         Duration::from_millis(GetTickCount().wrapping_sub(info.dwTime).into())
     }
 }
+
+/// Title and artist of the media session Windows shows in its own overlay.
+pub fn now_playing() -> Option<(String, String)> {
+    use ::windows::Media::Control::GlobalSystemMediaTransportControlsSessionManager as Manager;
+    let manager = Manager::RequestAsync().ok()?.get().ok()?;
+    let session = manager.GetCurrentSession().ok()?;
+    let media = session.TryGetMediaPropertiesAsync().ok()?.get().ok()?;
+    let title = media.Title().ok()?.to_string();
+    let artist = media.Artist().ok()?.to_string();
+    (!title.is_empty()).then_some((title, artist))
+}

@@ -25,6 +25,17 @@ AKP05E and the computer:
    roughly, and their captions are readable on both decks.
 7. The reworked editor looks and feels right.
 
+Added 2026-12-31 in the cloud, never run on Windows:
+
+1. The new statistics (graphics memory, power, fan, uptime, battery on a laptop) match Task
+   Manager; the ready-made "Computer monitor" page reads well on both decks, as graph, ring and bar.
+2. CPU temperature with LibreHardwareMonitor's web server on, and "-" without it.
+3. "Now playing" shows the track of Spotify or a browser, and a press pauses it.
+4. Weather, website status, value from JSON and command output tiles.
+5. A green dot on a Program key while the program is open.
+6. Night brightness, redo, the settings dialog, a Pomodoro timer (countdown with a break).
+7. The Sleep system command (a PC with hibernation on may hibernate instead).
+
 ## Known limits
 
 - Long text is pasted through the clipboard, which comes back as plain text.
@@ -40,8 +51,7 @@ AKP05E and the computer:
 
 ## Ideas for next time
 
-- More live tiles: video memory, fan and power; a 60-second graph or a ring as tile
-  styles. CPU temperature needs a kernel driver, so it is left out.
+- Twitch, Spotify and Philips Hue actions; own icon packs; world clock with time zones.
 - Let a profile that follows a program name the deck it applies to.
 - Clear the FHOU screens on quit.
 - Twitch actions (needs an application registered by the owner).

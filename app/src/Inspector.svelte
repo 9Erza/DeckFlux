@@ -226,7 +226,7 @@
   {#key when}
     <ActionFields
       action={binding[slot]}
-      only={displayOnly ? ["clock", "monitor"] : undefined}
+      only={displayOnly ? ["clock", "monitor", "weather", "now_playing", "status", "value", "command"] : undefined}
       {profiles}
       {folders}
       onchange={(a) => onupdate({ [slot]: a })}

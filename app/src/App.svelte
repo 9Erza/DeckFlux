@@ -9,6 +9,7 @@
   import { open, save as saveDialog } from "@tauri-apps/plugin-dialog";
   import { addProfiles, effects } from "./profiles.js";
   import { createHistory } from "./history.js";
+  import { PAGES, pageControls } from "./pages.js";
   import { STARTERS, applyStarters } from "./starters.js";
   import { LANGUAGES, errorText, setLanguage, t } from "./i18n.svelte.js";
   import { readIcon, renderImage } from "./render.js";
@@ -32,6 +33,7 @@
   // Profiles read from a file, waiting for the user's yes.
   let incoming = $state.raw(null);
   let firstRun = $state(false);
+  let settings = $state(false);
   let starters = $state([]);
   let version = $state("");
   let deckError = $state("");
@@ -132,19 +134,24 @@
 
   const history = createHistory();
   let undoable = $state(0);
+  let redoable = $state(0);
 
-  async function undo() {
-    const previous = history.undo(config);
+  async function travel(step) {
+    const other = step.call(history, config);
     undoable = history.size;
-    if (!previous) return;
-    if (!previous.profiles[previous.active_profile].folders[folder]) folder = "root";
-    await save(previous, false);
+    redoable = history.redoSize;
+    if (!other) return;
+    if (!other.profiles[other.active_profile].folders[folder]) folder = "root";
+    await save(other, false);
   }
+  const undo = () => travel(history.undo);
+  const redo = () => travel(history.redo);
 
   async function save(next, record = true) {
     if (record) {
       history.record(config, next);
       undoable = history.size;
+      redoable = history.redoSize;
     }
     config = next;
     setLanguage(next.language, systemLanguage);
@@ -267,14 +274,17 @@
 
   function keydown(event) {
     if (event.key === "Escape") {
+      // A dialog closes first.
+      if (settings) return void (settings = false);
       menu = null;
       selected = "";
     }
-    if (event.target.closest("input, textarea, select")) return;
+    if (settings || event.target.closest("input, textarea, select")) return;
     const command = event.ctrlKey || event.metaKey;
     if (command && event.key === "c") copy();
     else if (command && event.key === "v") paste();
-    else if (command && event.key === "z") undo();
+    else if (command && event.key.toLowerCase() === "z") event.shiftKey ? redo() : undo();
+    else if (command && event.key === "y") redo();
     else if (event.key === "Delete") put(selected, {});
   }
 
@@ -287,6 +297,23 @@
     await put("key:0", { label: t("action.back"), action: newAction("back") }, name);
     const action = { ...newAction("open_folder"), params: { folder: name } };
     await put(control, { ...config.profiles[config.active_profile].folders[from][control], action }, from);
+  }
+
+  /** Adds a page of ready-made keys and opens it. */
+  async function addTemplate(event) {
+    const id = event.target.value;
+    event.target.value = "";
+    if (!id) return;
+    let name = t(`page.${id}`);
+    for (let i = 2; profile.folders[name]; i++) name = `${t(`page.${id}`)} ${i}`;
+    const mac = navigator.userAgent.includes("Mac");
+    const made = pageControls(id, layout.keys, t, mac);
+    for (const [control, binding] of Object.entries(made)) await draw(binding, screenSize(control));
+    await edit((_, p) => {
+      p.folders[name] = made;
+      p.pages = [...(p.pages ?? []), name];
+    });
+    folder = name;
   }
 
   function newPage() {
@@ -456,7 +483,7 @@
   onpointerdown={(e) => {
     if (!e.target.closest(".context")) menu = null;
     // A click on empty space drops the selection.
-    if (!e.target.closest("button, input, select, textarea, label, header, aside, .context")) {
+    if (!e.target.closest("button, input, select, textarea, label, header, aside, .context, .modal")) {
       // Let a text field that is being edited save first.
       document.activeElement?.blur();
       selected = "";
@@ -523,6 +550,152 @@
   </div>
 {/if}
 
+{#if settings && config}
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <div class="settings">
+      <header>
+        <h2 id="settings-title">{t("app.settings")}</h2>
+        <button onclick={() => (settings = false)}>{t("common.close")}</button>
+      </header>
+      <div class="columns">
+        <section>
+          <h3>{t("settings.general")}</h3>
+          <label>
+            {t("app.language")}
+            <select
+              value={config.language ?? ""}
+              onchange={(e) => edit((c) => (c.language = e.target.value || undefined))}
+            >
+              <option value="">{t("app.languageAuto")}</option>
+              {#each Object.entries(LANGUAGES) as [code, texts] (code)}
+                <option value={code}>{texts._name}</option>
+              {/each}
+            </select>
+          </label>
+          <label class="check">
+            <input type="checkbox" checked={autostart} onchange={toggleAutostart} />
+            {t("app.autostart")}
+          </label>
+          <button onclick={() => invoke("open_logs")}>{t("app.openLogs")}</button>
+          <button onclick={exportProfiles}>{t("app.export")}</button>
+          <button onclick={chooseImport}>{t("app.import")}</button>
+          <button title={t("app.updateHint")} onclick={checkUpdate}>{t("app.checkUpdate")}</button>
+          {#if newer}
+            <button onclick={() => invoke("open_releases")}>{t("app.updateFound", { version: newer })}</button>
+          {:else if newer === ""}
+            <p class="hint">{t("app.upToDate", { version })}</p>
+          {/if}
+        </section>
+        <section>
+          <h3>{t("settings.deck")}</h3>
+          {#if deck}
+            <label>
+              {t("app.deckName")}
+              <input
+                value={config.deck_names?.[deck.id] ?? ""}
+                placeholder={deck.name}
+                onchange={(e) =>
+                  edit((c) => {
+                    c.deck_names = { ...c.deck_names, [deck.id]: e.target.value.trim() };
+                    if (!c.deck_names[deck.id]) delete c.deck_names[deck.id];
+                  })}
+              />
+            </label>
+          {/if}
+          <label>
+            {t("app.brightness", { n: config.brightness })}
+            <input
+              type="range"
+              min="5"
+              max="100"
+              value={config.brightness}
+              onchange={(e) => edit((c) => (c.brightness = Number(e.target.value)))}
+            />
+          </label>
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={!!config.night}
+              onchange={(e) => edit((c) => (c.night = e.target.checked ? { from: 22, to: 7, brightness: 15 } : undefined))}
+            />
+            {t("app.night")}
+          </label>
+          {#if config.night}
+            <div class="hours">
+              {#each ["from", "to"] as end (end)}
+                <label>
+                  {t(`app.night_${end}`)}
+                  <select value={config.night[end]} onchange={(e) => edit((c) => (c.night[end] = Number(e.target.value)))}>
+                    {#each Array.from({ length: 24 }, (_, h) => h) as h (h)}
+                      <option value={h}>{h}:00</option>
+                    {/each}
+                  </select>
+                </label>
+              {/each}
+            </div>
+            <label>
+              {t("app.nightBrightness", { n: config.night.brightness })}
+              <input
+                type="range"
+                min="5"
+                max="100"
+                value={config.night.brightness}
+                onchange={(e) => edit((c) => (c.night.brightness = Number(e.target.value)))}
+              />
+            </label>
+          {/if}
+          <label>
+            {t("app.sleep")}
+            <select value={config.sleep_after ?? 0} onchange={(e) => edit((c) => (c.sleep_after = Number(e.target.value)))}>
+              <option value={0}>{t("app.never")}</option>
+              {#each [1, 5, 15, 30, 60] as n (n)}
+                <option value={n}>{t("summary.minutes", { n })}</option>
+              {/each}
+            </select>
+          </label>
+        </section>
+        <section>
+          <h3>{t("settings.integrations")}</h3>
+          <label>
+            {t("app.obsPort")}
+            <input
+              type="number"
+              min="1"
+              max="65535"
+              value={config.obs?.port ?? 4455}
+              onchange={(e) => setObs({ port: Math.min(65535, Math.max(1, Math.round(Number(e.target.value)) || 4455)) })}
+            />
+          </label>
+          <label>
+            {t("app.obsPassword")}
+            <input
+              type="password"
+              value={config.obs?.password ?? ""}
+              onchange={(e) => setObs({ password: e.target.value })}
+            />
+          </label>
+          <label>
+            {t("app.homeUrl")}
+            <input
+              placeholder="http://homeassistant.local:8123"
+              value={config.home_assistant?.url ?? ""}
+              onchange={(e) => setHome({ url: e.target.value.trim() })}
+            />
+          </label>
+          <label>
+            {t("app.homeToken")}
+            <input
+              type="password"
+              value={config.home_assistant?.token ?? ""}
+              onchange={(e) => setHome({ token: e.target.value.trim() })}
+            />
+          </label>
+        </section>
+      </div>
+    </div>
+  </div>
+{/if}
+
 {#if config}
   <div class="app">
     <header>
@@ -539,6 +712,9 @@
       <span class="space"></span>
       <button aria-label={t("app.undo")} title={t("app.undo")} disabled={!undoable} onclick={undo}>
         <Icon name="undo" size={16} />
+      </button>
+      <button aria-label={t("app.redo")} title={t("app.redo")} disabled={!redoable} onclick={redo}>
+        <span class="mirror"><Icon name="undo" size={16} /></span>
       </button>
       <select
         aria-label={t("app.profile")}
@@ -586,103 +762,9 @@
           </button>
         </div>
       </details>
-      <details>
-        <summary aria-label={t("app.settings")} title={t("app.settings")}><Icon name="settings" size={16} /></summary>
-        <div class="menu">
-          {#if deck}
-            <label>
-              {t("app.deckName")}
-              <input
-                value={config.deck_names?.[deck.id] ?? ""}
-                placeholder={deck.name}
-                onchange={(e) =>
-                  edit((c) => {
-                    c.deck_names = { ...c.deck_names, [deck.id]: e.target.value.trim() };
-                    if (!c.deck_names[deck.id]) delete c.deck_names[deck.id];
-                  })}
-              />
-            </label>
-          {/if}
-          <label>
-            {t("app.brightness", { n: config.brightness })}
-            <input
-              type="range"
-              min="5"
-              max="100"
-              value={config.brightness}
-              onchange={(e) => edit((c) => (c.brightness = Number(e.target.value)))}
-            />
-          </label>
-          <label class="check">
-            <input type="checkbox" checked={autostart} onchange={toggleAutostart} />
-            {t("app.autostart")}
-          </label>
-          <label>
-            {t("app.language")}
-            <select
-              value={config.language ?? ""}
-              onchange={(e) => edit((c) => (c.language = e.target.value || undefined))}
-            >
-              <option value="">{t("app.languageAuto")}</option>
-              {#each Object.entries(LANGUAGES) as [code, texts] (code)}
-                <option value={code}>{texts._name}</option>
-              {/each}
-            </select>
-          </label>
-          <label>
-            {t("app.sleep")}
-            <select value={config.sleep_after ?? 0} onchange={(e) => edit((c) => (c.sleep_after = Number(e.target.value)))}>
-              <option value={0}>{t("app.never")}</option>
-              {#each [1, 5, 15, 30, 60] as n (n)}
-                <option value={n}>{t("summary.minutes", { n })}</option>
-              {/each}
-            </select>
-          </label>
-          <label>
-            {t("app.homeUrl")}
-            <input
-              placeholder="http://homeassistant.local:8123"
-              value={config.home_assistant?.url ?? ""}
-              onchange={(e) => setHome({ url: e.target.value.trim() })}
-            />
-          </label>
-          <label>
-            {t("app.homeToken")}
-            <input
-              type="password"
-              value={config.home_assistant?.token ?? ""}
-              onchange={(e) => setHome({ token: e.target.value.trim() })}
-            />
-          </label>
-          <button onclick={() => invoke("open_logs")}>{t("app.openLogs")}</button>
-          <button onclick={exportProfiles}>{t("app.export")}</button>
-          <button onclick={chooseImport}>{t("app.import")}</button>
-          <button title={t("app.updateHint")} onclick={checkUpdate}>{t("app.checkUpdate")}</button>
-          {#if newer}
-            <button onclick={() => invoke("open_releases")}>{t("app.updateFound", { version: newer })}</button>
-          {:else if newer === ""}
-            <p class="hint">{t("app.upToDate", { version })}</p>
-          {/if}
-          <label>
-            {t("app.obsPort")}
-            <input
-              type="number"
-              min="1"
-              max="65535"
-              value={config.obs?.port ?? 4455}
-              onchange={(e) => setObs({ port: Math.min(65535, Math.max(1, Math.round(Number(e.target.value)) || 4455)) })}
-            />
-          </label>
-          <label>
-            {t("app.obsPassword")}
-            <input
-              type="password"
-              value={config.obs?.password ?? ""}
-              onchange={(e) => setObs({ password: e.target.value })}
-            />
-          </label>
-        </div>
-      </details>
+      <button aria-label={t("app.settings")} title={t("app.settings")} onclick={() => (settings = true)}>
+        <Icon name="settings" size={16} />
+      </button>
     </header>
 
     <main>
@@ -709,6 +791,12 @@
           </button>
         {/each}
         <button title={t("app.newPageHint")} onclick={newPage}>{t("app.newPage")}</button>
+        <select aria-label={t("app.template")} value="" onchange={addTemplate}>
+          <option value="">{t("app.template")}</option>
+          {#each Object.keys(PAGES) as id (id)}
+            <option value={id}>{t(`page.${id}`)}</option>
+          {/each}
+        </select>
         {#if folder !== "root"}
           <input aria-label={t("app.folderName")} title={t("app.renameFolder")} value={folder} onchange={renameFolder} />
           <button onclick={deleteFolder} onblur={() => (confirming = "")}>
@@ -785,6 +873,51 @@
     display: flex;
     justify-content: flex-end;
     gap: 0.5rem;
+  }
+  .modal > div.settings {
+    width: min(820px, 94vw);
+    max-height: 90vh;
+  }
+  .settings header {
+    justify-content: space-between;
+    padding: 0 0 0.75rem;
+    background: transparent;
+    border: 0;
+  }
+  .settings h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0 1.5rem;
+    align-items: start;
+  }
+  .columns section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+  .columns h3 {
+    margin: 0.5rem 0;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .columns .check {
+    flex-direction: row;
+    align-items: center;
+  }
+  .hours {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+  .mirror {
+    display: inline-flex;
+    transform: scaleX(-1);
   }
   .app {
     display: grid;
@@ -868,10 +1001,6 @@
   }
   .menu label {
     margin: 0 0 0.3rem;
-  }
-  .menu .check {
-    flex-direction: row;
-    align-items: center;
   }
   .context {
     position: fixed;

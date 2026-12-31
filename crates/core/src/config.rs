@@ -64,6 +64,14 @@ pub struct HomeAssistantServer {
     pub token: String,
 }
 
+/// Hours during which the decks are dimmer, for example from 22 to 7.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Night {
+    pub from: u8,
+    pub to: u8,
+    pub brightness: u8,
+}
+
 /// The WebSocket server of OBS Studio on this computer.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -86,6 +94,8 @@ pub struct Config {
     /// Minutes without input after which the decks go dark; 0 is never.
     #[serde(default)]
     pub sleep_after: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub night: Option<Night>,
     /// Interface language; `None` follows the system.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
@@ -120,6 +130,7 @@ impl Default for Config {
             version: VERSION,
             brightness: 60,
             sleep_after: 0,
+            night: None,
             language: None,
             obs: None,
             home_assistant: None,
@@ -181,6 +192,16 @@ impl From<serde_json::Error> for ConfigError {
 }
 
 impl Config {
+    /// The deck brightness at `hour` of the day.
+    pub fn brightness_at(&self, hour: u8) -> u8 {
+        match self.night {
+            // The night may run over midnight.
+            Some(n) if n.from <= n.to && (n.from..n.to).contains(&hour) => n.brightness,
+            Some(n) if n.from > n.to && (hour >= n.from || hour < n.to) => n.brightness,
+            _ => self.brightness,
+        }
+    }
+
     /// A missing file gives the default configuration. Any other problem is an
     /// error, so a damaged file is never silently replaced.
     pub fn load(path: &Path) -> Result<Self, ConfigError> {

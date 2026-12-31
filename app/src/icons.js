@@ -1,6 +1,9 @@
 // Lucide icons (ISC licence), bundled with the app so it works offline,.
 // cup.svg is DeckFlux's own drawing.
 import cup from "./cup.svg?raw";
+import activity from "lucide-static/icons/activity.svg?raw";
+import braces from "lucide-static/icons/braces.svg?raw";
+import cloudSun from "lucide-static/icons/cloud-sun.svg?raw";
 import clock from "lucide-static/icons/clock.svg?raw";
 import timer from "lucide-static/icons/timer.svg?raw";
 import plus from "lucide-static/icons/plus.svg?raw";
@@ -58,5 +61,5 @@ export const ICONS = {
   monitor, "app-window": appWindow, terminal, code, gamepad, globe, mail, message, search,
   folder, house, undo, layers, "list-ordered": listOrdered, keyboard, type, clipboard, copy,
   settings, power, lock, sun, moon, bell, star, heart, check, ban, trash, mouse, calculator,
-  repeat, webhook, cup, clock, timer, cpu, plus,
+  repeat, webhook, cup, clock, timer, cpu, plus, activity, braces, "cloud-sun": cloudSun,
 };

@@ -3,7 +3,7 @@
 /** Actions that only move around the deck or show something. */
 const HARMLESS = new Set([
   "back", "open_folder", "switch_profile", "page", "brightness", "wait",
-  "clock", "timer", "monitor", "counter",
+  "clock", "timer", "monitor", "counter", "now_playing",
 ]);
 
 /** Every action in a binding's action, sequences and toggles opened up. */

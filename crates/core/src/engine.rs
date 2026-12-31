@@ -5,7 +5,7 @@ use std::{
 
 use serde_json::json;
 
-use crate::{Action, ActionRef, Config, Control, Controls, ROOT_FOLDER, Stat};
+use crate::{Action, ActionRef, Config, Control, Controls, Gauge, ROOT_FOLDER, Stat};
 
 /// How long a key has to be held for its second action.
 const LONG_PRESS: Duration = Duration::from_millis(500);
@@ -17,7 +17,7 @@ const DOUBLE_PRESS: Duration = Duration::from_millis(300);
 pub type Actions = Vec<(u64, Action)>;
 
 /// What a live tile shows right now.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Tile {
     Clock {
         seconds: bool,
@@ -27,9 +27,18 @@ pub enum Tile {
     Timer {
         time: Duration,
         done: bool,
+        /// In the break between two countdowns.
+        rest: bool,
     },
-    Monitor(Stat),
+    Monitor {
+        source: Stat,
+        gauge: Gauge,
+        warn: Option<u32>,
+        alarm: Option<u32>,
+    },
     Counter(u32),
+    /// Read from outside: the action says where from.
+    Feed(Action),
 }
 
 #[derive(Clone, Copy)]
@@ -195,12 +204,19 @@ impl Engine {
     pub fn tile(&self, control: Control, now: Instant) -> Option<Tile> {
         match self.visible()?.get(&control)?.action.as_ref()?.resolve()? {
             Action::Clock { seconds, date } => Some(Tile::Clock { seconds, date }),
-            Action::Monitor { source } => Some(Tile::Monitor(source)),
+            Action::Monitor { source, gauge, warn, alarm } => {
+                Some(Tile::Monitor { source, gauge, warn, alarm })
+            }
+            action @ (Action::Command { .. }
+            | Action::Status { .. }
+            | Action::Value { .. }
+            | Action::Weather { .. }
+            | Action::NowPlaying) => Some(Tile::Feed(action)),
             Action::Counter { .. } => {
                 let count = self.counts.get(&self.button(control));
                 Some(Tile::Counter(count.copied().unwrap_or(0)))
             }
-            Action::Timer { minutes } => {
+            Action::Timer { minutes, rest } => {
                 let passed = match self.timers.get(&self.button(control)) {
                     Some(Stopwatch::Running(since)) => now.saturating_duration_since(*since),
                     Some(Stopwatch::Stopped(time)) => *time,
@@ -208,9 +224,16 @@ impl Engine {
                 };
                 let length = Duration::from_secs(u64::from(minutes) * 60);
                 Some(if minutes == 0 {
-                    Tile::Timer { time: passed, done: false }
+                    Tile::Timer { time: passed, done: false, rest: false }
+                } else if rest == 0 {
+                    let time = length.saturating_sub(passed);
+                    Tile::Timer { time, done: passed >= length, rest: false }
                 } else {
-                    Tile::Timer { time: length.saturating_sub(passed), done: passed >= length }
+                    let round = length + Duration::from_secs(u64::from(rest) * 60);
+                    let into = Duration::from_nanos((passed.as_nanos() % round.as_nanos()) as u64);
+                    let resting = into >= length;
+                    let end = if resting { round } else { length };
+                    Tile::Timer { time: end - into, done: false, rest: resting }
                 })
             }
             _ => None,

@@ -4,8 +4,8 @@ use std::{
 };
 
 use deckflux_core::{
-    Action, ActionRef, Actions, Binding, Config, ConfigError, Control, Engine, Media, ROOT_FOLDER,
-    Tile,
+    Action, ActionRef, Actions, Binding, Config, ConfigError, Control, Engine, Media, Night,
+    ROOT_FOLDER, Tile,
 };
 use serde_json::json;
 
@@ -171,7 +171,7 @@ fn a_timer_key_starts_stops_and_resets_a_countdown() {
     let start = Instant::now();
     let later = |s| start + Duration::from_secs(s);
     let left = |engine: &Engine, at| match engine.tile(Control::Key(0), at) {
-        Some(Tile::Timer { time, done }) => (time.as_secs(), done),
+        Some(Tile::Timer { time, done, .. }) => (time.as_secs(), done),
         other => panic!("{other:?}"),
     };
     assert_eq!(left(&engine, start), (60, false));
@@ -274,4 +274,40 @@ fn each_deck_keeps_its_own_profile() {
     engine.select_deck("one");
     assert_eq!(engine.config().active_profile, "default");
     assert_eq!(engine.config().decks["two"], "work");
+}
+
+#[test]
+fn a_countdown_with_a_rest_takes_turns() {
+    let mut config = Config::default();
+    let timer = action("timer", json!({ "minutes": 2, "rest": 1 }));
+    let binding = Binding { action: Some(timer), ..Binding::default() };
+    config
+        .profiles
+        .get_mut("default")
+        .unwrap()
+        .folders
+        .get_mut(ROOT_FOLDER)
+        .unwrap()
+        .insert(Control::Key(0), binding);
+    let mut engine = Engine::new(config);
+    let start = Instant::now();
+    engine.input(Control::Key(0), true, start);
+    let at = |seconds| match engine.tile(Control::Key(0), start + Duration::from_secs(seconds)) {
+        Some(Tile::Timer { time, rest, .. }) => (time.as_secs(), rest),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(at(30), (90, false));
+    assert_eq!(at(150), (30, true));
+    assert_eq!(at(200), (100, false));
+}
+
+#[test]
+fn the_night_dims_the_deck_also_over_midnight() {
+    let night =
+        |from, to| Config { night: Some(Night { from, to, brightness: 10 }), ..Config::default() };
+    let over = night(22, 7);
+    assert_eq!([21, 22, 3, 7].map(|h| over.brightness_at(h)), [60, 10, 10, 60]);
+    let within = night(1, 5);
+    assert_eq!([0, 1, 5].map(|h| within.brightness_at(h)), [60, 10, 60]);
+    assert_eq!(night(3, 3).brightness_at(3), 60);
 }

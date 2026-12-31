@@ -49,12 +49,15 @@
     onclick={() => onselect(control)}
     {...drag(control)}
   >
-    {#if b?.image}
+    <!-- While a deck shows it, the picture is the very one the deck has. -->
+    {#if values[control]}
+      <img src={values[control]} alt="" draggable="false" />
+    {:else if b?.image}
       <img src={b.image} alt="" draggable="false" />
     {/if}
-    {#if isTile(b?.action)}
-      <span class="value" style:color={b.style?.text_color}>{values[control] ?? sample(b.action)}</span>
-    {:else if !b?.image}
+    {#if isTile(b?.action) && !values[control]}
+      <span class="value" style:color={b.style?.text_color}>{sample(b.action)}</span>
+    {:else if !b?.image && !values[control]}
       <span class="plus">+</span>
     {/if}
   </button>

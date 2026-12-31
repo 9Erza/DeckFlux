@@ -9,7 +9,13 @@ export async function renderImage(binding, [width, height]) {
   const { color, action } = binding;
   // A statistic is just a number, so it says which one unless the user typed a label.
   const source = action?.id === "monitor" ? action.params.source : undefined;
-  const label = binding.label ?? (source && t(`short.${source}`));
+  // Likewise the weather says where, and an address what it is.
+  const about =
+    source ? t(`short.${source}`)
+    : action?.id === "weather" ? action.params.city
+    : action?.id === "status" ? action.params.url.replace(/^https?:\/\/(www\.)?/, "").split("/")[0]
+    : undefined;
+  const label = binding.label ?? (about || undefined);
   const style = binding.style ?? {};
   // A live tile's value takes the middle, so it gets no icon unless chosen.
   const icon = binding.icon ?? (isTile(action) ? undefined : defaultIcon(action));
@@ -34,14 +40,17 @@ export async function renderImage(binding, [width, height]) {
   const foot = height * 0.14;
   const position = style.position ?? (icon || isTile(action) ? "bottom" : "middle");
   const scaleText = { small: 0.8, large: 1.3 }[style.size] ?? 1;
-  let font = Math.round(height * (icon ? 0.17 : 0.24) * scaleText);
+  // Under a live value the caption stays small and on one line.
+  const caption = !icon && isTile(action);
+  let font = Math.round(height * (caption ? 0.15 : icon ? 0.17 : 0.24) * scaleText);
   const setFont = () => (g.font = `600 ${font}px system-ui, sans-serif`);
   setFont();
-  let lines = label ? wrap(g, label, room) : [];
+  const split = () => (caption && !label.includes("\n") ? [label] : wrap(g, label, room));
+  let lines = label ? split() : [];
   while (font > height * 0.11 && lines.some((line) => g.measureText(line).width > room)) {
     font--;
     setFont();
-    lines = wrap(g, label, room);
+    lines = split();
   }
   const textHeight = lines.length * font * 1.15;
 

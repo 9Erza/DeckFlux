@@ -84,6 +84,10 @@ pub enum Action {
     Timer {
         #[serde(default)]
         minutes: u32,
+        /// Minutes of rest after each countdown; with these the two take turns
+        /// until stopped.
+        #[serde(default)]
+        rest: u32,
     },
     /// A live tile that counts presses; holding the key, or `reset`, starts over.
     Counter {
@@ -94,10 +98,47 @@ pub enum Action {
     Page {
         step: i8,
     },
-    /// A live tile: how busy the computer is.
+    /// A live tile: how busy the computer is, as a number or a gauge, coloured
+    /// once the value passes `warn` or `alarm`.
     Monitor {
         source: Stat,
+        #[serde(default)]
+        gauge: Gauge,
+        #[serde(default)]
+        warn: Option<u32>,
+        #[serde(default)]
+        alarm: Option<u32>,
     },
+    /// A live tile: the first lines a program prints, asked again every
+    /// `every` seconds while the tile is shown.
+    Command {
+        program: String,
+        #[serde(default)]
+        args: Vec<String>,
+        #[serde(default)]
+        every: u32,
+    },
+    /// A live tile: whether a web address answers, and how fast. A press opens it.
+    Status {
+        url: String,
+    },
+    /// A live tile: one value from a JSON document on the web. `path` names it,
+    /// for example `data.0.price`.
+    Value {
+        url: String,
+        #[serde(default)]
+        path: String,
+        #[serde(default)]
+        unit: String,
+        #[serde(default)]
+        every: u32,
+    },
+    /// A live tile: the weather in a town, from Open-Meteo.
+    Weather {
+        city: String,
+    },
+    /// A live tile: the track playing now. A press pauses or resumes it.
+    NowPlaying,
     /// Controls OBS Studio through its WebSocket server. `name` is the scene or
     /// audio source for the commands that need one.
     Obs {
@@ -165,7 +206,7 @@ pub enum Media {
     Mute,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Stat {
     Cpu,
@@ -178,6 +219,38 @@ pub enum Stat {
     /// Network speed, received and sent.
     Download,
     Upload,
+    /// Memory in use, in gigabytes.
+    RamUsed,
+    /// Graphics memory in use.
+    Vram,
+    /// Power the graphics card draws, in percent of its limit.
+    GpuPower,
+    GpuFan,
+    /// From LibreHardwareMonitor, if it runs.
+    CpuTemp,
+    DiskFree,
+    Battery,
+    /// Time since the computer started.
+    Uptime,
+}
+
+impl Stat {
+    /// Whether it is a low value that needs attention.
+    pub fn low_is_bad(self) -> bool {
+        matches!(self, Self::Battery | Self::DiskFree)
+    }
+}
+
+/// How a statistic is drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Gauge {
+    #[default]
+    Number,
+    /// The last readings.
+    Graph,
+    Ring,
+    Bar,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
@@ -218,6 +291,7 @@ pub enum System {
     TaskManager,
     Calculator,
     FileManager,
+    Sleep,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]

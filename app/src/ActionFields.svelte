@@ -1,7 +1,7 @@
 <script>
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { ACTIONS, ACTIVE_PROGRAM, COMMANDS, MEDIA, actionTitle, commandTitle, hotkeyFrom, isTile, newAction } from "./actions.js";
+  import { ACTIONS, ACTIVE_PROGRAM, COMMANDS, MEDIA, STATS, actionTitle, commandTitle, hotkeyFrom, isTile, newAction } from "./actions.js";
   import { errorText, t } from "./i18n.svelte.js";
   import { PRESETS, presetAction } from "./presets.js";
   import ActionFields from "./ActionFields.svelte";
@@ -12,7 +12,8 @@
   const GROUPS = {
     basics: ["hotkey", "text", "media", "run", "open", "close_program"],
     sound: ["microphone", "audio_input", "app_volume", "audio_output", "system", "mouse"],
-    live: ["clock", "timer", "monitor", "counter"],
+    live: ["monitor", "clock", "timer", "counter", "weather", "now_playing"],
+    online: ["status", "value", "command"],
     streaming: ["obs", "sound", "home_assistant"],
     deck: ["open_folder", "back", "page", "switch_profile", "brightness"],
     advanced: ["sequence", "toggle", "webhook", "plugin"],
@@ -65,6 +66,10 @@
   $effect(() => {
     if (action?.id === "sound") invoke("sound_devices").then((list) => (soundDevices = list));
   });
+
+  /** A typed number, rounded and kept within its limits. */
+  const whole = (event, low, high) =>
+    Math.min(high, Math.max(low, Math.round(Number(event.target.value) || 0)));
 
   function set(name, value) {
     onchange({ ...action, params: { ...action.params, [name]: value } });
@@ -384,23 +389,95 @@
       min="0"
       max="1440"
       value={action.params.minutes}
-      onchange={(e) => set("minutes", Math.min(1440, Math.max(0, Math.round(Number(e.target.value) || 0))))}
+      onchange={(e) => set("minutes", whole(e, 0, 1440))}
     />
+  </label>
+  <label>
+    {t("fields.rest")}
+    <input type="number" min="0" max="240" value={action.params.rest ?? 0} onchange={(e) => set("rest", whole(e, 0, 240))} />
   </label>
   <p>{t("fields.timerHint")}</p>
 {:else if action?.id === "monitor"}
   <label>
     {t("fields.source")}
     <select value={action.params.source} onchange={(e) => set("source", e.target.value)}>
-      <option value="cpu">{commandTitle("monitor", "cpu")}</option>
-      <option value="ram">{commandTitle("monitor", "ram")}</option>
-      <option value="disk">{commandTitle("monitor", "disk")}</option>
-      <option value="gpu">{commandTitle("monitor", "gpu")}</option>
-      <option value="gpu_temp">{commandTitle("monitor", "gpu_temp")}</option>
-      <option value="download">{commandTitle("monitor", "download")}</option>
-      <option value="upload">{commandTitle("monitor", "upload")}</option>
+      {#each STATS as id (id)}
+        <option value={id}>{commandTitle("monitor", id)}</option>
+      {/each}
     </select>
   </label>
+  <label>
+    {t("fields.gauge")}
+    <select value={action.params.gauge ?? "number"} onchange={(e) => set("gauge", e.target.value)}>
+      {#each ["number", "graph", "ring", "bar"] as id (id)}
+        <option value={id}>{t(`gauge.${id}`)}</option>
+      {/each}
+    </select>
+  </label>
+  {#each ["warn", "alarm"] as level (level)}
+    <label>
+      {t(["battery", "disk_free"].includes(action.params.source) ? `fields.${level}Below` : `fields.${level}Above`)}
+      <input
+        type="number"
+        min="0"
+        value={action.params[level] ?? ""}
+        onchange={(e) => set(level, e.target.value === "" ? undefined : whole(e, 0, 1000000))}
+      />
+    </label>
+  {/each}
+  {#if action.params.source === "cpu_temp"}<p>{t("fields.cpuTempHint")}</p>{/if}
+{:else if action?.id === "weather"}
+  <label>
+    {t("fields.city")}
+    <input value={action.params.city} onchange={(e) => set("city", e.target.value.trim())} />
+  </label>
+  <p>{t("fields.weatherHint")}</p>
+{:else if action?.id === "now_playing"}
+  <p>{t("fields.nowPlayingHint")}</p>
+{:else if action?.id === "status"}
+  <label>
+    {t("fields.address")}
+    <input placeholder="https://…" value={action.params.url} onchange={(e) => set("url", e.target.value.trim())} />
+  </label>
+  <p>{t("fields.statusHint")}</p>
+{:else if action?.id === "value"}
+  <label>
+    {t("fields.address")}
+    <input placeholder="https://…" value={action.params.url} onchange={(e) => set("url", e.target.value.trim())} />
+  </label>
+  <label>
+    {t("fields.path")}
+    <input placeholder="data.0.price" value={action.params.path} onchange={(e) => set("path", e.target.value.trim())} />
+  </label>
+  <label>
+    {t("fields.unit")}
+    <input value={action.params.unit ?? ""} onchange={(e) => set("unit", e.target.value)} />
+  </label>
+  <label>
+    {t("fields.every")}
+    <input type="number" min="5" value={action.params.every} onchange={(e) => set("every", whole(e, 5, 86400))} />
+  </label>
+{:else if action?.id === "command"}
+  <label>
+    {t("fields.program")}
+    <input
+      placeholder="powershell"
+      value={action.params.program}
+      onchange={(e) => set("program", e.target.value.replace(/^"(.*)"$/, "$1"))}
+    />
+  </label>
+  <label>
+    {t("fields.args")}
+    <textarea
+      rows="3"
+      value={(action.params.args ?? []).join("\n")}
+      onchange={(e) => set("args", e.target.value.split("\n").filter(Boolean))}></textarea>
+  </label>
+  <label>
+    {t("fields.every")}
+    <input type="number" min="2" value={action.params.every} onchange={(e) => set("every", whole(e, 2, 86400))} />
+  </label>
+  <p>{t("fields.commandHint")}</p>
 {:else if action?.id === "counter"}
   <p>{t("fields.counterHint")}</p>
 {:else if action?.id === "page"}

@@ -2,13 +2,17 @@
 
 #[cfg(windows)]
 mod audio;
+mod feeds;
 #[cfg(windows)]
 mod gpu;
 mod home;
 mod obs;
 mod paste;
 mod plugin;
+mod sensors;
+pub use feeds::{command_output, json_value, url_status, weather};
 pub use plugin::{Plugin, plugins, run_plugin};
+pub use sensors::{battery, cpu_temperature, disk_free, disk_used, memory, uptime};
 mod sound;
 pub use home::home_assistant;
 pub use sound::sound_devices;
@@ -18,7 +22,7 @@ pub use update::{RELEASES, newer_release};
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use crate::windows::{foreground_program, idle_time, locked, open_programs};
+pub use crate::windows::{foreground_program, idle_time, locked, now_playing, open_programs};
 
 use std::{process::Command, thread, time::Duration};
 
@@ -52,6 +56,13 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         Action::CloseProgram { program } => close(program)?,
         Action::Webhook { url, body } => webhook(url, body)?,
         Action::Open { target } => open::that_detached(target)?,
+        Action::Status { url } => {
+            // Only a web address: a profile from elsewhere must not start a file.
+            if url.starts_with("https://") || url.starts_with("http://") {
+                open::that_detached(url)?;
+            }
+        }
+        Action::NowPlaying => enigo()?.key(Key::MediaPlayPause, Direction::Click)?,
         Action::SwitchProfile { .. }
         | Action::OpenFolder { .. }
         | Action::Back
@@ -63,6 +74,9 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         | Action::Monitor { .. }
         | Action::Counter { .. }
         | Action::Page { .. }
+        | Action::Command { .. }
+        | Action::Value { .. }
+        | Action::Weather { .. }
         // Needs the server settings, so it has its own function.
         | Action::Obs { .. }
         | Action::HomeAssistant { .. }
@@ -88,6 +102,23 @@ pub fn locked() -> bool {
 #[cfg(not(windows))]
 pub fn idle_time() -> Duration {
     Duration::ZERO
+}
+
+#[cfg(not(windows))]
+pub fn now_playing() -> Option<(String, String)> {
+    None
+}
+
+/// Whether the program has a window, to mark its button.
+#[cfg(windows)]
+pub fn is_open(program: &str) -> bool {
+    let name = program.rsplit(['/', '\\']).next().unwrap_or(program);
+    crate::windows::window_of(name).is_some()
+}
+
+#[cfg(not(windows))]
+pub fn is_open(_: &str) -> bool {
+    false
 }
 
 #[cfg(not(windows))]
@@ -138,7 +169,17 @@ impl Load {
 }
 
 #[cfg(windows)]
-pub use gpu::{Gpu, temperature as gpu_temperature};
+pub use gpu::{Card, Gpu, card};
+
+/// What the graphics card reports; a field it does not report is `None`.
+#[cfg(not(windows))]
+#[derive(Clone, Copy, Default)]
+pub struct Card {
+    pub temperature: Option<u8>,
+    pub power: Option<u8>,
+    pub fan: Option<u32>,
+    pub memory: Option<u64>,
+}
 
 // shortcut: no card readings outside Windows, add them with macOS support.
 #[cfg(not(windows))]
@@ -150,11 +191,15 @@ impl Gpu {
     pub fn usage(&mut self) -> Option<u8> {
         None
     }
+
+    pub fn memory_used(&mut self) -> Option<u64> {
+        None
+    }
 }
 
 #[cfg(not(windows))]
-pub fn gpu_temperature() -> Option<u8> {
-    None
+pub fn card() -> Card {
+    Card::default()
 }
 
 /// Network traffic of the busiest connection, so that a VPN is not counted twice.
@@ -181,16 +226,6 @@ impl Network {
         };
         Some((most(|n| n.received()), most(|n| n.transmitted())))
     }
-}
-
-/// Percent of the system drive in use.
-pub fn disk_used() -> Option<u8> {
-    let root = std::env::var("SystemDrive").map_or_else(|_| "/".into(), |d| format!("{d}\\"));
-    let storage = sysinfo::DiskRefreshKind::nothing().with_storage();
-    let disks = sysinfo::Disks::new_with_refreshed_list_specifics(storage).ok()?;
-    let disk = disks.iter().find(|disk| disk.mount_point() == std::path::Path::new(&root))?;
-    let used = disk.total_space().saturating_sub(disk.available_space());
-    Some((used * 100 / disk.total_space().max(1)) as u8)
 }
 
 /// The program an action means, looking up the one in front if asked for.
@@ -272,6 +307,7 @@ fn system(command: System) -> Result<(), ExecuteError> {
         System::TaskManager => hotkey(&["ctrl", "shift", "esc"].map(String::from)),
         System::Calculator => spawn("calc.exe", &[] as &[&str]),
         System::FileManager => spawn("explorer.exe", &[] as &[&str]),
+        System::Sleep => spawn("rundll32.exe", &["powrprof.dll,SetSuspendState", "0,1,0"]),
     }
 }
 
@@ -284,6 +320,7 @@ fn system(command: System) -> Result<(), ExecuteError> {
         System::TaskManager => spawn("open", &["-a", "Activity Monitor"]),
         System::Calculator => spawn("open", &["-a", "Calculator"]),
         System::FileManager => spawn("open", &["-a", "Finder"]),
+        System::Sleep => spawn("pmset", &["sleepnow"]),
     }
 }
 
@@ -483,11 +520,6 @@ mod tests {
         // Nothing listens on this port.
         let error = webhook("http://127.0.0.1:1", "").unwrap_err().to_string();
         assert!(error.starts_with("error.webhook|"), "{error}");
-    }
-
-    #[test]
-    fn reads_the_system_drive() {
-        assert!(disk_used().is_some_and(|percent| percent <= 100));
     }
 
     #[test]

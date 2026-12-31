@@ -6,32 +6,56 @@ use std::collections::HashMap;
 use ::windows::{
     Wdk::Graphics::Direct3D::{
         D3DKMT_ADAPTER_PERFDATA, D3DKMT_ADAPTERINFO, D3DKMT_CLOSEADAPTER, D3DKMT_ENUMADAPTERS2,
-        D3DKMT_QUERYADAPTERINFO, D3DKMTCloseAdapter, D3DKMTEnumAdapters2, D3DKMTQueryAdapterInfo,
-        KMTQAITYPE_ADAPTERPERFDATA,
+        D3DKMT_QUERYADAPTERINFO, D3DKMT_SEGMENTSIZEINFO, D3DKMTCloseAdapter, D3DKMTEnumAdapters2,
+        D3DKMTQueryAdapterInfo, KMTQAITYPE_ADAPTERPERFDATA, KMTQAITYPE_GETSEGMENTSIZE,
+        KMTQUERYADAPTERINFOTYPE,
     },
     Win32::System::Performance::{
         PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY,
         PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW,
         PdhOpenQueryW,
     },
-    core::w,
+    core::{PCWSTR, w},
 };
 
-/// The performance counter behind the usage reading, opened on first use.
+/// A performance counter, opened on first use.
+#[derive(Clone, Copy)]
+struct Counter(PDH_HQUERY, PDH_HCOUNTER);
+
+/// The performance counters behind the usage and memory readings.
 #[derive(Default)]
-pub struct Gpu(Option<(PDH_HQUERY, PDH_HCOUNTER)>);
+pub struct Gpu {
+    engine: Option<Counter>,
+    memory: Option<Counter>,
+}
 
 impl Gpu {
     /// Percent of the busiest card's 3D engine. Measured since the previous
     /// call, so the first one returns `None`.
     pub fn usage(&mut self) -> Option<u8> {
-        if self.0.is_none() {
-            self.0 = open();
+        let Some(counter) = self.engine else {
+            self.engine = open(w!("\\GPU Engine(*engtype_3D)\\Utilization Percentage"));
             // SAFETY: the query was just opened.
-            unsafe { PdhCollectQueryData(self.0?.0) };
+            unsafe { PdhCollectQueryData(self.engine?.0) };
             return None;
+        };
+        busiest(counter.read()?.into_iter())
+    }
+
+    /// Bytes of its own memory the fullest card uses.
+    pub fn memory_used(&mut self) -> Option<u64> {
+        if self.memory.is_none() {
+            self.memory = open(w!("\\GPU Adapter Memory(*)\\Dedicated Usage"));
         }
-        let (query, counter) = self.0?;
+        let samples = self.memory?.read()?;
+        samples.into_iter().map(|(_, bytes)| bytes as u64).max()
+    }
+}
+
+impl Counter {
+    /// Collects and returns every instance with its value.
+    fn read(self) -> Option<Vec<(String, f64)>> {
+        let Counter(query, counter) = self;
         // SAFETY: handles from `open`; the buffer has the size Windows asked for,
         // and its names point into that same buffer.
         unsafe {
@@ -54,25 +78,25 @@ impl Gpu {
             {
                 return None;
             }
-            busiest(buffer.iter().take(count as usize).filter_map(|i| {
+            let samples = buffer.iter().take(count as usize).filter_map(|i| {
                 Some((i.szName.to_string().ok()?, i.FmtValue.Anonymous.doubleValue))
-            }))
+            });
+            Some(samples.collect())
         }
     }
 }
 
 impl Drop for Gpu {
     fn drop(&mut self) {
-        if let Some((query, _)) = self.0 {
+        for Counter(query, _) in [self.engine, self.memory].into_iter().flatten() {
             // SAFETY: an open query, closed once.
             unsafe { PdhCloseQuery(query) };
         }
     }
 }
 
-fn open() -> Option<(PDH_HQUERY, PDH_HCOUNTER)> {
+fn open(path: PCWSTR) -> Option<Counter> {
     let (mut query, mut counter) = (PDH_HQUERY::default(), PDH_HCOUNTER::default());
-    let path = w!("\\GPU Engine(*engtype_3D)\\Utilization Percentage");
     // SAFETY: both handles are written by these calls before they are used.
     unsafe {
         if PdhOpenQueryW(None, 0, &mut query) != 0 {
@@ -83,7 +107,7 @@ fn open() -> Option<(PDH_HQUERY, PDH_HCOUNTER)> {
             return None;
         }
     }
-    Some((query, counter))
+    Some(Counter(query, counter))
 }
 
 /// Adds up each card's programs (`pid_1_luid_0x0_0x1_phys_0_eng_0_...`) and
@@ -99,35 +123,69 @@ fn busiest(samples: impl Iterator<Item = (String, f64)>) -> Option<u8> {
     Some(most.round().clamp(0.0, 100.0) as u8)
 }
 
-/// Degrees Celsius of the warmest card that reports it.
-pub fn temperature() -> Option<u8> {
+/// What the card with the most of its own memory, or else the warmest one,
+/// reports. A field it does not report is `None`.
+#[derive(Clone, Copy, Default)]
+pub struct Card {
+    /// Degrees Celsius.
+    pub temperature: Option<u8>,
+    /// Percent of its power limit.
+    pub power: Option<u8>,
+    /// Turns a minute.
+    pub fan: Option<u32>,
+    /// Bytes of its own memory.
+    pub memory: Option<u64>,
+}
+
+/// # Safety
+/// `data` must be the structure that `kind` asks for.
+unsafe fn ask<T>(adapter: u32, kind: KMTQUERYADAPTERINFOTYPE, data: &mut T) -> bool {
+    let mut query = D3DKMT_QUERYADAPTERINFO {
+        hAdapter: adapter,
+        Type: kind,
+        pPrivateDriverData: std::ptr::from_mut(data).cast(),
+        PrivateDriverDataSize: size_of::<T>() as u32,
+    };
+    // SAFETY: the buffer is `data`, of the size given.
+    unsafe { D3DKMTQueryAdapterInfo(&mut query) }.is_ok()
+}
+
+pub fn card() -> Card {
     let mut list = [D3DKMT_ADAPTERINFO::default(); 16];
     let mut adapters =
         D3DKMT_ENUMADAPTERS2 { NumAdapters: list.len() as u32, pAdapters: list.as_mut_ptr() };
     // SAFETY: the list holds as many entries as announced.
     if unsafe { D3DKMTEnumAdapters2(&mut adapters) }.is_err() {
-        return None;
+        return Card::default();
     }
-    let mut warmest = 0;
+    let mut best = Card::default();
     for adapter in list.iter().take(adapters.NumAdapters as usize) {
         let mut data = D3DKMT_ADAPTER_PERFDATA::default();
-        let mut query = D3DKMT_QUERYADAPTERINFO {
-            hAdapter: adapter.hAdapter,
-            Type: KMTQAITYPE_ADAPTERPERFDATA,
-            pPrivateDriverData: (&raw mut data).cast(),
-            PrivateDriverDataSize: size_of::<D3DKMT_ADAPTER_PERFDATA>() as u32,
-        };
-        // SAFETY: the buffer matches the asked type; each listed adapter was
+        let mut size = D3DKMT_SEGMENTSIZEINFO::default();
+        // SAFETY: each buffer matches the asked type; each listed adapter was
         // opened by the enumeration and is closed here.
-        unsafe {
-            if D3DKMTQueryAdapterInfo(&mut query).is_ok() {
-                // Tenths of a degree.
-                warmest = warmest.max(data.Temperature / 10);
-            }
+        let (perf, sized) = unsafe {
+            let perf = ask(adapter.hAdapter, KMTQAITYPE_ADAPTERPERFDATA, &mut data);
+            let sized = ask(adapter.hAdapter, KMTQAITYPE_GETSEGMENTSIZE, &mut size);
             let _ = D3DKMTCloseAdapter(&D3DKMT_CLOSEADAPTER { hAdapter: adapter.hAdapter });
+            (perf, sized)
+        };
+        // Tenths of a degree and of a percent.
+        let temperature = u8::try_from(data.Temperature / 10).ok().filter(|t| perf && *t > 0);
+        if temperature.is_none() {
+            continue;
+        }
+        let card = Card {
+            temperature,
+            power: u8::try_from(data.Power / 10).ok().filter(|p| *p > 0),
+            fan: perf.then_some(data.FanRPM),
+            memory: Some(size.DedicatedVideoMemorySize).filter(|m| sized && *m > 0),
+        };
+        if (card.memory, card.temperature) > (best.memory, best.temperature) {
+            best = card;
         }
     }
-    u8::try_from(warmest).ok().filter(|t| *t > 0)
+    best
 }
 
 #[cfg(test)]
@@ -153,9 +211,10 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_secs(1));
         for _ in 0..3 {
             let start = std::time::Instant::now();
-            let usage = gpu.usage();
+            let usage = (gpu.usage(), gpu.memory_used());
             let middle = std::time::Instant::now();
-            let heat = temperature();
+            let c = card();
+            let heat = (c.temperature, c.power, c.fan, c.memory);
             println!(
                 "usage {usage:?} {:?}, temperature {heat:?} {:?}",
                 middle - start,

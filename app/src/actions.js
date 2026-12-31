@@ -7,9 +7,14 @@ export const ACTIONS = {
   media: { icon: "play", params: () => ({ command: "play_pause" }) },
   system: { icon: "monitor", params: () => ({ command: "screenshot" }) },
   mouse: { icon: "mouse", params: () => ({ command: "scroll_down" }) },
+  weather: { icon: "cloud-sun", params: () => ({ city: "" }) },
+  now_playing: { icon: "music", params: () => undefined },
+  status: { icon: "activity", params: () => ({ url: "" }) },
+  value: { icon: "braces", params: () => ({ url: "", path: "", unit: "", every: 60 }) },
+  command: { icon: "terminal", params: () => ({ program: "", args: [], every: 10 }) },
   clock: { icon: "clock", params: () => ({ seconds: false, date: false }) },
-  timer: { icon: "timer", params: () => ({ minutes: 5 }) },
-  monitor: { icon: "cpu", params: () => ({ source: "cpu" }) },
+  timer: { icon: "timer", params: () => ({ minutes: 5, rest: 0 }) },
+  monitor: { icon: "cpu", params: () => ({ source: "cpu", gauge: "number" }) },
   counter: { icon: "plus", params: () => ({}) },
   page: { icon: "layers", params: () => ({ step: 1 }) },
   sound: { icon: "music", params: () => ({ path: "", device: "" }) },
@@ -86,6 +91,7 @@ export const COMMANDS = {
     task_manager: { icon: "list-ordered" },
     calculator: { icon: "calculator" },
     file_manager: { icon: "folder" },
+    sleep: { icon: "moon" },
   },
 };
 
@@ -97,7 +103,16 @@ export function newAction(id) {
 export const ACTIVE_PROGRAM = "@active";
 
 /** A live tile shows a changing value, which the deck writes over the image. */
-export const isTile = (action) => ["clock", "timer", "monitor", "counter"].includes(action?.id);
+export const isTile = (action) => TILES.includes(action?.id);
+
+export const TILES = [
+  "clock", "timer", "monitor", "counter", "weather", "now_playing", "status", "value", "command",
+];
+
+export const STATS = [
+  "cpu", "ram", "ram_used", "gpu", "gpu_temp", "gpu_power", "gpu_fan", "vram", "cpu_temp",
+  "disk", "disk_free", "download", "upload", "battery", "uptime",
+];
 
 /** An example of that value, for the editor. */
 export function sample(action) {
@@ -105,7 +120,14 @@ export function sample(action) {
   if (action.id === "clock") return action.params.seconds ? "12:34:56" : "12:34";
   if (action.id === "timer") return `${action.params.minutes}:00`;
   if (action.id === "counter") return "0";
-  return "42%";
+  if (action.id === "weather") return "21°C";
+  if (action.id === "now_playing") return "♪";
+  if (action.id === "status") return "24 ms";
+  if (action.id === "value" || action.id === "command") return "…";
+  const unit = { gpu_temp: "54°C", cpu_temp: "48°C", ram_used: "11.2 GB", vram: "3.1 GB",
+    disk_free: "212 GB", download: "2.4 MB/s", upload: "310 kB/s", gpu_fan: "900 rpm",
+    uptime: "3d 4h" };
+  return unit[action.params?.source] ?? "42%";
 }
 
 /**
@@ -178,6 +200,13 @@ export function summary(action, profiles = {}) {
       return p.minutes ? t("summary.minutes", { n: p.minutes }) : t("summary.stopwatch");
     case "monitor":
       return commandTitle("monitor", p.source);
+    case "weather":
+      return p.city || fallback;
+    case "status":
+    case "value":
+      return p.url?.replace(/^https?:\/\/(www\.)?/, "").split("/")[0] || fallback;
+    case "command":
+      return p.program?.split(/[\\/]/).pop() || fallback;
     case "page":
       return t(p.step < 0 ? "fields.previousPage" : "fields.nextPage");
     case "brightness":
