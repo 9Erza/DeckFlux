@@ -305,5 +305,6 @@
   "app.sleep": "Wygaś deck po bezczynności",
   "app.never": "Nigdy",
   "fields.date": "Pokaż datę zamiast godziny",
-  "app.undo": "Cofnij (Ctrl+Z)"
+  "app.undo": "Cofnij (Ctrl+Z)",
+  "error.webhook": "Webhook: {detail}"
 }

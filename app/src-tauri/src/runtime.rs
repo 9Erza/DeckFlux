@@ -28,8 +28,12 @@ pub fn start(handle: AppHandle, app: App) {
             // A batch that waits, or talks to something that may not answer,
             // gets its own thread, so it holds up no other key. The rest run here, in the order they were pressed.
             let slow = |(delay, action): &(u64, Action)| {
-                use Action::{HomeAssistant, Obs, Plugin};
-                *delay > 0 || matches!(action, Plugin { .. } | Obs { .. } | HomeAssistant { .. })
+                use Action::{HomeAssistant, Obs, Plugin, Webhook};
+                *delay > 0
+                    || matches!(
+                        action,
+                        Plugin { .. } | Obs { .. } | HomeAssistant { .. } | Webhook { .. }
+                    )
             };
             if batch.iter().any(slow) {
                 let window = window.clone();

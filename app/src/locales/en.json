@@ -305,5 +305,6 @@
   "app.sleep": "Turn the deck off when idle for",
   "app.never": "Never",
   "fields.date": "Show the date instead",
-  "app.undo": "Undo (Ctrl+Z)"
+  "app.undo": "Undo (Ctrl+Z)",
+  "error.webhook": "Webhook: {detail}"
 }

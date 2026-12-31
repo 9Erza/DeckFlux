@@ -48,7 +48,7 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         Action::AudioOutput { devices } => next_output(devices)?,
         Action::AudioInput { devices } => next_input(devices)?,
         Action::CloseProgram { program } => close(program)?,
-        Action::Webhook { url, body } => webhook(url.clone(), body.clone()),
+        Action::Webhook { url, body } => webhook(url, body)?,
         Action::Open { target } => open::that_detached(target)?,
         Action::SwitchProfile { .. }
         | Action::OpenFolder { .. }
@@ -296,25 +296,20 @@ fn literal(text: &str) -> String {
         .collect()
 }
 
-/// Sends a GET, or a POST when there is a body. A slow server must not hold up
-/// other actions, so the request has its own thread.
-fn webhook(url: String, body: String) {
-    thread::spawn(move || {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(Duration::from_secs(10)))
-            .build()
-            .into();
-        let result = if body.is_empty() {
-            agent.get(&url).call()
-        } else {
-            let json = body.trim_start().starts_with(['{', '[']);
-            let kind = if json { "application/json" } else { "text/plain" };
-            agent.post(&url).header("content-type", kind).send(body)
-        };
-        if let Err(e) = result {
-            eprintln!("webhook failed: {e}");
-        }
-    });
+/// Sends a GET, or a POST when there is a body. Waits for the answer, so call it
+/// where that holds nothing else up.
+fn webhook(url: &str, body: &str) -> Result<(), ExecuteError> {
+    let agent: ureq::Agent =
+        ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(10))).build().into();
+    let result = if body.is_empty() {
+        agent.get(url).call()
+    } else {
+        let json = body.trim_start().starts_with(['{', '[']);
+        let kind = if json { "application/json" } else { "text/plain" };
+        agent.post(url).header("content-type", kind).send(body)
+    };
+    result.map_err(|e| format!("error.webhook|{e}"))?;
+    Ok(())
 }
 
 fn enigo() -> Result<Enigo, ExecuteError> {
@@ -423,6 +418,13 @@ mod tests {
     #[test]
     fn a_program_name_is_not_a_pattern() {
         assert_eq!(literal("a.+ (b)"), r"a\.\+ \(b\)");
+    }
+
+    #[test]
+    fn reports_a_webhook_that_cannot_be_sent() {
+        // Nothing listens on this port.
+        let error = webhook("http://127.0.0.1:1", "").unwrap_err().to_string();
+        assert!(error.starts_with("error.webhook|"), "{error}");
     }
 
     #[test]
