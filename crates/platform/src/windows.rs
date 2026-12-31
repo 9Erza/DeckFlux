@@ -3,12 +3,16 @@
 use ::windows::{
     Win32::{
         Foundation::{HWND, LPARAM},
+        System::RemoteDesktop::{
+            WTS_CURRENT_SESSION, WTS_SESSIONSTATE_LOCK, WTSFreeMemory, WTSINFOEXW,
+            WTSQuerySessionInformationW, WTSSessionInfoEx,
+        },
         UI::WindowsAndMessaging::{
             EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowThreadProcessId,
             IsWindowVisible,
         },
     },
-    core::BOOL,
+    core::{BOOL, PWSTR},
 };
 
 use crate::audio::process_name;
@@ -44,4 +48,26 @@ pub fn open_programs() -> Vec<String> {
     names.sort();
     names.dedup();
     names
+}
+
+/// Whether the user's session is locked.
+pub fn locked() -> bool {
+    let mut buffer = PWSTR::null();
+    let mut bytes = 0;
+    // SAFETY: on success the buffer holds `bytes` bytes of the asked class, which
+    // is checked before reading it, and is freed right after.
+    unsafe {
+        let session = WTS_CURRENT_SESSION;
+        let asked = WTSSessionInfoEx;
+        if WTSQuerySessionInformationW(None, session, asked, &mut buffer, &mut bytes).is_err() {
+            return false;
+        }
+        let locked = bytes as usize >= size_of::<WTSINFOEXW>() && {
+            let info = &*buffer.0.cast::<WTSINFOEXW>();
+            info.Level == 1
+                && info.Data.WTSInfoExLevel1.SessionFlags as u32 == WTS_SESSIONSTATE_LOCK
+        };
+        WTSFreeMemory(buffer.0.cast());
+        locked
+    }
 }

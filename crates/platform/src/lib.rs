@@ -7,7 +7,7 @@ pub use obs::{obs, obs_lists};
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use crate::windows::{foreground_program, open_programs};
+pub use crate::windows::{foreground_program, locked, open_programs};
 
 use std::{process::Command, thread, time::Duration};
 
@@ -54,6 +54,12 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
 #[cfg(not(windows))]
 pub fn foreground_program() -> Option<String> {
     None
+}
+
+// shortcut: the deck stays lit on a locked Mac, add it with macOS support.
+#[cfg(not(windows))]
+pub fn locked() -> bool {
+    false
 }
 
 #[cfg(not(windows))]
@@ -328,6 +334,7 @@ mod tests {
         println!("outputs: {outputs:?}\ninputs: {inputs:?}\nprograms: {programs:?}");
         assert!(!outputs.is_empty());
         println!("front: {:?}\nopen: {:?}", foreground_program(), open_programs());
+        println!("locked: {}", locked());
         println!("speakers muted: {:?}", audio::output_muted());
         println!("microphone muted: {:?}", audio::microphone_muted());
     }

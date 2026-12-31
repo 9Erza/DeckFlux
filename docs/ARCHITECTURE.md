@@ -41,6 +41,8 @@ The core imports no Tauri, operating system or HID library.
 - **OBS control is built in** (obs-websocket 5, in the platform layer): one short connection per
   press, to this computer only. Its password is stored as plain text in the configuration, as
   OBS stores it. Tested against a stand-in server, not yet against OBS itself.
+- **A locked computer turns the deck dark** and ignores its keys; after sleep every screen is
+  drawn again. Lock detection is Windows only.
 - **Ready-made buttons are data** (`app/src/presets.js`), built from the ordinary actions.
 - **Closing the window destroys the webview.** The device loop keeps running in the tray.
 - The configuration is `config.json` in the Tauri application config directory. A file

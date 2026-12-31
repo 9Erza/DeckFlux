@@ -4,7 +4,7 @@ use std::{
     collections::BTreeMap,
     sync::mpsc::{Sender, channel},
     thread,
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -21,16 +21,13 @@ pub fn start(handle: AppHandle, app: App) {
     let window = handle.clone();
     thread::spawn(move || {
         for (batch, obs) in queue {
-            for (delay, action) in batch {
-                thread::sleep(Duration::from_millis(delay));
-                let result = match &action {
-                    Action::Obs { command, name } => deckflux_platform::obs(&obs, *command, name),
-                    other => deckflux_platform::execute(other),
-                };
-                if let Err(e) = result {
-                    // The window shows it, if it is open.
-                    let _ = window.emit("action-failed", e.to_string());
-                }
+            // A batch that waits gets its own thread, so it holds up no other
+            // key. The rest run here, in the order they were pressed.
+            if batch.iter().any(|(delay, _)| *delay > 0) {
+                let window = window.clone();
+                thread::spawn(move || run(batch, &obs, &window));
+            } else {
+                run(batch, &obs, &window);
             }
         }
     });
@@ -53,6 +50,21 @@ pub fn start(handle: AppHandle, app: App) {
             }
         });
     });
+}
+
+/// Executes one press's actions.
+fn run(batch: Actions, obs: &ObsServer, window: &AppHandle) {
+    for (delay, action) in batch {
+        thread::sleep(Duration::from_millis(delay));
+        let result = match &action {
+            Action::Obs { command, name } => deckflux_platform::obs(obs, *command, name),
+            other => deckflux_platform::execute(other),
+        };
+        if let Err(e) = result {
+            // The window shows it, if it is open.
+            let _ = window.emit("action-failed", e.to_string());
+        }
+    }
 }
 
 async fn serve(
@@ -80,6 +92,11 @@ async fn serve(
     // What can change by itself (a mute from elsewhere, the time) is read again
     // regularly and after any input.
     let mut check = Instant::now();
+    // The system's mute state costs more to read than the rest, so less often.
+    let mut lit: Vec<Control> = Vec::new();
+    let mut ask = Instant::now();
+    let mut locked = false;
+    let mut awake = SystemTime::now();
     let mut front = String::new();
     let mut load = Load::default();
     // What each screen shows, so only changes are sent.
@@ -87,18 +104,31 @@ async fn serve(
     loop {
         let due = check <= Instant::now();
         if due {
-            follow_front(handle, app, &mut front);
             check = Instant::now() + Duration::from_millis(500);
+            // A long gap means the computer slept, and the deck may have lost
+            // its images.
+            let slept = awake.elapsed().is_ok_and(|gap| gap > Duration::from_secs(5));
+            awake = SystemTime::now();
+            let now = deckflux_platform::locked();
+            if now != locked || slept {
+                locked = now;
+                shown.clear();
+                app.lock().dirty = true;
+            }
+            follow_front(handle, app, &mut front);
         }
         let redraw = {
             let mut shared = app.lock();
             let dirty = std::mem::take(&mut shared.dirty);
-            (due || dirty).then(|| {
+            ((due && !locked) || dirty).then(|| {
                 let keys = (0..d.keys).map(|i| (Screen::Key(i), d.key_image, Control::Key(i)));
                 let strip = d.strip_image.into_iter().flat_map(|size| {
                     (0..d.knobs).map(move |i| (Screen::Strip(i), size, Control::StripTap(i)))
                 });
-                let lit = shared.engine.lit(deckflux_platform::is_on);
+                if dirty || ask <= Instant::now() {
+                    lit = shared.engine.lit(deckflux_platform::is_on);
+                    ask = Instant::now() + Duration::from_secs(1);
+                }
                 let changed: Vec<_> = keys
                     .chain(strip)
                     .filter_map(|(screen, size, control)| {
@@ -109,7 +139,9 @@ async fn serve(
                         })
                     })
                     .collect();
-                (changed, dirty.then(|| shared.engine.config().brightness))
+                // Dark while locked, so nothing is on show.
+                let brightness = if locked { 0 } else { shared.engine.config().brightness };
+                (changed, dirty.then_some(brightness))
             })
         };
         if let Some((screens, brightness)) = redraw {
@@ -131,8 +163,13 @@ async fn serve(
         }
 
         for input in deck.read(Duration::from_millis(50)).await? {
+            // A locked computer takes no input from the deck.
+            if locked {
+                continue;
+            }
             // Soon enough for the action to have run.
-            check = check.min(Instant::now() + Duration::from_millis(100));
+            let soon = Instant::now() + Duration::from_millis(100);
+            (check, ask) = (check.min(soon), ask.min(soon));
             act(handle, app, actions, |e| e.input(input.control, input.pressed, Instant::now()));
         }
         act(handle, app, actions, |e| e.tick(Instant::now()));
@@ -210,6 +247,10 @@ impl Load {
 /// Switches profiles with the program in front. Our own window does not count,
 /// so the profile stays put while it is being edited.
 fn follow_front(handle: &AppHandle, app: &App, front: &mut String) {
+    // Nothing to follow unless a profile asks for it.
+    if app.lock().engine.config().profiles.values().all(|p| p.apps.is_empty()) {
+        return;
+    }
     let Some(program) = deckflux_platform::foreground_program() else { return };
     let own = std::env::current_exe().ok();
     if program == *front
