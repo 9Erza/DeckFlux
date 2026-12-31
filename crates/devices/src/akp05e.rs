@@ -25,7 +25,7 @@ const DESCRIPTOR: Descriptor = Descriptor {
     keys: 10,
     key_columns: 5,
     knobs: 4,
-    key_image: (112, 112),
+    key_image: (120, 120),
     strip_image: Some((176, 112)),
 };
 

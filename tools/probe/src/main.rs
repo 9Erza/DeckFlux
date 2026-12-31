@@ -69,7 +69,7 @@ async fn main() -> Result<(), MirajazzError> {
     for slot in 1..=15u8 {
         let size = match slot {
             1..=4 => (176, 112),
-            6.. => (112, 112),
+            6.. => (120, 120),
             _ => continue,
         };
         let format = ImageFormat {
