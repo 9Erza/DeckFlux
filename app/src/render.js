@@ -5,7 +5,8 @@ export async function renderImage(icon, label, [width, height]) {
   const g = canvas.getContext("2d");
   g.fillStyle = "#000";
   g.fillRect(0, 0, width, height);
-  const font = Math.round(height * 0.17);
+  // A label on its own gets more room, the screens are small.
+  const font = Math.round(height * (icon ? 0.18 : 0.26));
   if (icon) {
     const image = await load(icon);
     const room = label ? height - font * 1.6 : height;
