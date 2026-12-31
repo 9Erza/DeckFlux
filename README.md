@@ -33,6 +33,7 @@ On Windows, with the AJAZZ AKP05E (several decks can be connected, each with its
 - Live tiles: clock, timer and stopwatch, processor and memory use.
 - OBS Studio: scenes, recording, streaming, muting a source, virtual camera and replay.
 - A soundboard and Home Assistant.
+- Undo in the editor, and decks that go dark when you leave them.
 - Experimental [plugins](docs/PLUGINS.md) in any language.
 - Pages turned by swiping the touch strip, and a press counter.
 - Export and import of profiles, with a list of what an imported file can do, and daily backups.

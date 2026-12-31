@@ -176,6 +176,9 @@ async fn serve(
     let mut levels: Vec<Option<(u8, bool)>> = Vec::new();
     let mut ask = Instant::now();
     let mut locked = false;
+    // Dark after a while without input, from the deck or the computer.
+    let mut asleep = false;
+    let mut touched = Instant::now();
     let mut awake = SystemTime::now();
     let mut front = String::new();
     let mut load = Load::default();
@@ -197,12 +200,21 @@ async fn serve(
                 shown.clear();
                 seen = 0;
             }
+            let minutes = app.lock().engine.config().sleep_after;
+            let limit = Duration::from_secs(u64::from(minutes) * 60);
+            let idle = deckflux_platform::idle_time().min(touched.elapsed());
+            let now = minutes > 0 && idle >= limit;
+            if now != asleep {
+                asleep = now;
+                // Sends the brightness again.
+                seen = 0;
+            }
             follow_front(handle, app, d.id, &mut front);
         }
         let redraw = {
             let mut shared = app.lock();
             let dirty = shared.revision != std::mem::replace(&mut seen, shared.revision);
-            ((due && !locked) || dirty).then(|| {
+            ((due && !locked && !asleep) || dirty).then(|| {
                 shared.engine.on_deck(d.id, |engine| {
                     let keys = (0..d.keys).map(|i| (Screen::Key(i), d.key_image, Control::Key(i)));
                     let strip = d.strip_image.into_iter().flat_map(|size| {
@@ -229,7 +241,7 @@ async fn serve(
                         })
                         .collect();
                     // Dark while locked, so nothing is on show.
-                    let brightness = if locked { 0 } else { engine.config().brightness };
+                    let brightness = if locked || asleep { 0 } else { engine.config().brightness };
                     (changed, dirty.then_some(brightness))
                 })
             })
@@ -258,7 +270,16 @@ async fn serve(
         // Input ends the wait at once; the timeout only paces redraws and holds.
         let pending = app.lock().engine.on_deck(d.id, |e| e.pending());
         let wait = Duration::from_millis(if pending { 25 } else { 100 });
-        for input in deck.read(wait).await? {
+        let inputs = deck.read(wait).await?;
+        if !inputs.is_empty() {
+            touched = Instant::now();
+            if asleep {
+                // The first touch only wakes the deck.
+                check = Instant::now();
+                continue;
+            }
+        }
+        for input in inputs {
             // A locked computer takes no input from the deck.
             if locked {
                 continue;
@@ -308,8 +329,13 @@ fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> 
         if on && b.on_image.is_some() { b.on_image.clone() } else { b.image.clone() }
     });
     let value = tile.map(|tile| match tile {
-        Tile::Clock { seconds } => {
-            chrono::Local::now().format(if seconds { "%H:%M:%S" } else { "%H:%M" }).to_string()
+        Tile::Clock { seconds, date } => {
+            let format = match (date, seconds) {
+                (true, _) => "%d.%m",
+                (false, true) => "%H:%M:%S",
+                (false, false) => "%H:%M",
+            };
+            chrono::Local::now().format(format).to_string()
         }
         Tile::Timer { time, .. } => duration(time),
         Tile::Counter(count) => count.to_string(),

@@ -301,5 +301,9 @@
   "error.noPlugin": "Ta wtyczka nie jest zainstalowana.",
   "error.pluginFailed": "Wtyczka: {detail}",
   "error.pluginSlow": "Wtyczka {detail} działała za długo i została zatrzymana.",
-  "app.deck": "Deck"
+  "app.deck": "Deck",
+  "app.sleep": "Wygaś deck po bezczynności",
+  "app.never": "Nigdy",
+  "fields.date": "Pokaż datę zamiast godziny",
+  "app.undo": "Cofnij (Ctrl+Z)"
 }

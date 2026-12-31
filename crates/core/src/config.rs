@@ -83,6 +83,9 @@ impl Default for ObsServer {
 pub struct Config {
     pub version: u32,
     pub brightness: u8,
+    /// Minutes without input after which the decks go dark; 0 is never.
+    #[serde(default)]
+    pub sleep_after: u32,
     /// Interface language; `None` follows the system.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
@@ -113,6 +116,7 @@ impl Default for Config {
         Self {
             version: VERSION,
             brightness: 60,
+            sleep_after: 0,
             language: None,
             obs: None,
             home_assistant: None,

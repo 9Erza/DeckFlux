@@ -16,7 +16,7 @@ pub use update::{RELEASES, newer_release};
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
-pub use crate::windows::{foreground_program, locked, open_programs};
+pub use crate::windows::{foreground_program, idle_time, locked, open_programs};
 
 use std::{process::Command, thread, time::Duration};
 
@@ -80,6 +80,12 @@ pub fn foreground_program() -> Option<String> {
 #[cfg(not(windows))]
 pub fn locked() -> bool {
     false
+}
+
+// shortcut: the deck never sleeps on a Mac, add it with macOS support.
+#[cfg(not(windows))]
+pub fn idle_time() -> Duration {
+    Duration::ZERO
 }
 
 #[cfg(not(windows))]

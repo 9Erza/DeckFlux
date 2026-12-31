@@ -21,6 +21,7 @@ pub type Actions = Vec<(u64, Action)>;
 pub enum Tile {
     Clock {
         seconds: bool,
+        date: bool,
     },
     /// Time left for a countdown, time passed for a stopwatch.
     Timer {
@@ -193,7 +194,7 @@ impl Engine {
     /// The live tile on a control, if it has one.
     pub fn tile(&self, control: Control, now: Instant) -> Option<Tile> {
         match self.visible()?.get(&control)?.action.as_ref()?.resolve()? {
-            Action::Clock { seconds } => Some(Tile::Clock { seconds }),
+            Action::Clock { seconds, date } => Some(Tile::Clock { seconds, date }),
             Action::Monitor { source } => Some(Tile::Monitor(source)),
             Action::Counter { .. } => {
                 let count = self.counts.get(&self.button(control));

@@ -7,7 +7,7 @@ export const ACTIONS = {
   media: { icon: "play", params: () => ({ command: "play_pause" }) },
   system: { icon: "monitor", params: () => ({ command: "screenshot" }) },
   mouse: { icon: "mouse", params: () => ({ command: "scroll_down" }) },
-  clock: { icon: "clock", params: () => ({ seconds: false }) },
+  clock: { icon: "clock", params: () => ({ seconds: false, date: false }) },
   timer: { icon: "timer", params: () => ({ minutes: 5 }) },
   monitor: { icon: "cpu", params: () => ({ source: "cpu" }) },
   counter: { icon: "plus", params: () => ({}) },
@@ -101,6 +101,7 @@ export const isTile = (action) => ["clock", "timer", "monitor", "counter"].inclu
 
 /** An example of that value, for the editor. */
 export function sample(action) {
+  if (action.id === "clock" && action.params.date) return "31.12";
   if (action.id === "clock") return action.params.seconds ? "12:34:56" : "12:34";
   if (action.id === "timer") return `${action.params.minutes}:00`;
   if (action.id === "counter") return "0";

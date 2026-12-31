@@ -1,5 +1,7 @@
 //! Which programs have windows on the Windows desktop.
 
+use std::time::Duration;
+
 use ::windows::{
     Win32::{
         Foundation::{HWND, LPARAM},
@@ -7,6 +9,8 @@ use ::windows::{
             WTS_CURRENT_SESSION, WTS_SESSIONSTATE_LOCK, WTSFreeMemory, WTSINFOEXW,
             WTSQuerySessionInformationW, WTSSessionInfoEx,
         },
+        System::SystemInformation::GetTickCount,
+        UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
         UI::WindowsAndMessaging::{
             EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowThreadProcessId,
             IsIconic, IsWindowVisible, SW_RESTORE, SetForegroundWindow, ShowWindow,
@@ -92,5 +96,18 @@ pub fn locked() -> bool {
         };
         WTSFreeMemory(buffer.0.cast());
         locked
+    }
+}
+
+/// How long the mouse and keyboard have been left alone.
+pub fn idle_time() -> Duration {
+    let mut info = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+    // SAFETY: the structure carries its own size; the other call takes nothing.
+    unsafe {
+        if !GetLastInputInfo(&mut info).as_bool() {
+            return Duration::ZERO;
+        }
+        // Both count milliseconds in 32 bits and wrap together.
+        Duration::from_millis(GetTickCount().wrapping_sub(info.dwTime).into())
     }
 }

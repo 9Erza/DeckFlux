@@ -7,7 +7,7 @@ or with a deck connected to one.**
 
 - Sound actions (microphone, devices, app volume) and the volume bar.
 - Profiles that follow the active program, and switching to a running program.
-- Turning the deck dark when the computer is locked.
+- Turning the deck dark when the computer is locked or left idle.
 
 ## To check on a real Mac
 

@@ -10,6 +10,7 @@ First version meant for other people.
 - Actions for the keyboard, programs, websites, sound, the system, OBS Studio and webhooks.
 - A second and third action for holding a key or pressing it twice.
 - A soundboard, Home Assistant and experimental plugins.
+- Undo in the editor, and decks that go dark after a while.
 - Live tiles, pages, folders, profiles that follow the active program, export and import.
 - English and Polish interface.
 

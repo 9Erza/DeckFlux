@@ -301,5 +301,9 @@
   "error.noPlugin": "This plugin is not installed.",
   "error.pluginFailed": "Plugin: {detail}",
   "error.pluginSlow": "The plugin {detail} took too long and was stopped.",
-  "app.deck": "Deck"
+  "app.deck": "Deck",
+  "app.sleep": "Turn the deck off when idle for",
+  "app.never": "Never",
+  "fields.date": "Show the date instead",
+  "app.undo": "Undo (Ctrl+Z)"
 }

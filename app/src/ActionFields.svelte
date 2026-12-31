@@ -372,6 +372,10 @@
     <input type="checkbox" checked={action.params.seconds} onchange={(e) => set("seconds", e.target.checked)} />
     {t("fields.seconds")}
   </label>
+  <label class="check">
+    <input type="checkbox" checked={!!action.params.date} onchange={(e) => set("date", e.target.checked)} />
+    {t("fields.date")}
+  </label>
 {:else if action?.id === "timer"}
   <label>
     {t("fields.minutes")}

@@ -75,6 +75,9 @@ pub enum Action {
     Clock {
         #[serde(default)]
         seconds: bool,
+        /// Show the day and month instead.
+        #[serde(default)]
+        date: bool,
     },
     /// A live tile: a countdown from `minutes`, or a stopwatch for 0. Presses
     /// start, stop and reset it.

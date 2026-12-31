@@ -8,6 +8,7 @@
   import { actionTitle, newAction, onLook } from "./actions.js";
   import { open, save as saveDialog } from "@tauri-apps/plugin-dialog";
   import { addProfiles, effects } from "./profiles.js";
+  import { createHistory } from "./history.js";
   import { STARTERS, applyStarters } from "./starters.js";
   import { LANGUAGES, errorText, setLanguage, t } from "./i18n.svelte.js";
   import { readIcon, renderImage } from "./render.js";
@@ -88,7 +89,8 @@
           await draw(b, size);
           changed ||= before[0] !== b.image || before[1] !== b.on_image;
         }
-    if (changed) await save(next);
+    // Not something the user did, so not something to undo.
+    if (changed) await save(next, false);
   }
 
   $effect(() => {
@@ -108,7 +110,22 @@
     };
   });
 
-  async function save(next) {
+  const history = createHistory();
+  let undoable = $state(0);
+
+  async function undo() {
+    const previous = history.undo(config);
+    undoable = history.size;
+    if (!previous) return;
+    if (!previous.profiles[previous.active_profile].folders[folder]) folder = "root";
+    await save(previous, false);
+  }
+
+  async function save(next, record = true) {
+    if (record) {
+      history.record(config, next);
+      undoable = history.size;
+    }
     config = next;
     setLanguage(next.language, systemLanguage);
     try {
@@ -237,6 +254,7 @@
     const command = event.ctrlKey || event.metaKey;
     if (command && event.key === "c") copy();
     else if (command && event.key === "v") paste();
+    else if (command && event.key === "z") undo();
     else if (event.key === "Delete") put(selected, {});
   }
 
@@ -497,6 +515,9 @@
         <span class="status" class:on={deck}>{deck ? deck.name : t(deckError ? "app.deckBusy" : "app.noDeck")}</span>
       {/if}
       <span class="space"></span>
+      <button aria-label={t("app.undo")} title={t("app.undo")} disabled={!undoable} onclick={undo}>
+        <Icon name="undo" size={16} />
+      </button>
       <select
         aria-label={t("app.profile")}
         value={config.active_profile}
@@ -569,6 +590,15 @@
               <option value="">{t("app.languageAuto")}</option>
               {#each Object.entries(LANGUAGES) as [code, texts] (code)}
                 <option value={code}>{texts._name}</option>
+              {/each}
+            </select>
+          </label>
+          <label>
+            {t("app.sleep")}
+            <select value={config.sleep_after ?? 0} onchange={(e) => edit((c) => (c.sleep_after = Number(e.target.value)))}>
+              <option value={0}>{t("app.never")}</option>
+              {#each [1, 5, 15, 30, 60] as n (n)}
+                <option value={n}>{t("summary.minutes", { n })}</option>
               {/each}
             </select>
           </label>
