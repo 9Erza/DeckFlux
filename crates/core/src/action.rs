@@ -64,6 +64,21 @@ pub enum Action {
         first: ActionRef,
         second: ActionRef,
     },
+    /// A live tile: the screen shows the time. Pressing does nothing.
+    Clock {
+        #[serde(default)]
+        seconds: bool,
+    },
+    /// A live tile: a countdown from `minutes`, or a stopwatch for 0. Presses
+    /// start, stop and reset it.
+    Timer {
+        #[serde(default)]
+        minutes: u32,
+    },
+    /// A live tile: how busy the computer is.
+    Monitor {
+        source: Stat,
+    },
     Mouse {
         command: Mouse,
     },
@@ -101,6 +116,13 @@ pub enum Media {
     VolumeUp,
     VolumeDown,
     Mute,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stat {
+    Cpu,
+    Ram,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]

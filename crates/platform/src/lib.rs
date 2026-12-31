@@ -38,6 +38,9 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         | Action::Wait { .. }
         | Action::Brightness { .. }
         | Action::Toggle { .. }
+        | Action::Clock { .. }
+        | Action::Timer { .. }
+        | Action::Monitor { .. }
         | Action::Sequence { .. } => {}
     }
     Ok(())
@@ -70,6 +73,28 @@ pub fn is_on(action: &Action) -> bool {
 #[cfg(not(windows))]
 pub fn is_on(_: &Action) -> bool {
     false
+}
+
+/// How busy the processor and memory are.
+pub struct Load(Option<sysinfo::System>);
+
+impl Default for Load {
+    fn default() -> Self {
+        Self(sysinfo::System::new().ok())
+    }
+}
+
+impl Load {
+    /// Percent of processor and memory in use. Processor use is measured since
+    /// the previous call, so leave about a second between calls.
+    /// `None` on a system that cannot be asked.
+    pub fn read(&mut self) -> Option<(u8, u8)> {
+        let system = self.0.as_mut()?;
+        system.refresh_cpu_usage();
+        system.refresh_memory();
+        let memory = system.used_memory() * 100 / system.total_memory().max(1);
+        Some((system.global_cpu_usage().round() as u8, memory as u8))
+    }
 }
 
 fn spawn<S: AsRef<std::ffi::OsStr>>(program: &str, args: &[S]) -> Result<(), ExecuteError> {

@@ -7,6 +7,9 @@ export const ACTIONS = {
   media: { icon: "play", params: () => ({ command: "play_pause" }) },
   system: { icon: "monitor", params: () => ({ command: "screenshot" }) },
   mouse: { icon: "mouse", params: () => ({ command: "scroll_down" }) },
+  clock: { icon: "clock", params: () => ({ seconds: false }) },
+  timer: { icon: "timer", params: () => ({ minutes: 5 }) },
+  monitor: { icon: "cpu", params: () => ({ source: "cpu" }) },
   brightness: { icon: "sun", params: () => ({ step: 10 }) },
   microphone: { icon: "mic", params: () => ({ command: "toggle" }) },
   app_volume: { icon: "volume-up", params: () => ({ program: "", command: "up" }) },
@@ -73,6 +76,16 @@ export function newAction(id) {
   return { id, version: 1, params: ACTIONS[id].params() };
 }
 
+/** A live tile shows a changing value, which the deck writes over the image. */
+export const isTile = (action) => ["clock", "timer", "monitor"].includes(action?.id);
+
+/** An example of that value, for the editor. */
+export function sample(action) {
+  if (action.id === "clock") return action.params.seconds ? "12:34:56" : "12:34";
+  if (action.id === "timer") return `${action.params.minutes}:00`;
+  return "42%";
+}
+
 /**
  * How a screen looks by default while the action is on, or undefined for an
  * action that has no such state. Mirrors `is_on` in crates/platform.
@@ -80,6 +93,8 @@ export function newAction(id) {
 export function onLook(action) {
   const { command } = action?.params ?? {};
   if (action?.id === "toggle") return { color: "#15803d" };
+  // A countdown that is over.
+  if (action?.id === "timer" && action.params?.minutes > 0) return { color: "#b91c1c" };
   if (action?.id === "microphone") return { color: "#b91c1c", icon: "lucide:mic-off" };
   const mute = (action?.id === "media" || action?.id === "app_volume") && command?.includes("mute");
   return mute ? { color: "#b91c1c" } : undefined;
@@ -129,6 +144,10 @@ export function summary(action, profiles = {}) {
       return p.devices?.join(" / ") || fallback;
     case "close_program":
       return program ? t("summary.close", { program }) : fallback;
+    case "timer":
+      return p.minutes ? t("summary.minutes", { n: p.minutes }) : t("summary.stopwatch");
+    case "monitor":
+      return commandTitle("monitor", p.source);
     case "brightness":
       return t(p.step < 0 ? "fields.dimmer" : "fields.brighter");
     case "run":

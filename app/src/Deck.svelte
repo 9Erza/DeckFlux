@@ -1,6 +1,6 @@
 <script>
   import Icon from "./Icon.svelte";
-  import { controlName, defaultIcon, summary } from "./actions.js";
+  import { controlName, defaultIcon, isTile, sample, summary } from "./actions.js";
   import { t } from "./i18n.svelte.js";
 
   let { layout, controls, profiles, selected, onselect, onmove, onmenu } = $props();
@@ -50,7 +50,10 @@
   >
     {#if b?.image}
       <img src={b.image} alt="" draggable="false" />
-    {:else}
+    {/if}
+    {#if isTile(b?.action)}
+      <span class="value" style:color={b.style?.text_color}>{sample(b.action)}</span>
+    {:else if !b?.image}
       <span class="plus">+</span>
     {/if}
   </button>
@@ -167,9 +170,18 @@
     border-radius: 6px;
     border-color: transparent;
   }
+  .screen > * {
+    grid-area: 1 / 1;
+  }
   .screen img {
     width: 100%;
     height: 100%;
+  }
+  .value {
+    z-index: 1;
+    font-weight: 700;
+    font-size: 1.2rem;
+    color: #fff;
   }
   .plus {
     color: var(--muted);

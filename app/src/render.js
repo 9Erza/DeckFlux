@@ -1,4 +1,4 @@
-import { defaultIcon } from "./actions.js";
+import { defaultIcon, isTile } from "./actions.js";
 import { t } from "./i18n.svelte.js";
 import { ICONS } from "./icons.js";
 
@@ -8,7 +8,8 @@ export const DEFAULT_COLOR = "#000000";
 export async function renderImage(binding, [width, height]) {
   const { label, color, action } = binding;
   const style = binding.style ?? {};
-  const icon = binding.icon ?? defaultIcon(action);
+  // A live tile's value takes the middle, so it gets no icon unless chosen.
+  const icon = binding.icon ?? (isTile(action) ? undefined : defaultIcon(action));
   if (!icon && !label && !color) return undefined;
 
   const canvas = Object.assign(document.createElement("canvas"), { width, height });
@@ -26,7 +27,7 @@ export async function renderImage(binding, [width, height]) {
   // The screens are small: keep a margin, and give a lone label or icon more room.
   const margin = width * 0.08;
   const room = width - 2 * margin;
-  const position = style.position ?? (icon ? "bottom" : "middle");
+  const position = style.position ?? (icon || isTile(action) ? "bottom" : "middle");
   const scaleText = { small: 0.8, large: 1.3 }[style.size] ?? 1;
   let font = Math.round(height * (icon ? 0.17 : 0.24) * scaleText);
   const setFont = () => (g.font = `600 ${font}px system-ui, sans-serif`);

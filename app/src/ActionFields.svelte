@@ -1,7 +1,7 @@
 <script>
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { ACTIONS, COMMANDS, MEDIA, actionTitle, commandTitle, hotkeyFrom, newAction } from "./actions.js";
+  import { ACTIONS, COMMANDS, MEDIA, actionTitle, commandTitle, hotkeyFrom, isTile, newAction } from "./actions.js";
   import { errorText, t } from "./i18n.svelte.js";
   import { PRESETS, presetAction } from "./presets.js";
   import ActionFields from "./ActionFields.svelte";
@@ -12,6 +12,7 @@
   const GROUPS = {
     basics: ["hotkey", "text", "media", "run", "open", "close_program"],
     sound: ["microphone", "audio_input", "app_volume", "audio_output", "system", "mouse"],
+    live: ["clock", "timer", "monitor"],
     deck: ["open_folder", "back", "switch_profile", "brightness"],
     advanced: ["sequence", "toggle", "webhook"],
   };
@@ -19,7 +20,7 @@
   // Sequences and toggles cannot be nested in the editor.
   let choices = $derived(
     Object.entries(ACTIONS).filter(([id, a]) =>
-      nested ? id !== "sequence" && id !== "toggle" : !a.stepOnly,
+      nested ? id !== "sequence" && id !== "toggle" && !isTile({ id }) : !a.stepOnly,
     ),
   );
 
@@ -243,6 +244,31 @@
       {#each Object.keys(COMMANDS[action.id]) as id (id)}
         <option value={id}>{commandTitle(action.id, id)}</option>
       {/each}
+    </select>
+  </label>
+{:else if action?.id === "clock"}
+  <label class="check">
+    <input type="checkbox" checked={action.params.seconds} onchange={(e) => set("seconds", e.target.checked)} />
+    {t("fields.seconds")}
+  </label>
+{:else if action?.id === "timer"}
+  <label>
+    {t("fields.minutes")}
+    <input
+      type="number"
+      min="0"
+      max="1440"
+      value={action.params.minutes}
+      onchange={(e) => set("minutes", Math.min(1440, Math.max(0, Math.round(Number(e.target.value) || 0))))}
+    />
+  </label>
+  <p>{t("fields.timerHint")}</p>
+{:else if action?.id === "monitor"}
+  <label>
+    {t("fields.source")}
+    <select value={action.params.source} onchange={(e) => set("source", e.target.value)}>
+      <option value="cpu">{commandTitle("monitor", "cpu")}</option>
+      <option value="ram">{commandTitle("monitor", "ram")}</option>
     </select>
   </label>
 {:else if action?.id === "brightness"}

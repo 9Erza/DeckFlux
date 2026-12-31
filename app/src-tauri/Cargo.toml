@@ -9,7 +9,9 @@ publish.workspace = true
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+ab_glyph = "0.2"
 base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 deckflux-core = { path = "../../crates/core" }
 deckflux-devices = { path = "../../crates/devices" }
 deckflux-platform = { path = "../../crates/platform" }

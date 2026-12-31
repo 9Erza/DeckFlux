@@ -9,6 +9,7 @@ publish.workspace = true
 deckflux-core = { path = "../core" }
 enigo = "0.6"
 open = "5"
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
 ureq = "3"
 
 [target.'cfg(windows)'.dependencies]

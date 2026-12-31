@@ -1,15 +1,35 @@
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     time::{Duration, Instant},
 };
 
-use crate::{Action, ActionRef, Config, Control, Controls, ROOT_FOLDER};
+use crate::{Action, ActionRef, Config, Control, Controls, ROOT_FOLDER, Stat};
 
 /// How long a key has to be held for its second action.
 const LONG_PRESS: Duration = Duration::from_millis(500);
 
 /// Actions in order, each with the delay in milliseconds before it.
 pub type Actions = Vec<(u64, Action)>;
+
+/// What a live tile shows right now.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Tile {
+    Clock {
+        seconds: bool,
+    },
+    /// Time left for a countdown, time passed for a stopwatch.
+    Timer {
+        time: Duration,
+        done: bool,
+    },
+    Monitor(Stat),
+}
+
+#[derive(Clone, Copy)]
+enum Stopwatch {
+    Running(Instant),
+    Stopped(Duration),
+}
 
 /// A key that is down and still waiting to become a press or a hold.
 struct Held {
@@ -28,11 +48,20 @@ pub struct Engine {
     toggled: HashSet<String>,
     /// The profile to go back to after one that a program brought up.
     home: Option<String>,
+    /// Timers that are not at zero.
+    timers: HashMap<String, Stopwatch>,
 }
 
 impl Engine {
     pub fn new(config: Config) -> Self {
-        Self { config, folders: Vec::new(), held: Vec::new(), toggled: HashSet::new(), home: None }
+        Self {
+            config,
+            folders: Vec::new(),
+            held: Vec::new(),
+            toggled: HashSet::new(),
+            home: None,
+            timers: HashMap::new(),
+        }
     }
 
     pub fn config(&self) -> &Config {
@@ -94,6 +123,28 @@ impl Engine {
             .collect()
     }
 
+    /// The live tile on a control, if it has one.
+    pub fn tile(&self, control: Control, now: Instant) -> Option<Tile> {
+        match self.visible()?.get(&control)?.action.as_ref()?.resolve()? {
+            Action::Clock { seconds } => Some(Tile::Clock { seconds }),
+            Action::Monitor { source } => Some(Tile::Monitor(source)),
+            Action::Timer { minutes } => {
+                let passed = match self.timers.get(&self.button(control)) {
+                    Some(Stopwatch::Running(since)) => now.saturating_duration_since(*since),
+                    Some(Stopwatch::Stopped(time)) => *time,
+                    None => Duration::ZERO,
+                };
+                let length = Duration::from_secs(u64::from(minutes) * 60);
+                Some(if minutes == 0 {
+                    Tile::Timer { time: passed, done: false }
+                } else {
+                    Tile::Timer { time: length.saturating_sub(passed), done: passed >= length }
+                })
+            }
+            _ => None,
+        }
+    }
+
     /// Names a button across profiles and folders.
     fn button(&self, control: Control) -> String {
         let folder = self.folders.last().map_or(ROOT_FOLDER, String::as_str);
@@ -103,6 +154,17 @@ impl Engine {
     /// Handles a key going down or up. A key with a hold action runs on release,
     /// or from [`Engine::tick`] once it has been held long enough.
     pub fn input(&mut self, control: Control, pressed: bool, now: Instant) -> Actions {
+        if pressed && matches!(self.tile(control, now), Some(Tile::Timer { .. })) {
+            let button = self.button(control);
+            match self.timers.remove(&button) {
+                None => self.timers.insert(button, Stopwatch::Running(now)),
+                Some(Stopwatch::Running(since)) => {
+                    self.timers.insert(button, Stopwatch::Stopped(now - since))
+                }
+                Some(Stopwatch::Stopped(_)) => None,
+            };
+            return Vec::new();
+        }
         if !pressed {
             return match self.held.iter().position(|h| h.control == control) {
                 Some(i) => {

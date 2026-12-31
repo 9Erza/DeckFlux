@@ -1,18 +1,19 @@
 //! The background loop that owns the deck: it reconnects, draws and reacts to input.
 
 use std::{
+    collections::BTreeMap,
     sync::mpsc::{Sender, channel},
     thread,
     time::{Duration, Instant},
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use deckflux_core::{Actions, Control, Engine};
+use deckflux_core::{Actions, Control, Engine, Stat, Tile};
 use deckflux_devices::{Deck, DeviceError, Screen, akp05e::Akp05e};
 use image::DynamicImage;
 use tauri::{AppHandle, Emitter};
 
-use crate::{App, DeckInfo};
+use crate::{App, DeckInfo, tile};
 
 pub fn start(handle: AppHandle, app: App) {
     // Actions run on their own thread, so delays never block the deck.
@@ -72,48 +73,57 @@ async fn serve(
     let _ = handle.emit("changed", ());
 
     let mut keep_alive = Instant::now();
-    // Screens showing their "on" image. The system can change under us (a mute
-    // from elsewhere), so it is read again regularly and after any input.
-    let mut lit: Vec<Control> = Vec::new();
+    // What can change by itself (a mute from elsewhere, the time) is read again
+    // regularly and after any input.
     let mut check = Instant::now();
     let mut front = String::new();
+    let mut load = Load::default();
+    // What each screen shows, so only changes are sent.
+    let mut shown: BTreeMap<Control, Face> = BTreeMap::new();
     loop {
-        if check <= Instant::now() {
+        let due = check <= Instant::now();
+        if due {
             follow_front(handle, app, &mut front);
+            check = Instant::now() + Duration::from_millis(500);
         }
         let redraw = {
             let mut shared = app.lock();
-            if shared.dirty || check <= Instant::now() {
-                let now = shared.engine.lit(deckflux_platform::is_on);
-                shared.dirty |= now != lit;
-                lit = now;
-                check = Instant::now() + Duration::from_millis(500);
-            }
-            std::mem::take(&mut shared.dirty).then(|| {
-                let visible = shared.engine.visible();
-                let image = |c| {
-                    let b = visible.and_then(|v| v.get(&c))?;
-                    if lit.contains(&c) { b.on_image.clone() } else { b.image.clone() }
-                };
+            let dirty = std::mem::take(&mut shared.dirty);
+            (due || dirty).then(|| {
                 let keys = (0..d.keys).map(|i| (Screen::Key(i), d.key_image, Control::Key(i)));
                 let strip = d.strip_image.into_iter().flat_map(|size| {
                     (0..d.knobs).map(move |i| (Screen::Strip(i), size, Control::StripTap(i)))
                 });
-                let screens: Vec<_> = keys
+                let lit = shared.engine.lit(deckflux_platform::is_on);
+                let changed: Vec<_> = keys
                     .chain(strip)
-                    .map(|(screen, size, control)| (screen, size, image(control)))
+                    .filter_map(|(screen, size, control)| {
+                        let face = face(&shared.engine, control, &lit, &mut load);
+                        (shown.get(&control) != Some(&face)).then(|| {
+                            shown.insert(control, face.clone());
+                            (screen, size, face)
+                        })
+                    })
                     .collect();
-                (screens, shared.engine.config().brightness)
+                (changed, dirty.then(|| shared.engine.config().brightness))
             })
         };
         if let Some((screens, brightness)) = redraw {
-            deck.set_brightness(brightness).await?;
-            for (screen, (width, height), url) in screens {
-                let picture = url.as_deref().and_then(decode_data_url);
-                let picture = picture.unwrap_or_else(|| DynamicImage::new_rgb8(width, height));
+            if let Some(brightness) = brightness {
+                deck.set_brightness(brightness).await?;
+            }
+            let any = !screens.is_empty();
+            for (screen, (width, height), face) in screens {
+                let picture = face.image.as_deref().and_then(decode_data_url);
+                let mut picture = picture.unwrap_or_else(|| DynamicImage::new_rgb8(width, height));
+                if let Some(value) = &face.value {
+                    picture = tile::draw(picture, value, face.color);
+                }
                 deck.set_image(screen, picture).await?;
             }
-            deck.flush().await?;
+            if any {
+                deck.flush().await?;
+            }
         }
 
         for input in deck.read(Duration::from_millis(50)).await? {
@@ -126,6 +136,69 @@ async fn serve(
         if keep_alive.elapsed() >= Duration::from_secs(10) {
             deck.keep_alive().await?;
             keep_alive = Instant::now();
+        }
+    }
+}
+
+/// Everything a screen shows.
+#[derive(Clone, PartialEq)]
+struct Face {
+    image: Option<String>,
+    /// The text of a live tile, written over the image.
+    value: Option<String>,
+    color: [u8; 3],
+}
+
+fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> Face {
+    let binding = engine.visible().and_then(|v| v.get(&control));
+    let tile = engine.tile(control, Instant::now());
+    let on = lit.contains(&control) || matches!(tile, Some(Tile::Timer { done: true, .. }));
+    let image = binding.and_then(|b| {
+        if on && b.on_image.is_some() { b.on_image.clone() } else { b.image.clone() }
+    });
+    let value = tile.map(|tile| match tile {
+        Tile::Clock { seconds } => {
+            chrono::Local::now().format(if seconds { "%H:%M:%S" } else { "%H:%M" }).to_string()
+        }
+        Tile::Timer { time, .. } => duration(time),
+        Tile::Monitor(stat) => match (load.read(), stat) {
+            (Some((cpu, _)), Stat::Cpu) => format!("{cpu}%"),
+            (Some((_, ram)), Stat::Ram) => format!("{ram}%"),
+            (None, _) => "-".into(),
+        },
+    });
+    let style = binding.and_then(|b| b.style.as_ref());
+    let color = tile::color(style.and_then(|s| s["text_color"].as_str()));
+    Face { image, value, color }
+}
+
+/// `4:05`, or `1:02:03` from an hour up. A started second counts, so a countdown
+/// reaches zero only when it is over.
+fn duration(time: Duration) -> String {
+    let s = time.as_millis().div_ceil(1000);
+    if s >= 3600 {
+        format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
+    } else {
+        format!("{}:{:02}", s / 60, s % 60)
+    }
+}
+
+/// Readings of processor and memory, shared by all tiles for a second.
+#[derive(Default)]
+struct Load {
+    source: deckflux_platform::Load,
+    last: Option<(Instant, Option<(u8, u8)>)>,
+}
+
+impl Load {
+    fn read(&mut self) -> Option<(u8, u8)> {
+        match self.last {
+            Some((at, value)) if at.elapsed() < Duration::from_secs(1) => value,
+            _ => {
+                let value = self.source.read();
+                self.last = Some((Instant::now(), value));
+                value
+            }
         }
     }
 }

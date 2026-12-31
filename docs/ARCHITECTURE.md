@@ -35,6 +35,9 @@ The core imports no Tauri, operating system or HID library.
   every half second, so it also follows changes made elsewhere. Windows only for mute.
 - **A profile may name programs** that bring it up while they are in front; leaving them
   returns to the profile used before. Windows only for now.
+- **Live tiles** (clock, timer, processor, memory) are ordinary actions. The window draws the
+  background; the device loop writes the value on it with a system font (`ab_glyph`), so it
+  works with the window closed. Only screens that changed are sent.
 - **Ready-made buttons are data** (`app/src/presets.js`), built from the ordinary actions.
 - **Closing the window destroys the webview.** The device loop keeps running in the tray.
 - The configuration is `config.json` in the Tauri application config directory. A file

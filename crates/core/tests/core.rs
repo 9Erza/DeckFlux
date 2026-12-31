@@ -4,7 +4,7 @@ use std::{
 };
 
 use deckflux_core::{
-    Action, ActionRef, Actions, Binding, Config, ConfigError, Control, Engine, ROOT_FOLDER,
+    Action, ActionRef, Actions, Binding, Config, ConfigError, Control, Engine, ROOT_FOLDER, Tile,
 };
 use serde_json::json;
 
@@ -156,4 +156,28 @@ fn a_program_brings_up_its_profile_and_leaving_it_goes_back() {
     assert_eq!(engine.config().active_profile, "game");
     assert!(engine.focus("notepad.exe"));
     assert_eq!(engine.config().active_profile, "default");
+}
+
+#[test]
+fn a_timer_key_starts_stops_and_resets_a_countdown() {
+    let mut config = Config::default();
+    let root = config.profiles.get_mut("default").unwrap().folders.get_mut(ROOT_FOLDER).unwrap();
+    let timer = json!({ "id": "timer", "version": 1, "params": { "minutes": 1 } });
+    let action = Some(serde_json::from_value(timer).unwrap());
+    root.insert(Control::Key(0), Binding { action, ..Binding::default() });
+    let mut engine = Engine::new(config);
+
+    let start = Instant::now();
+    let later = |s| start + Duration::from_secs(s);
+    let left = |engine: &Engine, at| match engine.tile(Control::Key(0), at) {
+        Some(Tile::Timer { time, done }) => (time.as_secs(), done),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(left(&engine, start), (60, false));
+    engine.input(Control::Key(0), true, start);
+    assert_eq!(left(&engine, later(70)), (0, true));
+    engine.input(Control::Key(0), true, later(20));
+    assert_eq!(left(&engine, later(50)), (40, false));
+    engine.input(Control::Key(0), true, later(50));
+    assert_eq!(left(&engine, later(90)), (60, false));
 }

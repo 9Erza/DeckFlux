@@ -210,5 +210,17 @@
   "error.notPlaying": "{arg} is not playing any sound",
   "error.noDevice": "none of the chosen sound devices is plugged in",
   "error.noProgram": "name one program to close",
-  "error.unsupported": "this is not supported on this system yet"
+  "error.unsupported": "this is not supported on this system yet",
+  "action.clock": "Clock",
+  "action.timer": "Timer",
+  "action.monitor": "CPU / memory",
+  "group.live": "Live tiles",
+  "fields.seconds": "Show seconds",
+  "fields.minutes": "Minutes (0 = stopwatch)",
+  "fields.timerHint": "Press to start, press again to stop, once more to reset.",
+  "fields.source": "Show",
+  "command.monitor.cpu": "Processor (CPU)",
+  "command.monitor.ram": "Memory (RAM)",
+  "summary.minutes": "{n} min",
+  "summary.stopwatch": "Stopwatch"
 }

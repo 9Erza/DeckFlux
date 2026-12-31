@@ -2,6 +2,7 @@
 
 mod i18n;
 mod runtime;
+mod tile;
 
 use std::{
     path::PathBuf,
