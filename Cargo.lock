@@ -700,7 +700,7 @@ dependencies = [
 
 [[package]]
 name = "deckflux"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "deckflux-core",
@@ -718,7 +718,7 @@ dependencies = [
 
 [[package]]
 name = "deckflux-core"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -726,7 +726,7 @@ dependencies = [
 
 [[package]]
 name = "deckflux-devices"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "deckflux-core",
  "image",
@@ -736,7 +736,7 @@ dependencies = [
 
 [[package]]
 name = "deckflux-platform"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "deckflux-core",
  "enigo",
@@ -745,7 +745,7 @@ dependencies = [
 
 [[package]]
 name = "deckflux-probe"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "image",
  "mirajazz",
