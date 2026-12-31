@@ -31,7 +31,8 @@ Screens take JPEG rotated 180°. Image indices (mirajazz, from 0):
 
 `0xB2` also appears after some strip gestures; its meaning is unknown and it is ignored.
 
-Not yet verified by hand: that `x0` is clockwise, and that `39` is a swipe to the left.
+For turns, `x0` is counter-clockwise (left) and `x1` clockwise (right), checked by hand on knob 1.
+Not yet verified by hand: that `39` is a swipe to the left.
 
 The deck expects a keep-alive message about every 10 seconds. When the host stops sending
 it, the screens flash white and go dark.

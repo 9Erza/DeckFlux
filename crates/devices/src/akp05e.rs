@@ -43,14 +43,14 @@ fn decode(code: u8, state: u8) -> Vec<Input> {
     let tap = |control| vec![Input { control, pressed: true }, Input { control, pressed: false }];
     match code {
         0x01..=0x0A => vec![Input { control: Control::Key(code - 1), pressed: state != 0 }],
-        0xA0 => tap(Control::KnobRight(0)),
-        0xA1 => tap(Control::KnobLeft(0)),
-        0x50 => tap(Control::KnobRight(1)),
-        0x51 => tap(Control::KnobLeft(1)),
-        0x90 => tap(Control::KnobRight(2)),
-        0x91 => tap(Control::KnobLeft(2)),
-        0x70 => tap(Control::KnobRight(3)),
-        0x71 => tap(Control::KnobLeft(3)),
+        0xA0 => tap(Control::KnobLeft(0)),
+        0xA1 => tap(Control::KnobRight(0)),
+        0x50 => tap(Control::KnobLeft(1)),
+        0x51 => tap(Control::KnobRight(1)),
+        0x90 => tap(Control::KnobLeft(2)),
+        0x91 => tap(Control::KnobRight(2)),
+        0x70 => tap(Control::KnobLeft(3)),
+        0x71 => tap(Control::KnobRight(3)),
         0x37 => tap(Control::KnobPress(0)),
         0x35 => tap(Control::KnobPress(1)),
         0x33 => tap(Control::KnobPress(2)),
@@ -138,6 +138,8 @@ mod tests {
         assert_eq!(decode(0x0A, 0), [key]);
         assert_eq!(decode(0x41, 0).len(), 2);
         assert!(decode(0xFF, 1).is_empty());
+        // Checked on the hardware: 0xA0 is a turn to the left.
+        assert_eq!(decode(0xA0, 0)[0].control, Control::KnobLeft(0));
         assert_eq!(image_slot(Screen::Key(0)).unwrap().0, 10);
         assert_eq!(image_slot(Screen::Key(5)).unwrap().0, 5);
         assert!(image_slot(Screen::Key(10)).is_none());
