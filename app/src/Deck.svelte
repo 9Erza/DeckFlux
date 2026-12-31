@@ -3,7 +3,7 @@
   import { controlName, defaultIcon, isTile, sample, summary } from "./actions.js";
   import { t } from "./i18n.svelte.js";
 
-  let { layout, name, controls, profiles, selected, onselect, onmove, onmenu } = $props();
+  let { layout, name, controls, profiles, selected, pressed, values, onselect, onmove, onmenu } = $props();
 
   const range = (n) => Array.from({ length: n }, (_, i) => i);
   let over = $state("");
@@ -41,6 +41,7 @@
   <button
     class="screen {kind}"
     class:selected={selected === control}
+    class:pressed={pressed.includes(control)}
     class:over={over === control}
     aria-pressed={selected === control}
     aria-label="{controlName(control)}: {describe(control)}"
@@ -52,7 +53,7 @@
       <img src={b.image} alt="" draggable="false" />
     {/if}
     {#if isTile(b?.action)}
-      <span class="value" style:color={b.style?.text_color}>{sample(b.action)}</span>
+      <span class="value" style:color={b.style?.text_color}>{values[control] ?? sample(b.action)}</span>
     {:else if !b?.image}
       <span class="plus">+</span>
     {/if}
@@ -65,6 +66,7 @@
     class="chip"
     class:empty={!action}
     class:selected={selected === control}
+    class:pressed={pressed.includes(control)}
     class:over={over === control}
     aria-pressed={selected === control}
     aria-label="{controlName(control)}: {describe(control)}"
@@ -117,6 +119,7 @@
           <button
             class="dial"
             class:selected={selected.startsWith("knob-") && selected.endsWith(`:${i}`)}
+            class:pressed={["left", "press", "right"].some((k) => pressed.includes(`knob-${k}:${i}`))}
             aria-label={t("deck.knob", { n: i + 1 })}
             onclick={() => onselect(`knob-press:${i}`)}
           ></button>
@@ -323,6 +326,17 @@
     box-shadow:
       0 0 0 2px var(--accent),
       0 0 18px #4cc2ff55;
+  }
+  .screen.pressed,
+  .chip.pressed,
+  .dial.pressed {
+    border-color: #4ade80;
+    box-shadow:
+      0 0 0 2px #4ade80,
+      0 0 20px #4ade8077;
+  }
+  .key.pressed {
+    transform: scale(0.95);
   }
   .over {
     outline: 2px dashed var(--accent);

@@ -34,6 +34,8 @@ pub struct Shared {
     pub engine: Engine,
     /// The connected decks, by id.
     pub decks: BTreeMap<&'static str, DeckInfo>,
+    /// What each deck's live tiles read now, by deck and control, for the window.
+    pub values: BTreeMap<&'static str, BTreeMap<String, String>>,
     /// Raised when the decks have to be redrawn.
     pub revision: u64,
     pub path: PathBuf,
@@ -125,6 +127,14 @@ fn save_config(
     shared.first_run = false;
     shared.revision += 1;
     Ok(())
+}
+
+/// The live tile values on the deck being edited; the window asks while it is shown.
+#[tauri::command]
+fn live(app: State<'_, App>) -> BTreeMap<String, String> {
+    let shared = app.lock();
+    let deck = shared.engine.config().deck.as_deref();
+    deck.and_then(|id| shared.values.get(id)).cloned().unwrap_or_default()
 }
 
 /// Switches the editor to another deck, with that deck's profile.
@@ -241,6 +251,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_state,
             select_deck,
+            live,
             save_config,
             audio_lists,
             open_programs,
@@ -264,6 +275,7 @@ fn main() {
             let engine = Engine::new(config);
             let shared = Shared {
                 engine,
+                values: BTreeMap::new(),
                 decks: BTreeMap::new(),
                 revision: 1,
                 path,

@@ -63,6 +63,25 @@
     if (!b.on_image) delete b.on_image;
   }
 
+  // What is being touched on the shown deck, and what its live tiles read.
+  let pressed = $state.raw([]);
+  let values = $state.raw({});
+  $effect(() => {
+    const unlisten = listen("input", ({ payload: [id, control, down] }) => {
+      if (id !== deck?.id) return;
+      if (down) pressed = [...pressed.filter((c) => c !== control), control];
+      // Long enough to be seen after a quick tap or a turn of a knob.
+      else setTimeout(() => (pressed = pressed.filter((c) => c !== control)), 180);
+    });
+    const timer = setInterval(async () => {
+      if (!document.hidden && deck) values = await invoke("live");
+    }, 500);
+    return () => {
+      clearInterval(timer);
+      unlisten.then((stop) => stop());
+    };
+  });
+
   async function refresh() {
     const state = await invoke("get_state");
     config = state.config;
@@ -702,6 +721,8 @@
         {controls}
         profiles={config.profiles}
         {selected}
+        {pressed}
+        {values}
         onselect={(control) => (selected = control)}
         onmove={move}
         onmenu={openMenu}

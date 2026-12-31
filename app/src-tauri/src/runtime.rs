@@ -15,7 +15,7 @@ use deckflux_core::{
 };
 use deckflux_devices::{Deck, DeviceError, Screen, akp05e::Akp05e, hsv293s::Hsv293s};
 use image::DynamicImage;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{App, DeckInfo, tile};
 
@@ -244,7 +244,7 @@ async fn serve(
                             }
                             (shown.get(&control) != Some(&face)).then(|| {
                                 shown.insert(control, face.clone());
-                                (screen, size, face)
+                                (control, screen, size, face)
                             })
                         })
                         .collect();
@@ -259,7 +259,17 @@ async fn serve(
                 deck.set_brightness(brightness).await?;
             }
             let any = !screens.is_empty();
-            for (screen, (width, height), face) in screens {
+            if any {
+                let mut shared = app.lock();
+                let values = shared.values.entry(d.id).or_default();
+                for (control, _, _, face) in &screens {
+                    match &face.value {
+                        Some(value) => values.insert(control.to_string(), value.clone()),
+                        None => values.remove(&control.to_string()),
+                    };
+                }
+            }
+            for (_, screen, (width, height), face) in screens {
                 let picture = face.image.as_deref().and_then(decode_data_url);
                 let mut picture = picture.unwrap_or_else(|| DynamicImage::new_rgb8(width, height));
                 if let Some((percent, muted)) = face.level {
@@ -291,6 +301,11 @@ async fn serve(
             // A locked computer takes no input from the deck.
             if locked {
                 continue;
+            }
+            // The window, only when open, lights up what was touched.
+            if handle.get_webview_window("main").is_some() {
+                let control = input.control.to_string();
+                let _ = handle.emit("input", (d.id, control, input.pressed));
             }
             // Soon enough for the action to have run.
             let soon = Instant::now() + Duration::from_millis(100);
