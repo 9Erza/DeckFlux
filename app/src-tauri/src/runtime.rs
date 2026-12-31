@@ -202,6 +202,7 @@ fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> 
             chrono::Local::now().format(if seconds { "%H:%M:%S" } else { "%H:%M" }).to_string()
         }
         Tile::Timer { time, .. } => duration(time),
+        Tile::Counter(count) => count.to_string(),
         Tile::Monitor(stat) => match (load.read(), stat) {
             (Some((cpu, _)), Stat::Cpu) => format!("{cpu}%"),
             (Some((_, ram)), Stat::Ram) => format!("{ram}%"),

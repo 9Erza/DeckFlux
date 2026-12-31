@@ -181,3 +181,29 @@ fn a_timer_key_starts_stops_and_resets_a_countdown() {
     engine.input(Control::Key(0), true, later(50));
     assert_eq!(left(&engine, later(90)), (60, false));
 }
+
+#[test]
+fn swipes_turn_pages_and_a_held_counter_starts_over() {
+    let mut config = Config::default();
+    let profile = config.profiles.get_mut("default").unwrap();
+    let counter = json!({ "id": "counter", "version": 1, "params": {} });
+    let action = Some(serde_json::from_value(counter).unwrap());
+    let key = (Control::Key(0), Binding { action, ..Binding::default() });
+    profile.folders.insert("two".into(), [key.clone()].into());
+    profile.pages = vec!["two".into()];
+    let mut engine = Engine::new(config);
+    let now = Instant::now();
+
+    engine.input(Control::SwipeRight, true, now);
+    assert!(engine.visible().unwrap().contains_key(&Control::Key(0)));
+    for _ in 0..2 {
+        engine.input(Control::Key(0), true, now);
+        engine.input(Control::Key(0), false, now);
+    }
+    assert_eq!(engine.tile(Control::Key(0), now), Some(Tile::Counter(2)));
+    engine.input(Control::Key(0), true, now);
+    engine.tick(now + Duration::from_secs(1));
+    assert_eq!(engine.tile(Control::Key(0), now), Some(Tile::Counter(0)));
+    engine.input(Control::SwipeLeft, true, now);
+    assert!(!engine.visible().unwrap().contains_key(&Control::Key(0)));
+}

@@ -30,7 +30,10 @@
   let layout = $derived(deck ?? OFFLINE);
   let profile = $derived(config?.profiles[config.active_profile]);
   let controls = $derived(profile?.folders[folder] ?? {});
-  let folders = $derived(Object.keys(profile?.folders ?? {}).filter((f) => f !== "root"));
+  let pages = $derived(profile?.pages ?? []);
+  let folders = $derived(
+    Object.keys(profile?.folders ?? {}).filter((f) => f !== "root" && !pages.includes(f)),
+  );
 
   function screenSize(control, layout) {
     if (control.startsWith("key:")) return layout.key_image;
@@ -153,6 +156,7 @@
     edit((_, p) => {
       p.folders[to] = p.folders[from];
       delete p.folders[from];
+      if (p.pages) p.pages = p.pages.map((n) => (n === from ? to : n));
       // Point every button that opened it at the new name, sequences included.
       const fix = (a) => {
         if (a?.id === "open_folder" && a.params.folder === from) a.params.folder = to;
@@ -229,6 +233,16 @@
     await put(control, { ...config.profiles[config.active_profile].folders[from][control], action }, from);
   }
 
+  function newPage() {
+    let i = 2;
+    while (profile.folders[t("app.pageNumber", { n: i })]) i++;
+    const name = t("app.pageNumber", { n: i });
+    edit((_, p) => {
+      p.folders[name] = {};
+      p.pages = [...(p.pages ?? []), name];
+    }).then(() => (folder = name));
+  }
+
   /** The first click arms the button, the second one deletes. */
   function confirmed(what) {
     if (confirming !== what) {
@@ -245,6 +259,7 @@
     folder = "root";
     edit((_, p) => {
       delete p.folders[name];
+      if (p.pages) p.pages = p.pages.filter((n) => n !== name);
       for (const bindings of Object.values(p.folders))
         for (const [control, b] of Object.entries(bindings))
           if (b.action?.id === "open_folder" && b.action.params.folder === name)
@@ -444,11 +459,17 @@
         <button class:on={folder === "root"} onclick={() => (folder = "root")}>
           <Icon name="house" size={15} />{t("app.home")}
         </button>
+        {#each pages as name (name)}
+          <button class:on={folder === name} onclick={() => (folder = name)}>
+            <Icon name="layers" size={15} />{name}
+          </button>
+        {/each}
         {#each folders as name (name)}
           <button class:on={folder === name} onclick={() => (folder = name)}>
             <Icon name="folder" size={15} />{name}
           </button>
         {/each}
+        <button title={t("app.newPageHint")} onclick={newPage}>{t("app.newPage")}</button>
         {#if folder !== "root"}
           <input aria-label={t("app.folderName")} title={t("app.renameFolder")} value={folder} onchange={renameFolder} />
           <button onclick={deleteFolder} onblur={() => (confirming = "")}>

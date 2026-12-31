@@ -3,6 +3,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+use serde_json::json;
+
 use crate::{Action, ActionRef, Config, Control, Controls, ROOT_FOLDER, Stat};
 
 /// How long a key has to be held for its second action.
@@ -23,6 +25,7 @@ pub enum Tile {
         done: bool,
     },
     Monitor(Stat),
+    Counter(u32),
 }
 
 #[derive(Clone, Copy)]
@@ -50,6 +53,7 @@ pub struct Engine {
     home: Option<String>,
     /// Timers that are not at zero.
     timers: HashMap<String, Stopwatch>,
+    counts: HashMap<String, u32>,
 }
 
 impl Engine {
@@ -61,6 +65,7 @@ impl Engine {
             toggled: HashSet::new(),
             home: None,
             timers: HashMap::new(),
+            counts: HashMap::new(),
         }
     }
 
@@ -128,6 +133,10 @@ impl Engine {
         match self.visible()?.get(&control)?.action.as_ref()?.resolve()? {
             Action::Clock { seconds } => Some(Tile::Clock { seconds }),
             Action::Monitor { source } => Some(Tile::Monitor(source)),
+            Action::Counter { .. } => {
+                let count = self.counts.get(&self.button(control));
+                Some(Tile::Counter(count.copied().unwrap_or(0)))
+            }
             Action::Timer { minutes } => {
                 let passed = match self.timers.get(&self.button(control)) {
                     Some(Stopwatch::Running(since)) => now.saturating_duration_since(*since),
@@ -175,8 +184,27 @@ impl Engine {
             };
         }
         let binding = self.visible().and_then(|c| c.get(&control));
-        let press = binding.and_then(|b| b.action.clone());
-        let hold = binding.and_then(|b| b.long_action.clone());
+        let mut press = binding.and_then(|b| b.action.clone());
+        let mut hold = binding.and_then(|b| b.long_action.clone());
+        match press.as_ref().and_then(|a| a.resolve()) {
+            // Holding a counter resets it, unless the key does something else.
+            Some(Action::Counter { .. }) if hold.is_none() => {
+                hold = press.clone().map(|a| ActionRef { params: json!({ "reset": true }), ..a });
+            }
+            Some(_) => {}
+            // A swipe with nothing assigned turns the pages.
+            None => {
+                let step = match control {
+                    Control::SwipeLeft => Some(1),
+                    Control::SwipeRight => Some(-1),
+                    _ => None,
+                };
+                if let (Some(step), None) = (step, &press) {
+                    let params = json!({ "step": step });
+                    press = Some(ActionRef { id: "page".into(), version: 1, params });
+                }
+            }
+        }
         match hold {
             // Only keys report when they are released.
             Some(hold) if matches!(control, Control::Key(_)) => {
@@ -212,10 +240,33 @@ impl Engine {
             };
             action = next.resolve();
         }
-        if let Some(action) = action {
-            self.apply(action, 0, &mut out);
+        match action {
+            // Counting needs to know which button it was.
+            Some(Action::Counter { reset }) => {
+                let count = self.counts.entry(self.button(control)).or_default();
+                *count = if reset { 0 } else { count.saturating_add(1) };
+            }
+            Some(action) => self.apply(action, 0, &mut out),
+            None => {}
         }
         out
+    }
+
+    /// Goes `step` pages on from the one that is open, past either end.
+    fn turn(&mut self, step: i8) {
+        let Some(profile) = self.config.profiles.get(&self.config.active_profile) else { return };
+        let pages: Vec<&String> =
+            profile.pages.iter().filter(|p| profile.folders.contains_key(*p)).collect();
+        if pages.is_empty() {
+            return;
+        }
+        // The first page is the root, so it is number 0.
+        let open = self.folders.first();
+        let here = open.and_then(|f| pages.iter().position(|p| *p == f)).map_or(0, |i| i + 1);
+        let next = (here as isize + isize::from(step)).rem_euclid(pages.len() as isize + 1);
+        let page = (next > 0).then(|| pages[next as usize - 1].clone());
+        self.folders.clear();
+        self.folders.extend(page);
     }
 
     // Recursion depth is bounded by the JSON parser's nesting limit.
@@ -238,6 +289,7 @@ impl Engine {
             Action::Back => {
                 self.folders.pop();
             }
+            Action::Page { step } => self.turn(step),
             Action::Brightness { step } => {
                 // Never fully dark, or the deck looks broken.
                 let next = i16::from(self.config.brightness) + i16::from(step);

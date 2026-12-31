@@ -32,6 +32,7 @@ On Windows, with the AJAZZ AKP05E:
 - Opening a program or switching to it, and pasting long texts without losing the clipboard.
 - Live tiles: clock, timer and stopwatch, processor and memory use.
 - OBS Studio: scenes, recording, streaming, muting a source, virtual camera and replay.
+- Pages turned by swiping the touch strip, and a press counter.
 - Profiles, folders, custom icons, labels and colours, and ready-made buttons.
 - An English and Polish interface ([adding a language](docs/TRANSLATING.md) needs no code).
 

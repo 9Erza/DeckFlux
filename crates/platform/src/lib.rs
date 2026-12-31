@@ -50,6 +50,8 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         | Action::Clock { .. }
         | Action::Timer { .. }
         | Action::Monitor { .. }
+        | Action::Counter { .. }
+        | Action::Page { .. }
         // Needs the server settings, so it has its own function.
         | Action::Obs { .. }
         | Action::Sequence { .. } => {}

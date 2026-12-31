@@ -12,9 +12,9 @@
   const GROUPS = {
     basics: ["hotkey", "text", "media", "run", "open", "close_program"],
     sound: ["microphone", "audio_input", "app_volume", "audio_output", "system", "mouse"],
-    live: ["clock", "timer", "monitor"],
+    live: ["clock", "timer", "monitor", "counter"],
     streaming: ["obs"],
-    deck: ["open_folder", "back", "switch_profile", "brightness"],
+    deck: ["open_folder", "back", "page", "switch_profile", "brightness"],
     advanced: ["sequence", "toggle", "webhook"],
   };
 
@@ -321,6 +321,16 @@
     <select value={action.params.source} onchange={(e) => set("source", e.target.value)}>
       <option value="cpu">{commandTitle("monitor", "cpu")}</option>
       <option value="ram">{commandTitle("monitor", "ram")}</option>
+    </select>
+  </label>
+{:else if action?.id === "counter"}
+  <p>{t("fields.counterHint")}</p>
+{:else if action?.id === "page"}
+  <label>
+    {t("fields.turn")}
+    <select value={String(action.params.step)} onchange={(e) => set("step", Number(e.target.value))}>
+      <option value="1">{t("fields.nextPage")}</option>
+      <option value="-1">{t("fields.previousPage")}</option>
     </select>
   </label>
 {:else if action?.id === "brightness"}

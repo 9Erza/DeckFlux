@@ -82,6 +82,15 @@ pub enum Action {
         #[serde(default)]
         minutes: u32,
     },
+    /// A live tile that counts presses; holding the key, or `reset`, starts over.
+    Counter {
+        #[serde(default)]
+        reset: bool,
+    },
+    /// Turns to the page `step` places further, around the end.
+    Page {
+        step: i8,
+    },
     /// A live tile: how busy the computer is.
     Monitor {
         source: Stat,

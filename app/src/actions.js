@@ -10,6 +10,8 @@ export const ACTIONS = {
   clock: { icon: "clock", params: () => ({ seconds: false }) },
   timer: { icon: "timer", params: () => ({ minutes: 5 }) },
   monitor: { icon: "cpu", params: () => ({ source: "cpu" }) },
+  counter: { icon: "plus", params: () => ({}) },
+  page: { icon: "layers", params: () => ({ step: 1 }) },
   obs: { icon: "video", params: () => ({ command: "scene", name: "" }) },
   brightness: { icon: "sun", params: () => ({ step: 10 }) },
   microphone: { icon: "mic", params: () => ({ command: "toggle" }) },
@@ -89,12 +91,13 @@ export function newAction(id) {
 export const ACTIVE_PROGRAM = "@active";
 
 /** A live tile shows a changing value, which the deck writes over the image. */
-export const isTile = (action) => ["clock", "timer", "monitor"].includes(action?.id);
+export const isTile = (action) => ["clock", "timer", "monitor", "counter"].includes(action?.id);
 
 /** An example of that value, for the editor. */
 export function sample(action) {
   if (action.id === "clock") return action.params.seconds ? "12:34:56" : "12:34";
   if (action.id === "timer") return `${action.params.minutes}:00`;
+  if (action.id === "counter") return "0";
   return "42%";
 }
 
@@ -162,6 +165,8 @@ export function summary(action, profiles = {}) {
       return p.minutes ? t("summary.minutes", { n: p.minutes }) : t("summary.stopwatch");
     case "monitor":
       return commandTitle("monitor", p.source);
+    case "page":
+      return t(p.step < 0 ? "fields.previousPage" : "fields.nextPage");
     case "brightness":
       return t(p.step < 0 ? "fields.dimmer" : "fields.brighter");
     case "run":

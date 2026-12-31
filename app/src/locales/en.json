@@ -241,5 +241,14 @@
   "error.obsRefused": "OBS: {detail}",
   "fields.switch": "If it is already open, switch to it",
   "fields.activeProgram": "The program in front",
-  "summary.active": "Active app"
+  "summary.active": "Active app",
+  "action.counter": "Counter",
+  "action.page": "Turn page",
+  "fields.counterHint": "Press to count, hold to start over.",
+  "fields.turn": "Direction",
+  "fields.nextPage": "Next page",
+  "fields.previousPage": "Previous page",
+  "app.pageNumber": "Page {n}",
+  "app.newPage": "+ Page",
+  "app.newPageHint": "Swiping the strip turns the pages"
 }
