@@ -1,16 +1,21 @@
 <script>
   import { ACTIONS, MEDIA, hotkeyFrom, newAction } from "./actions.js";
   import ActionFields from "./ActionFields.svelte";
+  import Icon from "./Icon.svelte";
 
   let { action, profiles, folders, onchange, onnewfolder, nested = false } = $props();
 
-  // Sequences cannot be nested in the editor, and steps cannot open new folders.
+  // Sequences cannot be nested in the editor.
   let choices = $derived(
     Object.entries(ACTIONS).filter(([id]) => !nested || id !== "sequence"),
   );
 
   function set(name, value) {
     onchange({ ...action, params: { ...action.params, [name]: value } });
+  }
+
+  function pick(id) {
+    if (id !== action?.id) onchange(id ? newAction(id) : undefined);
   }
 
   function capture(event) {
@@ -21,66 +26,91 @@
   }
 </script>
 
-<label>
-  Action
-  <select
-    value={action?.id ?? ""}
-    onchange={(e) => onchange(e.target.value ? newAction(e.target.value) : undefined)}
-  >
-    <option value="">None</option>
-    {#each choices as [id, { title }] (id)}
-      <option value={id}>{title}</option>
+{#if nested}
+  <label>
+    Action
+    <select value={action.id} onchange={(e) => pick(e.target.value)}>
+      {#each choices as [id, { title }] (id)}
+        <option value={id}>{title}</option>
+      {/each}
+    </select>
+  </label>
+{:else}
+  <div class="tiles" role="group" aria-label="Action">
+    <button class:on={!action} aria-pressed={!action} onclick={() => pick("")}>
+      <Icon name="ban" />None
+    </button>
+    {#each choices as [id, { title, icon }] (id)}
+      <button class:on={action?.id === id} aria-pressed={action?.id === id} onclick={() => pick(id)}>
+        <Icon name={icon} />{title}
+      </button>
     {/each}
-  </select>
-</label>
+  </div>
+{/if}
 
 {#if action?.id === "hotkey"}
   <label>
-    Keys (click, then press the combination)
-    <input readonly value={action.params.keys.join(" + ")} onkeydown={capture} />
+    Shortcut
+    <input
+      readonly
+      placeholder="Click here, then press the keys"
+      value={action.params.keys.join(" + ")}
+      onkeydown={capture}
+    />
   </label>
   <label>
-    …or type them, for combinations the system intercepts
+    Or type it, for shortcuts that Windows grabs itself
     <input
+      placeholder="meta+d"
       value={action.params.keys.join("+")}
       onchange={(e) => set("keys", e.target.value.split("+").map((k) => k.trim()).filter(Boolean))}
     />
   </label>
 {:else if action?.id === "text"}
   <label>
-    Text
-    <textarea value={action.params.text} onchange={(e) => set("text", e.target.value)}></textarea>
+    Text to type
+    <textarea rows="3" value={action.params.text} onchange={(e) => set("text", e.target.value)}
+    ></textarea>
   </label>
 {:else if action?.id === "run"}
   <label>
-    Program (full path or name)
-    <input value={action.params.program} onchange={(e) => set("program", e.target.value)} />
+    Program (name or full path)
+    <input
+      placeholder="notepad.exe"
+      value={action.params.program}
+      onchange={(e) => set("program", e.target.value.replace(/^"(.*)"$/, "$1"))}
+    />
   </label>
   <label>
-    Arguments (one per line)
+    Arguments, one per line
     <textarea
+      rows="2"
       value={(action.params.args ?? []).join("\n")}
       onchange={(e) => set("args", e.target.value.split("\n").filter(Boolean))}></textarea>
   </label>
 {:else if action?.id === "open"}
   <label>
-    URL or file path
-    <input value={action.params.target} onchange={(e) => set("target", e.target.value)} />
+    Address or file path
+    <input
+      placeholder="https://…"
+      value={action.params.target}
+      onchange={(e) => set("target", e.target.value.replace(/^"(.*)"$/, "$1"))}
+    />
   </label>
 {:else if action?.id === "media"}
   <label>
     Command
     <select value={action.params.command} onchange={(e) => set("command", e.target.value)}>
-      {#each Object.entries(MEDIA) as [id, title] (id)}
+      {#each Object.entries(MEDIA) as [id, { title }] (id)}
         <option value={id}>{title}</option>
       {/each}
     </select>
   </label>
 {:else if action?.id === "switch_profile"}
   <label>
-    Profile
+    Switch to
     <select value={action.params.profile} onchange={(e) => set("profile", e.target.value)}>
-      <option value="">Choose…</option>
+      <option value="">Choose a profile…</option>
       {#each Object.entries(profiles) as [id, profile] (id)}
         <option value={id}>{profile.name}</option>
       {/each}
@@ -90,18 +120,18 @@
   <label>
     Folder
     <select value={action.params.folder} onchange={(e) => set("folder", e.target.value)}>
-      <option value="">Choose…</option>
+      <option value="">Choose a folder…</option>
       {#each folders as folder (folder)}
         <option value={folder}>{folder}</option>
       {/each}
     </select>
   </label>
   {#if onnewfolder}
-    <button onclick={onnewfolder}>New folder</button>
+    <button onclick={onnewfolder}>Create new folder</button>
   {/if}
 {:else if action?.id === "sequence"}
   <label>
-    Delay between steps (ms)
+    Pause between steps (ms)
     <input
       type="number"
       min="0"
@@ -117,12 +147,36 @@
         {profiles}
         {folders}
         nested
-        onchange={(next) =>
-          set("steps", next ? action.params.steps.with(i, next) : action.params.steps.toSpliced(i, 1))}
+        onchange={(next) => set("steps", action.params.steps.with(i, next))}
       />
+      <button onclick={() => set("steps", action.params.steps.toSpliced(i, 1))}>Remove step</button>
     </fieldset>
   {/each}
   <button onclick={() => set("steps", [...action.params.steps, newAction("hotkey")])}>
     Add step
   </button>
 {/if}
+
+<style>
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.35rem;
+    margin-bottom: 1rem;
+  }
+  .tiles button {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    text-align: left;
+  }
+  .tiles .on {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  fieldset {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    margin: 0 0 0.75rem;
+  }
+</style>

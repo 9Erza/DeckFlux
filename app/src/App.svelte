@@ -2,8 +2,10 @@
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
-  import ActionFields from "./ActionFields.svelte";
-  import { ACTIONS, newAction } from "./actions.js";
+  import Deck from "./Deck.svelte";
+  import Icon from "./Icon.svelte";
+  import Inspector from "./Inspector.svelte";
+  import { newAction } from "./actions.js";
   import { readIcon, renderImage } from "./render.js";
 
   // Shown while no deck is connected, so profiles can still be edited.
@@ -13,29 +15,53 @@
 
   let config = $state.raw(null);
   let deck = $state.raw(null);
+  let loadError = $state("");
   let error = $state("");
   let folder = $state("root");
   let selected = $state("key:0");
+  let clipboard = $state.raw(null);
   let autostart = $state(false);
+  let confirming = $state("");
 
   let layout = $derived(deck ?? OFFLINE);
   let profile = $derived(config?.profiles[config.active_profile]);
   let controls = $derived(profile?.folders[folder] ?? {});
-  let binding = $derived(controls[selected] ?? {});
   let folders = $derived(Object.keys(profile?.folders ?? {}).filter((f) => f !== "root"));
 
-  const range = (n) => Array.from({ length: n }, (_, i) => i);
+  function screenSize(control, layout) {
+    if (control.startsWith("key:")) return layout.key_image;
+    if (control.startsWith("strip-tap:")) return layout.strip_image;
+    return null;
+  }
 
   async function refresh() {
     const state = await invoke("get_state");
     config = state.config;
     deck = state.deck;
-    error = state.load_error ?? "";
+    loadError = state.load_error ?? "";
     if (!config.profiles[config.active_profile]?.folders[folder]) folder = "root";
   }
 
+  /** Redraws screens saved by an older version of the renderer. */
+  async function redrawAll() {
+    const next = structuredClone(config);
+    let changed = false;
+    for (const p of Object.values(next.profiles))
+      for (const bindings of Object.values(p.folders))
+        for (const [control, b] of Object.entries(bindings)) {
+          const size = screenSize(control, layout);
+          if (!size) continue;
+          const image = await renderImage(b, size);
+          changed ||= image !== (b.image ?? undefined);
+          b.image = image;
+        }
+    if (changed) await save(next);
+  }
+
   $effect(() => {
-    refresh();
+    refresh()
+      .then(() => loadError || redrawAll())
+      .catch((e) => (error = String(e)));
     isEnabled().then((on) => (autostart = on));
     const unlisten = listen("changed", refresh);
     return () => unlisten.then((stop) => stop());
@@ -58,29 +84,32 @@
     return save(next);
   }
 
-  function titleOf(action) {
-    return action ? (ACTIONS[action.id]?.title ?? action.id) : "";
-  }
-
-  async function update(patch) {
-    const [name, control] = [folder, selected];
-    const next = { ...controls[control], ...patch };
-    const size = control.startsWith("strip-tap:")
-      ? layout.strip_image
-      : control.startsWith("key:")
-        ? layout.key_image
-        : null;
-    if (size) {
-      const label = next.label || (next.icon ? "" : titleOf(next.action));
-      next.image = await renderImage(next.icon, label, size);
-    }
+  /** Stores a binding, redrawing its screen; an empty one is removed. */
+  async function put(control, binding, name = folder) {
+    const next = { ...binding };
+    const size = screenSize(control, layout);
+    delete next.image;
+    if (size) next.image = await renderImage(next, size);
     await edit((_, p) => {
-      if (next.label || next.icon || next.action) p.folders[name][control] = next;
+      if (next.label || next.icon || next.color || next.action) p.folders[name][control] = next;
       else delete p.folders[name][control];
     });
   }
 
-  async function pickIcon(event) {
+  function update(patch) {
+    return put(selected, { ...controls[selected], ...patch }).catch((e) => (error = e.message));
+  }
+
+  /** Swaps two controls, so nothing is lost by dropping onto a used one. */
+  async function move(from, to) {
+    if (from === to || !controls[from]) return;
+    const [source, target, name] = [controls[from], controls[to], folder];
+    selected = to;
+    await put(to, source, name);
+    await put(from, target ?? {}, name);
+  }
+
+  async function pickFile(event) {
     const file = event.target.files[0];
     event.target.value = "";
     if (!file) return;
@@ -91,19 +120,46 @@
     }
   }
 
+  function copy() {
+    clipboard = controls[selected] ?? null;
+  }
+
+  function paste() {
+    if (clipboard) put(selected, clipboard);
+  }
+
+  function keydown(event) {
+    if (event.target.closest("input, textarea, select")) return;
+    const command = event.ctrlKey || event.metaKey;
+    if (command && event.key === "c") copy();
+    else if (command && event.key === "v") paste();
+    else if (event.key === "Delete") put(selected, {});
+  }
+
   async function newFolder() {
     let i = 1;
     while (profile.folders[`Folder ${i}`]) i++;
     const name = `Folder ${i}`;
-    const back = { action: newAction("back") };
-    back.image = await renderImage(undefined, "Back", layout.key_image);
-    await edit((_, p) => (p.folders[name] = { "key:0": back }));
-    await update({ action: { ...newAction("open_folder"), params: { folder: name } } });
+    const [control, from] = [selected, folder];
+    await edit((_, p) => (p.folders[name] = {}));
+    await put("key:0", { label: "Back", action: newAction("back") }, name);
+    const action = { ...newAction("open_folder"), params: { folder: name } };
+    await put(control, { ...config.profiles[config.active_profile].folders[from][control], action }, from);
+  }
+
+  /** The first click arms the button, the second one deletes. */
+  function confirmed(what) {
+    if (confirming !== what) {
+      confirming = what;
+      return false;
+    }
+    confirming = "";
+    return true;
   }
 
   function deleteFolder() {
+    if (!confirmed("folder")) return;
     const name = folder;
-    if (!confirm(`Delete "${name}" and everything in it?`)) return;
     folder = "root";
     edit((_, p) => {
       delete p.folders[name];
@@ -114,17 +170,20 @@
     });
   }
 
-  function addProfile() {
+  function addProfile(copyOf) {
     const id = crypto.randomUUID();
     folder = "root";
     edit((c) => {
-      c.profiles[id] = { name: `Profile ${Object.keys(c.profiles).length + 1}`, folders: { root: {} } };
+      const count = Object.keys(c.profiles).length + 1;
+      c.profiles[id] = copyOf
+        ? { ...structuredClone(copyOf), name: `${copyOf.name} copy` }
+        : { name: `Profile ${count}`, folders: { root: {} } };
       c.active_profile = id;
     });
   }
 
   function deleteProfile() {
-    if (!confirm(`Delete the profile "${profile.name}"?`)) return;
+    if (!confirmed("profile")) return;
     folder = "root";
     edit((c) => {
       delete c.profiles[c.active_profile];
@@ -142,29 +201,16 @@
   }
 </script>
 
-{#snippet slot(control, text, kind)}
-  {@const b = controls[control]}
-  <button
-    class={kind}
-    class:selected={selected === control}
-    aria-pressed={selected === control}
-    aria-label="{control}: {b?.label || titleOf(b?.action) || 'empty'}"
-    onclick={() => (selected = control)}
-  >
-    {#if b?.image}
-      <img src={b.image} alt="" />
-    {:else}
-      {b?.label || titleOf(b?.action) || text}
-    {/if}
-  </button>
-{/snippet}
+<svelte:window onkeydown={keydown} />
 
 {#if config}
-  <header>
-    <span class="status" class:on={deck}>{deck ? deck.name : "No deck connected"}</span>
-    <label>
-      Profile
+  <div class="app">
+    <header>
+      <strong>DeckFlux</strong>
+      <span class="status" class:on={deck}>{deck ? deck.name : "No deck connected"}</span>
+      <span class="space"></span>
       <select
+        aria-label="Profile"
         value={config.active_profile}
         onchange={(e) => {
           folder = "root";
@@ -175,187 +221,200 @@
           <option value={id}>{p.name}</option>
         {/each}
       </select>
-    </label>
-    <input
-      aria-label="Profile name"
-      value={profile.name}
-      onchange={(e) => edit((_, p) => (p.name = e.target.value || p.name))}
-    />
-    <button onclick={addProfile}>New profile</button>
-    <button disabled={Object.keys(config.profiles).length < 2} onclick={deleteProfile}>Delete</button>
-    <label>
-      Brightness
-      <input
-        type="range"
-        min="0"
-        max="100"
-        value={config.brightness}
-        onchange={(e) => edit((c) => (c.brightness = Number(e.target.value)))}
-      />
-    </label>
-    <label class="check">
-      <input type="checkbox" checked={autostart} onchange={toggleAutostart} /> Start with system
-    </label>
-  </header>
-
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
-
-  <main>
-    <section>
-      <nav>
-        <button disabled={folder === "root"} onclick={() => (folder = "root")}>Home</button>
-        {#each folders as name (name)}
-          <button class:selected={folder === name} onclick={() => (folder = name)}>{name}</button>
-        {/each}
-        {#if folder !== "root"}<button onclick={deleteFolder}>Delete folder</button>{/if}
-      </nav>
-
-      <div class="grid" style:--columns={layout.key_columns}>
-        {#each range(layout.keys) as i (i)}
-          {@render slot(`key:${i}`, "", "key")}
-        {/each}
-      </div>
-
-      <div class="grid" style:--columns={layout.knobs}>
-        {#if layout.strip_image}
-          {#each range(layout.knobs) as i (i)}
-            {@render slot(`strip-tap:${i}`, "Strip", "strip")}
-          {/each}
-        {/if}
-        {#each range(layout.knobs) as i (i)}
-          <div class="knob">
-            {@render slot(`knob-left:${i}`, "↺", "")}
-            {@render slot(`knob-press:${i}`, "●", "")}
-            {@render slot(`knob-right:${i}`, "↻", "")}
-          </div>
-        {/each}
-      </div>
-
-      {#if layout.strip_image}
-        <div class="grid" style:--columns={2}>
-          {@render slot("swipe-left", "← Swipe", "")}
-          {@render slot("swipe-right", "Swipe →", "")}
+      <details onfocusout={() => (confirming = "")}>
+        <summary aria-label="Profile options" title="Profile options">⋯</summary>
+        <div class="menu">
+          <label>
+            Profile name
+            <input
+              value={profile.name}
+              onchange={(e) => edit((_, p) => (p.name = e.target.value.trim() || p.name))}
+            />
+          </label>
+          <button onclick={() => addProfile()}>New profile</button>
+          <button onclick={() => addProfile(profile)}>Duplicate profile</button>
+          <button disabled={Object.keys(config.profiles).length < 2} onclick={deleteProfile}>
+            {confirming === "profile" ? "Click again to delete" : "Delete profile"}
+          </button>
         </div>
-      {/if}
-    </section>
+      </details>
+      <details>
+        <summary aria-label="Settings" title="Settings"><Icon name="settings" size={16} /></summary>
+        <div class="menu">
+          <label>
+            Deck brightness: {config.brightness}%
+            <input
+              type="range"
+              min="5"
+              max="100"
+              value={config.brightness}
+              onchange={(e) => edit((c) => (c.brightness = Number(e.target.value)))}
+            />
+          </label>
+          <label class="check">
+            <input type="checkbox" checked={autostart} onchange={toggleAutostart} />
+            Start with the system
+          </label>
+        </div>
+      </details>
+    </header>
+
+    <main>
+      {#if loadError || error}<p class="error" role="alert">{loadError || error}</p>{/if}
+      <nav aria-label="Folders">
+        <button class:on={folder === "root"} onclick={() => (folder = "root")}>
+          <Icon name="house" size={15} />Home
+        </button>
+        {#each folders as name (name)}
+          <button class:on={folder === name} onclick={() => (folder = name)}>
+            <Icon name="folder" size={15} />{name}
+          </button>
+        {/each}
+        {#if folder !== "root"}
+          <button onclick={deleteFolder} onblur={() => (confirming = "")}>
+            {confirming === "folder" ? "Click again to delete" : "Delete folder"}
+          </button>
+        {/if}
+      </nav>
+      <Deck
+        {layout}
+        {controls}
+        profiles={config.profiles}
+        {selected}
+        onselect={(control) => (selected = control)}
+        onmove={move}
+      />
+      <p class="hint">Drag to move or swap. Changes reach the deck immediately.</p>
+    </main>
 
     <aside aria-label="Selected control">
-      <h2>{selected}</h2>
-      {#if selected.startsWith("key:") || selected.startsWith("strip-tap:")}
-        <label>
-          Label
-          <input value={binding.label ?? ""} onchange={(e) => update({ label: e.target.value })} />
-        </label>
-        <label>Icon <input type="file" accept="image/*" onchange={pickIcon} /></label>
-        {#if binding.icon}
-          <button onclick={() => update({ icon: undefined })}>Remove icon</button>
-        {/if}
-      {/if}
-      <ActionFields
-        action={binding.action}
+      <Inspector
+        control={selected}
+        binding={controls[selected] ?? {}}
         profiles={config.profiles}
         {folders}
-        onchange={(action) => update({ action })}
+        canPaste={!!clipboard}
+        onupdate={update}
         onnewfolder={newFolder}
+        oncopy={copy}
+        onpaste={paste}
+        onclear={() => put(selected, {})}
+        onfile={pickFile}
       />
     </aside>
-  </main>
+  </div>
 {/if}
 
 <style>
-  :global(body) {
-    margin: 0;
-    padding: 1rem;
-    background: #111827;
-    color: #f1f5f9;
-    font: 14px system-ui, sans-serif;
+  .app {
+    display: grid;
+    grid-template: "header header" auto "main aside" minmax(0, 1fr) / minmax(0, 1fr) 320px;
+    height: 100vh;
   }
-  :global(input, select, textarea, button) {
-    font: inherit;
-    color: inherit;
-    background: #1f2937;
-    border: 1px solid #475569;
-    border-radius: 6px;
-    padding: 0.35rem 0.5rem;
-  }
-  :global(button) {
-    cursor: pointer;
-  }
-  :global(button:disabled) {
-    opacity: 0.4;
-    cursor: default;
-  }
-  :global(:focus-visible) {
-    outline: 2px solid #38bdf8;
-  }
-  :global(aside label) {
+  header {
+    grid-area: header;
     display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-    margin-bottom: 0.75rem;
-  }
-  :global(fieldset) {
-    border: 1px solid #334155;
-    margin: 0 0 0.75rem;
-  }
-  header,
-  nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
     align-items: center;
-    margin-bottom: 1rem;
+    gap: 0.6rem;
+    padding: 0.6rem 1rem;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+  }
+  strong {
+    font-size: 15px;
+  }
+  .status {
+    border: 1px solid var(--line);
+    border-radius: 99px;
+    padding: 0.15rem 0.7rem;
+    color: var(--muted);
   }
   .status::before {
     content: "○ ";
+  }
+  .status.on {
+    color: var(--text);
   }
   .status.on::before {
     content: "● ";
     color: #4ade80;
   }
-  .error {
-    color: #fca5a5;
+  .space {
+    flex: 1;
+  }
+  details {
+    position: relative;
+  }
+  summary {
+    list-style: none;
+    cursor: pointer;
+    min-width: 2.2rem;
+    height: 2.2rem;
+    display: grid;
+    place-items: center;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--control);
+  }
+  .menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 1;
+    width: 230px;
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: 0 12px 32px #000a;
+  }
+  .menu label {
+    margin: 0 0 0.3rem;
+  }
+  .menu .check {
+    flex-direction: row;
+    align-items: center;
   }
   main {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 18rem;
-    gap: 1.5rem;
+    grid-area: main;
+    overflow: auto;
+    padding: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.9rem;
   }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
-    gap: 0.6rem;
-    margin-bottom: 0.6rem;
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    width: min(100%, 580px);
   }
-  .key {
-    aspect-ratio: 1;
+  nav button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
   }
-  .strip {
-    aspect-ratio: 176 / 112;
+  nav .on {
+    border-color: var(--accent);
+    background: var(--accent-soft);
   }
-  .key,
-  .strip {
-    background: #000;
-    padding: 0;
-    overflow: hidden;
+  .hint {
+    color: var(--muted);
+    margin: 0;
   }
-  img {
-    width: 100%;
-    height: 100%;
-    display: block;
+  .error {
+    color: #fca5a5;
+    margin: 0;
   }
-  .knob {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 2px;
-  }
-  .knob button {
-    padding: 0.35rem 0;
-    overflow: hidden;
-    white-space: nowrap;
-  }
-  .selected {
-    border-color: #38bdf8;
-    box-shadow: 0 0 0 2px #38bdf8;
+  aside {
+    grid-area: aside;
+    overflow: auto;
+    padding: 1.1rem;
+    background: var(--panel);
+    border-left: 1px solid var(--line);
   }
 </style>

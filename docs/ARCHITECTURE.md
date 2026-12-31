@@ -17,6 +17,8 @@ The core imports no Tauri, operating system or HID library.
 - **The window renders key images** (icon and label) and stores them in the configuration
   as PNG data URLs. The device loop only rotates and sends them, so it needs no font
   rendering and works while the window is closed.
+- **Built-in icons are [Lucide](https://lucide.dev) (ISC)**, bundled from `lucide-static` and
+  stored in the configuration as `lucide:<name>`.
 - **Closing the window destroys the webview.** The device loop keeps running in the tray.
 - The configuration is `config.json` in the Tauri application config directory. A file
   that cannot be read, or has a newer version, is never overwritten.

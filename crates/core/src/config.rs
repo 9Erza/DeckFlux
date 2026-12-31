@@ -15,6 +15,9 @@ pub struct Binding {
     pub label: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    /// Background colour of the screen, as `#rrggbb`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     /// The finished screen image (icon and label) as a PNG data URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
