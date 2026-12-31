@@ -654,6 +654,7 @@
               onchange={(e) => setHome({ token: e.target.value.trim() })}
             />
           </label>
+          <button onclick={() => invoke("open_logs")}>{t("app.openLogs")}</button>
           <button onclick={exportProfiles}>{t("app.export")}</button>
           <button onclick={chooseImport}>{t("app.import")}</button>
           <button title={t("app.updateHint")} onclick={checkUpdate}>{t("app.checkUpdate")}</button>

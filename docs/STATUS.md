@@ -35,9 +35,8 @@ AKP05E and the computer:
 
 ## Before a public release
 
-- The OBS password and the Home Assistant token are stored in `config.json` in plain text; move
-  them to Windows Credential Manager and the macOS Keychain.
-- The windowed build loses what is printed to stderr; write a log file.
+- Check on Windows that an OBS password or Home Assistant token entered before moves to
+  Credential Manager (entries named `DeckFlux`), and that OBS and Home Assistant still work.
 
 ## Ideas for next time
 

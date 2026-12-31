@@ -250,6 +250,7 @@
   "app.pageNumber": "Strona {n}",
   "app.newPage": "+ Strona",
   "app.newPageHint": "Przesunięcie po pasku zmienia strony",
+  "app.openLogs": "Otwórz folder z logami",
   "app.export": "Eksportuj profile…",
   "app.import": "Importuj profile…",
   "import.title": "Zaimportować te profile?",

@@ -42,8 +42,7 @@ The core imports no Tauri, operating system or HID library.
   background; the device loop writes the value on it with a system font (`ab_glyph`), so it
   works with the window closed. Only screens that changed are sent.
 - **OBS control is built in** (obs-websocket 5, in the platform layer): one short connection per
-  press, to this computer only. Its password is stored as plain text in the configuration, as
-  OBS stores it. Tested against a stand-in server, not yet against OBS itself.
+  press, to this computer only. Tested against a stand-in server, not yet against OBS itself.
 - **A locked computer turns the deck dark** and ignores its keys; after sleep every screen is
   drawn again. Lock detection is Windows only.
 - **A knob that changes a volume shows it** as a bar on the strip zone above, read once a second
@@ -53,8 +52,14 @@ The core imports no Tauri, operating system or HID library.
   the first change of a day; the ten newest are kept.
 - **Sounds are decoded and played with `rodio`** (MIT/Apache) on a thread that ends with the
   sound, so nothing is loaded while idle. **Home Assistant** is called over its REST API; its
-  token is stored as plain text, never exported, and never follows a redirect.
+  token is never exported and never follows a redirect.
 - **Ready-made buttons are data** (`app/src/presets.js`), built from the ordinary actions.
+- **The OBS password and the Home Assistant token live in the system's credential store**
+  (Credential Manager, Keychain; crate `keyring`, MIT/Apache), not in `config.json`. A file
+  from an earlier version is moved over at start and its backups are cleaned. Where the store
+  refuses, they stay in the file.
+- **A log file** (`deckflux.log` in Tauri's log directory, at most two of 256 KB) records
+  starts, deck errors, failed actions and panics. Settings has a button that opens it.
 - **Closing the window destroys the webview.** The device loop keeps running in the tray.
 - The configuration is `config.json` in the Tauri application config directory. A file
   that cannot be read, or has a newer version, is never overwritten.

@@ -12,6 +12,8 @@ const FONTS: &[&str] = &[
     "C:\\Windows\\Fonts\\segoeuib.ttf",
     "C:\\Windows\\Fonts\\arialbd.ttf",
     "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
+    // Not a target yet; this lets the tests run there.
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
 ];
 
 fn font() -> Option<&'static FontVec> {

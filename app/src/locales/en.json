@@ -250,6 +250,7 @@
   "app.pageNumber": "Page {n}",
   "app.newPage": "+ Page",
   "app.newPageHint": "Swiping the strip turns the pages",
+  "app.openLogs": "Open the log folder",
   "app.export": "Export profiles…",
   "app.import": "Import profiles…",
   "import.title": "Import these profiles?",

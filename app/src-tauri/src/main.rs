@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod i18n;
+mod log;
 mod runtime;
+mod secrets;
 mod tile;
 
 use std::{
@@ -64,6 +66,15 @@ impl TrayItems {
 #[derive(Clone)]
 pub struct App(Arc<Mutex<Shared>>);
 
+impl Shared {
+    /// Writes the configuration, its secrets going to the system's store.
+    /// `before` is what it replaces.
+    pub fn save(&self, before: &Config) -> Result<(), String> {
+        let disk = secrets::stash(self.engine.config(), before, &secrets::System);
+        disk.save(&self.path).map_err(|e| e.to_string())
+    }
+}
+
 impl App {
     pub fn lock(&self) -> MutexGuard<'_, Shared> {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
@@ -120,10 +131,11 @@ fn save_config(
     }
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
     if let Err(e) = Config::back_up(&shared.path, &today, 10) {
-        eprintln!("cannot back up the configuration: {e}");
+        log::line(&format!("cannot back up the configuration: {e}"));
     }
-    config.save(&shared.path).map_err(|e| e.to_string())?;
+    let before = shared.engine.config().clone();
     shared.engine.set_config(config);
+    shared.save(&before)?;
     shared.first_run = false;
     shared.revision += 1;
     Ok(())
@@ -143,7 +155,7 @@ fn select_deck(app: State<'_, App>, id: String) -> Result<(), String> {
     let mut shared = app.lock();
     shared.engine.select_deck(&id);
     if shared.load_error.is_none() {
-        shared.engine.config().save(&shared.path).map_err(|e| e.to_string())?;
+        shared.save(shared.engine.config())?;
     }
     Ok(())
 }
@@ -216,6 +228,14 @@ fn list_plugins(app: State<'_, App>) -> Vec<deckflux_platform::Plugin> {
     deckflux_platform::plugins(&folder)
 }
 
+/// Shows the folder with the log file.
+#[tauri::command]
+fn open_logs(app: AppHandle) -> Result<(), String> {
+    let folder = app.path().app_log_dir().map_err(|e| e.to_string())?;
+    let action = deckflux_core::Action::Open { target: folder.display().to_string() };
+    deckflux_platform::execute(&action).map_err(|e| e.to_string())
+}
+
 /// Creates the plugins folder if needed and shows it.
 #[tauri::command]
 fn open_plugins(app: State<'_, App>) -> Result<(), String> {
@@ -236,7 +256,7 @@ fn show_window(app: &AppHandle) {
         return;
     };
     if let Err(e) = WebviewWindowBuilder::from_config(app, config).and_then(|w| w.build()) {
-        eprintln!("cannot open the window: {e}");
+        log::line(&format!("cannot open the window: {e}"));
     }
 }
 
@@ -262,13 +282,32 @@ fn main() {
             open_releases,
             sound_devices,
             list_plugins,
-            open_plugins
+            open_plugins,
+            open_logs
         ])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("config.json");
+            log::start(&app.path().app_log_dir()?);
+            log::line(&format!("DeckFlux {} started", env!("CARGO_PKG_VERSION")));
             let (config, load_error) = match Config::load(&path) {
-                Ok(config) => (config, None),
-                Err(e) => (Config::default(), Some(format!("{}: {e}", path.display()))),
+                Ok(mut config) => {
+                    // A file from an earlier version still holds its secrets.
+                    if secrets::restore(&mut config, &secrets::System) {
+                        let disk = secrets::stash(&config, &config, &secrets::System);
+                        if disk != config {
+                            match disk.save(&path) {
+                                Ok(()) => secrets::scrub(&path.with_file_name("backups")),
+                                Err(e) => log::line(&format!("cannot save: {e}")),
+                            }
+                        }
+                    }
+                    (config, None)
+                }
+                Err(e) => {
+                    let error = format!("{}: {e}", path.display());
+                    log::line(&error);
+                    (Config::default(), Some(error))
+                }
             };
             let language = config.language.clone();
             let first_run = !path.exists();

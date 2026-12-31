@@ -69,7 +69,7 @@ fn watch<D: Deck, F: Future<Output = Result<Option<D>, DeviceError>>>(
                         let id = deck.descriptor().id;
                         report::<D>(&app, &handle, None);
                         if let Err(e) = serve(deck, &handle, &app, &actions).await {
-                            eprintln!("deck disconnected: {e}");
+                            crate::log::line(&format!("deck disconnected: {e}"));
                         }
                         app.lock().decks.remove(id);
                         let _ = handle.emit("changed", ());
@@ -94,7 +94,7 @@ fn report<D>(app: &App, handle: &AppHandle, error: Option<String>) {
         } else {
             match error {
                 Some(e) => {
-                    eprintln!("cannot open the deck: {e}");
+                    crate::log::line(&format!("cannot open the deck: {e}"));
                     shared.deck_errors.insert(kind, e);
                 }
                 None => {
@@ -142,6 +142,7 @@ fn run(batch: Actions, servers: &Servers, window: &AppHandle) {
             other => deckflux_platform::execute(other),
         };
         if let Err(e) = result {
+            crate::log::line(&format!("action failed: {e}"));
             // The window shows it, if it is open.
             let _ = window.emit("action-failed", e.to_string());
         }
@@ -504,6 +505,7 @@ fn act(
 ) {
     let (batch, servers, changed) = {
         let mut shared = app.lock();
+        let before = shared.engine.config().clone();
         let (batch, changed, save) = shared.engine.on_deck(deck, |engine| {
             let profile = engine.config().active_profile.clone();
             let before = engine.visible().cloned();
@@ -514,8 +516,8 @@ fn act(
             let changed = switched || dimmed || before.as_ref() != engine.visible();
             (batch, changed, switched || dimmed)
         });
-        if save && let Err(e) = shared.engine.config().save(&shared.path) {
-            eprintln!("{e}");
+        if save && let Err(e) = shared.save(&before) {
+            crate::log::line(&e);
         }
         shared.revision += u64::from(changed);
         let servers = Servers::of(shared.engine.config(), &shared.path);
