@@ -3,6 +3,9 @@ export const ACTIONS = {
   hotkey: { title: "Hotkey", icon: "keyboard", params: () => ({ keys: [] }) },
   text: { title: "Type text", icon: "type", params: () => ({ text: "" }) },
   media: { title: "Media", icon: "play", params: () => ({ command: "play_pause" }) },
+  system: { title: "System", icon: "monitor", params: () => ({ command: "screenshot" }) },
+  mouse: { title: "Mouse", icon: "mouse", params: () => ({ command: "scroll_down" }) },
+  brightness: { title: "Deck light", icon: "sun", params: () => ({ step: 10 }) },
   run: { title: "Program", icon: "app-window", params: () => ({ program: "", args: [] }) },
   open: { title: "Website or file", icon: "globe", params: () => ({ target: "" }) },
   open_folder: { title: "Folder", icon: "folder", params: () => ({ folder: "" }) },
@@ -22,6 +25,35 @@ export const MEDIA = {
   mute: { title: "Mute", icon: "mute" },
 };
 
+/** Commands of the `mouse` and `system` actions. */
+export const COMMANDS = {
+  mouse: {
+    left_click: { title: "Left click", icon: "mouse" },
+    right_click: { title: "Right click", icon: "mouse" },
+    middle_click: { title: "Middle click", icon: "mouse" },
+    double_click: { title: "Double click", icon: "mouse" },
+    scroll_up: { title: "Scroll up", icon: "mouse" },
+    scroll_down: { title: "Scroll down", icon: "mouse" },
+    scroll_left: { title: "Scroll left", icon: "mouse" },
+    scroll_right: { title: "Scroll right", icon: "mouse" },
+  },
+  system: {
+    screenshot: { title: "Screenshot", icon: "camera" },
+    lock: { title: "Lock screen", icon: "lock" },
+    show_desktop: { title: "Show desktop", icon: "monitor" },
+    task_manager: { title: "Task manager", icon: "list-ordered" },
+    calculator: { title: "Calculator", icon: "calculator" },
+    file_manager: { title: "File manager", icon: "folder" },
+  },
+};
+
+/** Ready-made shortcuts; on macOS `ctrl` becomes `meta`. */
+export const SHORTCUTS = {
+  Copy: "ctrl+c", Paste: "ctrl+v", Cut: "ctrl+x", Undo: "ctrl+z", Redo: "ctrl+y",
+  Save: "ctrl+s", "Select all": "ctrl+a", Find: "ctrl+f", "New tab": "ctrl+t",
+  "Close tab": "ctrl+w", "Reopen tab": "ctrl+shift+t", Refresh: "f5", "Full screen": "f11",
+};
+
 export function newAction(id) {
   return { id, version: 1, params: ACTIONS[id].params() };
 }
@@ -29,8 +61,8 @@ export function newAction(id) {
 /** The icon a key gets when the user has not chosen one. */
 export function defaultIcon(action) {
   if (!action) return undefined;
-  const name =
-    action.id === "media" ? MEDIA[action.params?.command]?.icon : ACTIONS[action.id]?.icon;
+  const commands = action.id === "media" ? MEDIA : COMMANDS[action.id];
+  const name = commands?.[action.params?.command]?.icon ?? ACTIONS[action.id]?.icon;
   return name && `lucide:${name}`;
 }
 
@@ -46,6 +78,11 @@ export function summary(action, profiles = {}) {
       return p.text || fallback;
     case "media":
       return MEDIA[p.command]?.title ?? fallback;
+    case "mouse":
+    case "system":
+      return COMMANDS[action.id][p.command]?.title ?? fallback;
+    case "brightness":
+      return p.step < 0 ? "Dimmer" : "Brighter";
     case "run":
       return p.program?.split(/[\\/]/).pop() || fallback;
     case "open":

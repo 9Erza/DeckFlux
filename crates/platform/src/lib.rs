@@ -2,8 +2,8 @@
 
 use std::{process::Command, thread};
 
-use deckflux_core::{Action, Media};
-use enigo::{Direction, Enigo, Key, Keyboard, Settings};
+use deckflux_core::{Action, Media, Mouse, System};
+use enigo::{Axis, Button, Direction, Enigo, Key, Keyboard, Mouse as _, Settings};
 
 pub type ExecuteError = Box<dyn std::error::Error + Send + Sync>;
 
@@ -13,19 +13,73 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         Action::Hotkey { keys } => hotkey(keys)?,
         Action::Text { text } => enigo()?.text(text)?,
         Action::Media { command } => enigo()?.key(media_key(*command), Direction::Click)?,
-        Action::Run { program, args } => {
-            let mut child = Command::new(program).args(args).spawn()?;
-            // Reap the process when it exits, so macOS keeps no zombie around.
-            thread::spawn(move || child.wait());
-        }
+        Action::Run { program, args } => spawn(program, args)?,
+        Action::Mouse { command } => mouse(*command)?,
+        Action::System { command } => system(*command)?,
         Action::Open { target } => open::that_detached(target)?,
         Action::SwitchProfile { .. }
         | Action::OpenFolder { .. }
         | Action::Back
         | Action::Wait { .. }
+        | Action::Brightness { .. }
         | Action::Sequence { .. } => {}
     }
     Ok(())
+}
+
+fn spawn<S: AsRef<std::ffi::OsStr>>(program: &str, args: &[S]) -> Result<(), ExecuteError> {
+    let mut child = Command::new(program).args(args).spawn()?;
+    // Reap the process when it exits, so macOS keeps no zombie around.
+    thread::spawn(move || child.wait());
+    Ok(())
+}
+
+fn mouse(command: Mouse) -> Result<(), ExecuteError> {
+    let mut enigo = enigo()?;
+    match command {
+        Mouse::LeftClick => enigo.button(Button::Left, Direction::Click)?,
+        Mouse::MiddleClick => enigo.button(Button::Middle, Direction::Click)?,
+        Mouse::RightClick => enigo.button(Button::Right, Direction::Click)?,
+        Mouse::DoubleClick => {
+            enigo.button(Button::Left, Direction::Click)?;
+            enigo.button(Button::Left, Direction::Click)?;
+        }
+        Mouse::ScrollUp => enigo.scroll(-3, Axis::Vertical)?,
+        Mouse::ScrollDown => enigo.scroll(3, Axis::Vertical)?,
+        Mouse::ScrollLeft => enigo.scroll(-3, Axis::Horizontal)?,
+        Mouse::ScrollRight => enigo.scroll(3, Axis::Horizontal)?,
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn system(command: System) -> Result<(), ExecuteError> {
+    match command {
+        // Windows ignores a simulated Win+L.
+        System::Lock => spawn("rundll32.exe", &["user32.dll,LockWorkStation"]),
+        System::Screenshot => hotkey(&["meta", "shift", "s"].map(String::from)),
+        System::ShowDesktop => hotkey(&["meta", "d"].map(String::from)),
+        System::TaskManager => hotkey(&["ctrl", "shift", "esc"].map(String::from)),
+        System::Calculator => spawn("calc.exe", &[] as &[&str]),
+        System::FileManager => spawn("explorer.exe", &[] as &[&str]),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn system(command: System) -> Result<(), ExecuteError> {
+    match command {
+        System::Lock => spawn("pmset", &["displaysleepnow"]),
+        System::Screenshot => hotkey(&["meta", "shift", "4"].map(String::from)),
+        System::ShowDesktop => spawn("open", &["-a", "Mission Control", "--args", "1"]),
+        System::TaskManager => spawn("open", &["-a", "Activity Monitor"]),
+        System::Calculator => spawn("open", &["-a", "Calculator"]),
+        System::FileManager => spawn("open", &["-a", "Finder"]),
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn system(command: System) -> Result<(), ExecuteError> {
+    Err(format!("{command:?} is not supported on this system yet").into())
 }
 
 fn enigo() -> Result<Enigo, ExecuteError> {

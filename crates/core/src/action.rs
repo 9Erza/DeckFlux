@@ -34,6 +34,16 @@ pub enum Action {
     Media {
         command: Media,
     },
+    Mouse {
+        command: Mouse,
+    },
+    System {
+        command: System,
+    },
+    /// Makes the deck brighter or dimmer by `step` percent.
+    Brightness {
+        step: i8,
+    },
     SwitchProfile {
         profile: String,
     },
@@ -61,6 +71,31 @@ pub enum Media {
     VolumeUp,
     VolumeDown,
     Mute,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Mouse {
+    LeftClick,
+    MiddleClick,
+    RightClick,
+    DoubleClick,
+    ScrollUp,
+    ScrollDown,
+    ScrollLeft,
+    ScrollRight,
+}
+
+/// Things every desktop system can do, each in its own way.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum System {
+    Lock,
+    Screenshot,
+    ShowDesktop,
+    TaskManager,
+    Calculator,
+    FileManager,
 }
 
 impl ActionRef {

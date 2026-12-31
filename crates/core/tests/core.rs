@@ -47,6 +47,23 @@ fn a_held_key_runs_its_second_action_instead() {
 }
 
 #[test]
+fn a_new_installation_links_to_the_author_and_brightness_stays_visible() {
+    let mut config = Config::default();
+    let support = &config.profiles["default"].folders[ROOT_FOLDER][&Control::Key(9)];
+    assert!(support.action.as_ref().unwrap().resolve().is_some());
+
+    bind(
+        &mut config,
+        ROOT_FOLDER,
+        Control::KnobLeft(1),
+        action("brightness", json!({"step": -100})),
+    );
+    let mut engine = Engine::new(config);
+    assert!(press(&mut engine, Control::KnobLeft(1)).is_empty());
+    assert_eq!(engine.config().brightness, 5);
+}
+
+#[test]
 fn folders_and_sequences() {
     let mut config = Config::default();
     let folder = action("open_folder", json!({ "folder": "media" }));

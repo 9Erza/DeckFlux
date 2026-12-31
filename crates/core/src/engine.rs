@@ -111,6 +111,11 @@ impl Engine {
             Action::Back => {
                 self.folders.pop();
             }
+            Action::Brightness { step } => {
+                // Never fully dark, or the deck looks broken.
+                let next = i16::from(self.config.brightness) + i16::from(step);
+                self.config.brightness = next.clamp(5, 100) as u8;
+            }
             Action::Sequence { steps, delay_ms } => {
                 for (i, step) in steps.iter().enumerate() {
                     if let Some(action) = step.resolve() {

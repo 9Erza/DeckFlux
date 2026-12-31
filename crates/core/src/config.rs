@@ -1,6 +1,7 @@
 use std::{collections::BTreeMap, fmt, fs, io, io::Write, path::Path};
 
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use crate::{ActionRef, Control};
 
@@ -52,7 +53,7 @@ impl Default for Config {
     fn default() -> Self {
         let profile = Profile {
             name: "Default".into(),
-            folders: BTreeMap::from([(ROOT_FOLDER.into(), Controls::new())]),
+            folders: BTreeMap::from([(ROOT_FOLDER.into(), starter_controls())]),
         };
         Self {
             version: VERSION,
@@ -61,6 +62,24 @@ impl Default for Config {
             profiles: BTreeMap::from([("default".into(), profile)]),
         }
     }
+}
+
+/// What a new installation shows: a link to support the author on the last key,
+/// which the user can change or remove like any other.
+fn starter_controls() -> Controls {
+    let support = Binding {
+        label: "Buy me a coffee".into(),
+        icon: Some("lucide:buymeacoffee".into()),
+        color: Some("#ffdd00".into()),
+        style: Some(json!({ "text_color": "#000000", "icon_color": "#000000" })),
+        action: Some(ActionRef {
+            id: "open".into(),
+            version: 1,
+            params: json!({ "target": "https://buymeacoffee.com/9erza" }),
+        }),
+        ..Binding::default()
+    };
+    Controls::from([(Control::Key(9), support)])
 }
 
 #[derive(Debug)]

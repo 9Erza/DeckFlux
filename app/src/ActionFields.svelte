@@ -1,6 +1,6 @@
 <script>
   import { open } from "@tauri-apps/plugin-dialog";
-  import { ACTIONS, MEDIA, hotkeyFrom, newAction } from "./actions.js";
+  import { ACTIONS, COMMANDS, MEDIA, SHORTCUTS, hotkeyFrom, newAction } from "./actions.js";
   import ActionFields from "./ActionFields.svelte";
   import Icon from "./Icon.svelte";
 
@@ -24,6 +24,12 @@
     const steps = [...action.params.steps];
     [steps[i], steps[j]] = [steps[j], steps[i]];
     set("steps", steps);
+  }
+
+  const mac = navigator.userAgent.includes("Mac");
+
+  function preset(shortcut) {
+    if (shortcut) set("keys", (mac ? shortcut.replace("ctrl", "meta") : shortcut).split("+"));
   }
 
   function pick(id) {
@@ -61,6 +67,15 @@
 {/if}
 
 {#if action?.id === "hotkey"}
+  <label>
+    Common shortcuts
+    <select onchange={(e) => preset(e.target.value)}>
+      <option value="">Choose…</option>
+      {#each Object.entries(SHORTCUTS) as [title, keys] (title)}
+        <option value={keys}>{title}</option>
+      {/each}
+    </select>
+  </label>
   <label>
     Shortcut
     <input
@@ -111,6 +126,23 @@
     />
   </label>
   <button class="browse" onclick={() => browse("target")}>Choose a file…</button>
+{:else if action?.id === "mouse" || action?.id === "system"}
+  <label>
+    Command
+    <select value={action.params.command} onchange={(e) => set("command", e.target.value)}>
+      {#each Object.entries(COMMANDS[action.id]) as [id, { title }] (id)}
+        <option value={id}>{title}</option>
+      {/each}
+    </select>
+  </label>
+{:else if action?.id === "brightness"}
+  <label>
+    Change
+    <select value={String(action.params.step)} onchange={(e) => set("step", Number(e.target.value))}>
+      <option value="10">Brighter</option>
+      <option value="-10">Dimmer</option>
+    </select>
+  </label>
 {:else if action?.id === "wait"}
   <label>
     Milliseconds

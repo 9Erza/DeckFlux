@@ -122,12 +122,16 @@ fn act(
         let mut shared = app.lock();
         let profile = shared.engine.config().active_profile.clone();
         let before = shared.engine.visible().cloned();
+        let brightness = shared.engine.config().brightness;
         let batch = react(&mut shared.engine);
         let switched = profile != shared.engine.config().active_profile;
-        if switched && let Err(e) = shared.engine.config().save(&shared.path) {
+        let dimmed = brightness != shared.engine.config().brightness;
+        if (switched || dimmed)
+            && let Err(e) = shared.engine.config().save(&shared.path)
+        {
             eprintln!("{e}");
         }
-        let changed = switched || before.as_ref() != shared.engine.visible();
+        let changed = switched || dimmed || before.as_ref() != shared.engine.visible();
         shared.dirty |= changed;
         (batch, changed)
     };
