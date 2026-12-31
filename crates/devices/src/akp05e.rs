@@ -21,12 +21,14 @@ use crate::{Deck, Descriptor, DeviceError, Input, Screen};
 const QUERY: DeviceQuery = DeviceQuery::new(0xFFA0, 1, 0x0300, 0x3004);
 
 const DESCRIPTOR: Descriptor = Descriptor {
+    id: "akp05e",
     name: "AJAZZ AKP05E",
     keys: 10,
     key_columns: 5,
     knobs: 4,
     key_image: (120, 120),
     strip_image: Some((176, 112)),
+    holds: true,
 };
 
 /// Raw input of the last reads. mirajazz only passes a plain function pointer to

@@ -23,7 +23,7 @@ This is a personal, non-commercial project, developed in the open for everyday u
 
 ## What works today
 
-On Windows, with the AJAZZ AKP05E:
+On Windows, with the AJAZZ AKP05E (several decks can be connected, each with its own profile):
 
 - Keys, knobs, the touch strip and swipes, with further actions for holding a key or pressing it twice.
 - Hotkeys, text, media keys, programs, websites, mouse and system actions, sequences, A/B toggles and webhooks.
@@ -49,7 +49,7 @@ The application is built with a Rust core and a Tauri 2 and Svelte 5 interface. 
 
 ## Compatibility
 
-Only the AJAZZ AKP05E on Windows 11 has been tested. See [docs/DEVICES.md](docs/DEVICES.md).
+Only the AJAZZ AKP05E on Windows 11 has been tested by hand. The FHOU 15-key deck (a Mirabox 293S clone) has a driver that still waits for that test. See [docs/DEVICES.md](docs/DEVICES.md).
 
 The project was initially motivated by an **AJAZZ AKP05E** and an **FHOU-branded 15-key macro deck**. Support for any specific model is not confirmed. Product names alone do not guarantee compatibility, because revisions may use different USB identifiers or protocols. A compatibility matrix will be added when actual test results are available.
 

@@ -252,3 +252,26 @@ fn tells_one_press_from_two() {
     assert_eq!(single, [Action::Media { command: Media::Next }]);
     assert!(!engine.pending());
 }
+
+#[test]
+fn each_deck_keeps_its_own_profile() {
+    let mut config = Config::default();
+    let work = config.profiles["default"].clone();
+    config.profiles.insert("work".into(), work);
+    let mut engine = Engine::new(config);
+
+    engine.select_deck("one");
+    engine.select_deck("two");
+    assert_eq!(engine.config().active_profile, "default");
+    let mut config = engine.config().clone();
+    config.active_profile = "work".into();
+    engine.set_config(config);
+
+    assert_eq!(engine.on_deck("one", |e| e.config().active_profile.clone()), "default");
+    // Looking at another deck changes nothing.
+    assert_eq!(engine.config().deck.as_deref(), Some("two"));
+    assert_eq!(engine.config().active_profile, "work");
+    engine.select_deck("one");
+    assert_eq!(engine.config().active_profile, "default");
+    assert_eq!(engine.config().decks["two"], "work");
+}

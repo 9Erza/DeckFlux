@@ -92,6 +92,12 @@ pub struct Config {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home_assistant: Option<HomeAssistantServer>,
     pub active_profile: String,
+    /// The deck that `active_profile` is on, once one has been connected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deck: Option<String>,
+    /// The profiles chosen on the other decks, by deck id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub decks: BTreeMap<String, String>,
     /// Profile id to profile.
     pub profiles: BTreeMap<String, Profile>,
 }
@@ -111,6 +117,8 @@ impl Default for Config {
             obs: None,
             home_assistant: None,
             active_profile: "default".into(),
+            deck: None,
+            decks: BTreeMap::new(),
             profiles: BTreeMap::from([("default".into(), profile)]),
         }
     }

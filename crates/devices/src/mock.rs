@@ -7,12 +7,14 @@ use image::DynamicImage;
 use crate::{Deck, Descriptor, DeviceError, Input, Screen};
 
 const DESCRIPTOR: Descriptor = Descriptor {
+    id: "mock",
     name: "Mock deck",
     keys: 15,
     key_columns: 5,
     knobs: 0,
     key_image: (72, 72),
     strip_image: None,
+    holds: true,
 };
 
 #[derive(Default)]

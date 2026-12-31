@@ -2,6 +2,7 @@
 
 use std::{
     collections::BTreeMap,
+    future::Future,
     path::{Path, PathBuf},
     sync::mpsc::{Sender, channel},
     thread,
@@ -12,7 +13,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use deckflux_core::{
     Action, Actions, Config, Control, Engine, HomeAssistantServer, ObsServer, Stat, Tile,
 };
-use deckflux_devices::{Deck, DeviceError, Screen, akp05e::Akp05e};
+use deckflux_devices::{Deck, DeviceError, Screen, akp05e::Akp05e, hsv293s::Hsv293s};
 use image::DynamicImage;
 use tauri::{AppHandle, Emitter};
 
@@ -38,31 +39,68 @@ pub fn start(handle: AppHandle, app: App) {
             }
         }
     });
+    // Each model of deck has its own thread, so none waits for another.
+    watch(Akp05e::open, handle.clone(), app.clone(), actions.clone());
+    watch(Hsv293s::open, handle, app, actions);
+}
+
+/// Serves a kind of deck whenever one is plugged in.
+fn watch<D: Deck, F: Future<Output = Result<Option<D>, DeviceError>>>(
+    open: impl Fn() -> F + Send + 'static,
+    handle: AppHandle,
+    app: App,
+    actions: Sender<(Actions, Servers)>,
+) {
     thread::spawn(move || {
-        let tokio = tokio::runtime::Runtime::new().expect("cannot start the device runtime");
+        let tokio = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("cannot start the device runtime");
         tokio.block_on(async {
             loop {
-                let found = Akp05e::open().await;
-                // Most often another program, such as the maker's, has the deck.
-                let error = found.as_ref().err().map(ToString::to_string);
-                if app.lock().deck_error != error {
-                    if let Some(e) = &error {
-                        eprintln!("cannot open the deck: {e}");
+                match open().await {
+                    Ok(Some(deck)) => {
+                        let id = deck.descriptor().id;
+                        report::<D>(&app, &handle, None);
+                        if let Err(e) = serve(deck, &handle, &app, &actions).await {
+                            eprintln!("deck disconnected: {e}");
+                        }
+                        app.lock().decks.remove(id);
+                        let _ = handle.emit("changed", ());
                     }
-                    app.lock().deck_error = error;
-                    let _ = handle.emit("changed", ());
-                }
-                if let Ok(Some(deck)) = found {
-                    if let Err(e) = serve(deck, &handle, &app, &actions).await {
-                        eprintln!("deck disconnected: {e}");
-                    }
-                    app.lock().deck = None;
-                    let _ = handle.emit("changed", ());
+                    Ok(None) => report::<D>(&app, &handle, None),
+                    // Most often another program, such as the maker's, has the deck.
+                    Err(e) => report::<D>(&app, &handle, Some(e.to_string())),
                 }
                 tokio::time::sleep(Duration::from_secs(2)).await;
             }
         });
     });
+}
+
+/// Keeps what the window says about a deck that cannot be opened up to date.
+fn report<D>(app: &App, handle: &AppHandle, error: Option<String>) {
+    let kind = std::any::type_name::<D>();
+    let changed = {
+        let mut shared = app.lock();
+        if shared.deck_errors.get(kind) == error.as_ref() {
+            false
+        } else {
+            match error {
+                Some(e) => {
+                    eprintln!("cannot open the deck: {e}");
+                    shared.deck_errors.insert(kind, e);
+                }
+                None => {
+                    shared.deck_errors.remove(kind);
+                }
+            }
+            true
+        }
+    };
+    if changed {
+        let _ = handle.emit("changed", ());
+    }
 }
 
 /// The settings some actions need, as they were when the key was pressed.
@@ -113,15 +151,16 @@ async fn serve(
     let d = *deck.descriptor();
     {
         let mut shared = app.lock();
-        shared.deck = Some(DeckInfo {
+        let info = DeckInfo {
+            id: d.id,
             name: d.name,
             keys: d.keys,
             key_columns: d.key_columns,
             knobs: d.knobs,
-            key_image: d.key_image,
-            strip_image: d.strip_image,
-        });
-        shared.dirty = true;
+            strip: d.strip_image.is_some(),
+            holds: d.holds,
+        };
+        shared.decks.insert(d.id, info);
     }
     let _ = handle.emit("changed", ());
 
@@ -138,6 +177,8 @@ async fn serve(
     let mut awake = SystemTime::now();
     let mut front = String::new();
     let mut load = Load::default();
+    // The revision last drawn; none yet.
+    let mut seen = 0;
     // What each screen shows, so only changes are sent.
     let mut shown: BTreeMap<Control, Face> = BTreeMap::new();
     loop {
@@ -152,41 +193,43 @@ async fn serve(
             if now != locked || slept {
                 locked = now;
                 shown.clear();
-                app.lock().dirty = true;
+                seen = 0;
             }
-            follow_front(handle, app, &mut front);
+            follow_front(handle, app, d.id, &mut front);
         }
         let redraw = {
             let mut shared = app.lock();
-            let dirty = std::mem::take(&mut shared.dirty);
+            let dirty = shared.revision != std::mem::replace(&mut seen, shared.revision);
             ((due && !locked) || dirty).then(|| {
-                let keys = (0..d.keys).map(|i| (Screen::Key(i), d.key_image, Control::Key(i)));
-                let strip = d.strip_image.into_iter().flat_map(|size| {
-                    (0..d.knobs).map(move |i| (Screen::Strip(i), size, Control::StripTap(i)))
-                });
-                if dirty || ask <= Instant::now() {
-                    lit = shared.engine.lit(deckflux_platform::is_on);
-                    if d.strip_image.is_some() {
-                        levels = (0..d.knobs).map(|i| level(&shared.engine, i)).collect();
-                    }
-                    ask = Instant::now() + Duration::from_secs(1);
-                }
-                let changed: Vec<_> = keys
-                    .chain(strip)
-                    .filter_map(|(screen, size, control)| {
-                        let mut face = face(&shared.engine, control, &lit, &mut load);
-                        if let Control::StripTap(i) = control {
-                            face.level = levels.get(usize::from(i)).copied().flatten();
+                shared.engine.on_deck(d.id, |engine| {
+                    let keys = (0..d.keys).map(|i| (Screen::Key(i), d.key_image, Control::Key(i)));
+                    let strip = d.strip_image.into_iter().flat_map(|size| {
+                        (0..d.knobs).map(move |i| (Screen::Strip(i), size, Control::StripTap(i)))
+                    });
+                    if dirty || ask <= Instant::now() {
+                        lit = engine.lit(deckflux_platform::is_on);
+                        if d.strip_image.is_some() {
+                            levels = (0..d.knobs).map(|i| level(engine, i)).collect();
                         }
-                        (shown.get(&control) != Some(&face)).then(|| {
-                            shown.insert(control, face.clone());
-                            (screen, size, face)
+                        ask = Instant::now() + Duration::from_secs(1);
+                    }
+                    let changed: Vec<_> = keys
+                        .chain(strip)
+                        .filter_map(|(screen, size, control)| {
+                            let mut face = face(engine, control, &lit, &mut load);
+                            if let Control::StripTap(i) = control {
+                                face.level = levels.get(usize::from(i)).copied().flatten();
+                            }
+                            (shown.get(&control) != Some(&face)).then(|| {
+                                shown.insert(control, face.clone());
+                                (screen, size, face)
+                            })
                         })
-                    })
-                    .collect();
-                // Dark while locked, so nothing is on show.
-                let brightness = if locked { 0 } else { shared.engine.config().brightness };
-                (changed, dirty.then_some(brightness))
+                        .collect();
+                    // Dark while locked, so nothing is on show.
+                    let brightness = if locked { 0 } else { engine.config().brightness };
+                    (changed, dirty.then_some(brightness))
+                })
             })
         };
         if let Some((screens, brightness)) = redraw {
@@ -218,11 +261,13 @@ async fn serve(
             // Soon enough for the action to have run.
             let soon = Instant::now() + Duration::from_millis(100);
             (check, ask) = (check.min(soon), ask.min(soon));
-            act(handle, app, actions, |e| e.input(input.control, input.pressed, Instant::now()));
+            act(handle, app, actions, d.id, |e| {
+                e.input(input.control, input.pressed, Instant::now())
+            });
         }
         // Looking for changes copies the visible bindings, so only when due.
-        if app.lock().engine.pending() {
-            act(handle, app, actions, |e| e.tick(Instant::now()));
+        if app.lock().engine.on_deck(d.id, |e| e.pending()) {
+            act(handle, app, actions, d.id, |e| e.tick(Instant::now()));
         }
 
         if keep_alive.elapsed() >= Duration::from_secs(10) {
@@ -307,7 +352,7 @@ impl Load {
 
 /// Switches profiles with the program in front. Our own window does not count,
 /// so the profile stays put while it is being edited.
-fn follow_front(handle: &AppHandle, app: &App, front: &mut String) {
+fn follow_front(handle: &AppHandle, app: &App, deck: &str, front: &mut String) {
     // Nothing to follow unless a profile asks for it.
     if app.lock().engine.config().profiles.values().all(|p| p.apps.is_empty()) {
         return;
@@ -325,8 +370,8 @@ fn follow_front(handle: &AppHandle, app: &App, front: &mut String) {
     front.clone_from(&program);
     // Not saved: the profile chosen by hand is the one to start with.
     let mut shared = app.lock();
-    if shared.engine.focus(&program) {
-        shared.dirty = true;
+    if shared.engine.on_deck(deck, |e| e.focus(&program)) {
+        shared.revision += 1;
         drop(shared);
         let _ = handle.emit("changed", ());
     }
@@ -337,23 +382,25 @@ fn act(
     handle: &AppHandle,
     app: &App,
     actions: &Sender<(Actions, Servers)>,
+    deck: &str,
     react: impl FnOnce(&mut Engine) -> Actions,
 ) {
     let (batch, servers, changed) = {
         let mut shared = app.lock();
-        let profile = shared.engine.config().active_profile.clone();
-        let before = shared.engine.visible().cloned();
-        let brightness = shared.engine.config().brightness;
-        let batch = react(&mut shared.engine);
-        let switched = profile != shared.engine.config().active_profile;
-        let dimmed = brightness != shared.engine.config().brightness;
-        if (switched || dimmed)
-            && let Err(e) = shared.engine.config().save(&shared.path)
-        {
+        let (batch, changed, save) = shared.engine.on_deck(deck, |engine| {
+            let profile = engine.config().active_profile.clone();
+            let before = engine.visible().cloned();
+            let brightness = engine.config().brightness;
+            let batch = react(engine);
+            let switched = profile != engine.config().active_profile;
+            let dimmed = brightness != engine.config().brightness;
+            let changed = switched || dimmed || before.as_ref() != engine.visible();
+            (batch, changed, switched || dimmed)
+        });
+        if save && let Err(e) = shared.engine.config().save(&shared.path) {
             eprintln!("{e}");
         }
-        let changed = switched || dimmed || before.as_ref() != shared.engine.visible();
-        shared.dirty |= changed;
+        shared.revision += u64::from(changed);
         let servers = Servers::of(shared.engine.config(), &shared.path);
         (batch, servers, changed)
     };

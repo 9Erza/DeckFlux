@@ -2,6 +2,7 @@
 //! [`Control`]s, so the rest of the application needs no device-specific code.
 
 pub mod akp05e;
+pub mod hsv293s;
 pub mod mock;
 
 use std::{error::Error, future::Future, time::Duration};
@@ -11,6 +12,8 @@ use image::DynamicImage;
 
 #[derive(Clone, Copy, Debug)]
 pub struct Descriptor {
+    /// Stable name of the model, under which its profile is remembered.
+    pub id: &'static str,
     pub name: &'static str,
     pub keys: u8,
     pub key_columns: u8,
@@ -19,6 +22,8 @@ pub struct Descriptor {
     pub key_image: (u32, u32),
     /// Width and height of one touch strip zone, if the deck has a strip.
     pub strip_image: Option<(u32, u32)>,
+    /// Whether keys report their release, so that they can be held.
+    pub holds: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

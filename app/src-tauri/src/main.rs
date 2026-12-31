@@ -5,6 +5,7 @@ mod runtime;
 mod tile;
 
 use std::{
+    collections::BTreeMap,
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard},
 };
@@ -19,24 +20,26 @@ use tauri::{
 
 #[derive(Clone, Copy, Serialize)]
 pub struct DeckInfo {
+    pub id: &'static str,
     pub name: &'static str,
     pub keys: u8,
     pub key_columns: u8,
     pub knobs: u8,
-    pub key_image: (u32, u32),
-    pub strip_image: Option<(u32, u32)>,
+    pub strip: bool,
+    pub holds: bool,
 }
 
 pub struct Shared {
     pub engine: Engine,
-    pub deck: Option<DeckInfo>,
-    /// The deck needs to be redrawn.
-    pub dirty: bool,
+    /// The connected decks, by id.
+    pub decks: BTreeMap<&'static str, DeckInfo>,
+    /// Raised when the decks have to be redrawn.
+    pub revision: u64,
     pub path: PathBuf,
     /// Set when the file on disk could not be read; saving would destroy it.
     load_error: Option<String>,
-    /// A deck is plugged in but cannot be opened.
-    pub deck_error: Option<String>,
+    /// Decks that are plugged in but cannot be opened, with why.
+    pub deck_errors: BTreeMap<&'static str, String>,
     /// There was no configuration yet, so the window offers a starting point.
     first_run: bool,
 }
@@ -67,7 +70,9 @@ impl App {
 #[derive(Serialize)]
 struct Snapshot {
     config: Config,
+    /// The deck being edited.
     deck: Option<DeckInfo>,
+    decks: Vec<DeckInfo>,
     load_error: Option<String>,
     deck_error: Option<String>,
     first_run: bool,
@@ -77,12 +82,22 @@ struct Snapshot {
 
 #[tauri::command]
 fn get_state(app: State<'_, App>) -> Snapshot {
-    let shared = app.lock();
+    let mut shared = app.lock();
+    let shared = &mut *shared;
+    // The editor shows a connected deck when there is one.
+    let selected = shared.engine.config().deck.as_deref();
+    if !selected.is_some_and(|id| shared.decks.contains_key(id))
+        && let Some(first) = shared.decks.keys().next()
+    {
+        shared.engine.select_deck(first);
+    }
+    let selected = shared.engine.config().deck.as_deref();
     Snapshot {
         config: shared.engine.config().clone(),
-        deck: shared.deck,
+        deck: selected.and_then(|id| shared.decks.get(id)).copied(),
+        decks: shared.decks.values().copied().collect(),
         load_error: shared.load_error.clone(),
-        deck_error: shared.deck_error.clone(),
+        deck_error: shared.deck_errors.values().next().cloned(),
         first_run: shared.first_run,
         version: env!("CARGO_PKG_VERSION"),
         system_language: i18n::system_language(),
@@ -107,7 +122,18 @@ fn save_config(
     config.save(&shared.path).map_err(|e| e.to_string())?;
     shared.engine.set_config(config);
     shared.first_run = false;
-    shared.dirty = true;
+    shared.revision += 1;
+    Ok(())
+}
+
+/// Switches the editor to another deck, with that deck's profile.
+#[tauri::command]
+fn select_deck(app: State<'_, App>, id: String) -> Result<(), String> {
+    let mut shared = app.lock();
+    shared.engine.select_deck(&id);
+    if shared.load_error.is_none() {
+        shared.engine.config().save(&shared.path).map_err(|e| e.to_string())?;
+    }
     Ok(())
 }
 
@@ -138,6 +164,8 @@ fn export_config(app: State<'_, App>, path: PathBuf) -> Result<(), String> {
     config.obs = None;
     config.home_assistant = None;
     config.language = None;
+    config.deck = None;
+    config.decks.clear();
     config.save(&path).map_err(|e| e.to_string())
 }
 
@@ -209,6 +237,7 @@ fn main() {
         ))
         .invoke_handler(tauri::generate_handler![
             get_state,
+            select_deck,
             save_config,
             audio_lists,
             open_programs,
@@ -232,11 +261,11 @@ fn main() {
             let engine = Engine::new(config);
             let shared = Shared {
                 engine,
-                deck: None,
-                dirty: true,
+                decks: BTreeMap::new(),
+                revision: 1,
                 path,
                 load_error,
-                deck_error: None,
+                deck_errors: BTreeMap::new(),
                 first_run,
             };
             let state = App(Arc::new(Mutex::new(shared)));

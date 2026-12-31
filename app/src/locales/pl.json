@@ -300,5 +300,6 @@
   "fields.openPlugins": "Otwórz folder wtyczek",
   "error.noPlugin": "Ta wtyczka nie jest zainstalowana.",
   "error.pluginFailed": "Wtyczka: {detail}",
-  "error.pluginSlow": "Wtyczka {detail} działała za długo i została zatrzymana."
+  "error.pluginSlow": "Wtyczka {detail} działała za długo i została zatrzymana.",
+  "app.deck": "Deck"
 }

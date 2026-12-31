@@ -52,16 +52,25 @@ struct Waiting {
     press: Option<ActionRef>,
 }
 
-/// Tracks the visible profile and folder and turns presses into actions.
-pub struct Engine {
-    config: Config,
+/// Where one deck is: its open folders and the presses in flight.
+#[derive(Default)]
+struct View {
     folders: Vec<String>,
     held: Vec<Held>,
     waiting: Vec<Waiting>,
-    /// Buttons whose toggle runs its second action next.
-    toggled: HashSet<String>,
     /// The profile to go back to after one that a program brought up.
     home: Option<String>,
+}
+
+/// Tracks the visible profile and folder and turns presses into actions.
+pub struct Engine {
+    config: Config,
+    /// Of the deck named by `config.deck`.
+    view: View,
+    /// Of the other decks.
+    parked: HashMap<String, View>,
+    /// Buttons whose toggle runs its second action next.
+    toggled: HashSet<String>,
     /// Timers that are not at zero.
     timers: HashMap<String, Stopwatch>,
     counts: HashMap<String, u32>,
@@ -71,14 +80,48 @@ impl Engine {
     pub fn new(config: Config) -> Self {
         Self {
             config,
-            folders: Vec::new(),
-            held: Vec::new(),
-            waiting: Vec::new(),
+            view: View::default(),
+            parked: HashMap::new(),
             toggled: HashSet::new(),
-            home: None,
             timers: HashMap::new(),
             counts: HashMap::new(),
         }
+    }
+
+    /// Makes `id` the deck that input, drawing and the editor refer to. A deck
+    /// seen for the first time starts with the profile of the one before.
+    pub fn select_deck(&mut self, id: &str) {
+        match self.config.deck.replace(id.to_string()) {
+            Some(before) if before != id => {
+                let profile = self.config.active_profile.clone();
+                self.config.decks.insert(before.clone(), profile);
+                let view = self.parked.remove(id).unwrap_or_default();
+                self.parked.insert(before, std::mem::replace(&mut self.view, view));
+                if let Some(profile) = self.config.decks.remove(id)
+                    && self.config.profiles.contains_key(&profile)
+                {
+                    self.config.active_profile = profile;
+                }
+                self.drop_missing_folders();
+            }
+            _ => {}
+        }
+    }
+
+    /// Runs `f` with `id` selected, then selects the deck from before.
+    pub fn on_deck<T>(&mut self, id: &str, f: impl FnOnce(&mut Self) -> T) -> T {
+        let before = self.config.deck.clone();
+        self.select_deck(id);
+        let out = f(self);
+        if let Some(before) = before {
+            self.select_deck(&before);
+        }
+        out
+    }
+
+    fn drop_missing_folders(&mut self) {
+        let profile = self.config.profiles.get(&self.config.active_profile);
+        self.view.folders.retain(|f| profile.is_some_and(|p| p.folders.contains_key(f)));
     }
 
     pub fn config(&self) -> &Config {
@@ -87,15 +130,20 @@ impl Engine {
 
     /// Replaces the configuration, staying in the open folder if it still exists.
     pub fn set_config(&mut self, config: Config) {
-        if config.active_profile != self.config.active_profile {
-            self.folders.clear();
-            self.home = None;
+        if let Some(id) = &config.deck {
+            self.select_deck(id);
         }
-        let profile = config.profiles.get(&config.active_profile);
-        self.folders.retain(|f| profile.is_some_and(|p| p.folders.contains_key(f)));
+        if config.active_profile != self.config.active_profile {
+            self.view.folders.clear();
+            self.view.home = None;
+        }
         self.config = config;
+        self.drop_missing_folders();
         // What was waiting belonged to the old bindings.
-        self.waiting.clear();
+        self.view.waiting.clear();
+        for view in self.parked.values_mut() {
+            view.waiting.clear();
+        }
     }
 
     /// Follows the program in front: its profile if one names it, otherwise the
@@ -107,22 +155,22 @@ impl Engine {
         let next = match wanted.cloned() {
             Some(id) if id == *active => return false,
             Some(id) => {
-                self.home.get_or_insert_with(|| active.clone());
+                self.view.home.get_or_insert_with(|| active.clone());
                 id
             }
-            None => match self.home.take() {
+            None => match self.view.home.take() {
                 Some(id) if self.config.profiles.contains_key(&id) => id,
                 _ => return false,
             },
         };
         self.config.active_profile = next;
-        self.folders.clear();
+        self.view.folders.clear();
         true
     }
 
     /// The bindings that are currently on the deck.
     pub fn visible(&self) -> Option<&Controls> {
-        let folder = self.folders.last().map_or(ROOT_FOLDER, String::as_str);
+        let folder = self.view.folders.last().map_or(ROOT_FOLDER, String::as_str);
         self.config.profiles.get(&self.config.active_profile)?.folders.get(folder)
     }
 
@@ -170,7 +218,7 @@ impl Engine {
 
     /// Names a button across profiles and folders.
     fn button(&self, control: Control) -> String {
-        let folder = self.folders.last().map_or(ROOT_FOLDER, String::as_str);
+        let folder = self.view.folders.last().map_or(ROOT_FOLDER, String::as_str);
         format!("{}/{folder}/{control}", self.config.active_profile)
     }
 
@@ -189,17 +237,17 @@ impl Engine {
             return Vec::new();
         }
         if !pressed {
-            return match self.held.iter().position(|h| h.control == control) {
+            return match self.view.held.iter().position(|h| h.control == control) {
                 Some(i) => {
-                    let held = self.held.remove(i);
+                    let held = self.view.held.remove(i);
                     self.pressed(held.control, held.press, now)
                 }
                 None => Vec::new(),
             };
         }
         // The second press of a pair replaces both.
-        if let Some(i) = self.waiting.iter().position(|w| w.control == control) {
-            let first = self.waiting.remove(i);
+        if let Some(i) = self.view.waiting.iter().position(|w| w.control == control) {
+            let first = self.view.waiting.remove(i);
             let double = self.double_action(control);
             if now - first.since < DOUBLE_PRESS {
                 return self.run(control, double);
@@ -233,7 +281,7 @@ impl Engine {
         match hold {
             // Only keys report when they are released.
             Some(hold) if matches!(control, Control::Key(_)) => {
-                self.held.push(Held { control, since: now, press, hold });
+                self.view.held.push(Held { control, since: now, press, hold });
                 Vec::new()
             }
             _ => self.pressed(control, press, now),
@@ -249,24 +297,24 @@ impl Engine {
         if self.double_action(control).is_none() {
             return self.run(control, press);
         }
-        self.waiting.push(Waiting { control, since: now, press });
+        self.view.waiting.push(Waiting { control, since: now, press });
         Vec::new()
     }
 
     /// Whether [`Engine::tick`] has anything to wait for.
     pub fn pending(&self) -> bool {
-        !self.held.is_empty() || !self.waiting.is_empty()
+        !self.view.held.is_empty() || !self.view.waiting.is_empty()
     }
 
     /// Runs the hold actions that are due, and single presses that stayed single.
     pub fn tick(&mut self, now: Instant) -> Actions {
         let mut out = Actions::new();
-        while let Some(i) = self.waiting.iter().position(|w| now - w.since >= DOUBLE_PRESS) {
-            let waiting = self.waiting.remove(i);
+        while let Some(i) = self.view.waiting.iter().position(|w| now - w.since >= DOUBLE_PRESS) {
+            let waiting = self.view.waiting.remove(i);
             out.extend(self.run(waiting.control, waiting.press));
         }
-        while let Some(i) = self.held.iter().position(|h| now - h.since >= LONG_PRESS) {
-            let held = self.held.remove(i);
+        while let Some(i) = self.view.held.iter().position(|h| now - h.since >= LONG_PRESS) {
+            let held = self.view.held.remove(i);
             out.extend(self.run(held.control, Some(held.hold)));
         }
         out
@@ -308,12 +356,12 @@ impl Engine {
             return;
         }
         // The first page is the root, so it is number 0.
-        let open = self.folders.first();
+        let open = self.view.folders.first();
         let here = open.and_then(|f| pages.iter().position(|p| *p == f)).map_or(0, |i| i + 1);
         let next = (here as isize + isize::from(step)).rem_euclid(pages.len() as isize + 1);
         let page = (next > 0).then(|| pages[next as usize - 1].clone());
-        self.folders.clear();
-        self.folders.extend(page);
+        self.view.folders.clear();
+        self.view.folders.extend(page);
     }
 
     // Recursion depth is bounded by the JSON parser's nesting limit.
@@ -322,19 +370,19 @@ impl Engine {
             Action::SwitchProfile { profile } => {
                 if self.config.profiles.contains_key(&profile) {
                     self.config.active_profile = profile;
-                    self.folders.clear();
+                    self.view.folders.clear();
                     // Chosen by hand, so it stays.
-                    self.home = None;
+                    self.view.home = None;
                 }
             }
             Action::OpenFolder { folder } => {
                 let profile = self.config.profiles.get(&self.config.active_profile);
                 if profile.is_some_and(|p| p.folders.contains_key(&folder)) {
-                    self.folders.push(folder);
+                    self.view.folders.push(folder);
                 }
             }
             Action::Back => {
-                self.folders.pop();
+                self.view.folders.pop();
             }
             Action::Page { step } => self.turn(step),
             Action::Brightness { step } => {

@@ -300,5 +300,6 @@
   "fields.openPlugins": "Open the plugins folder",
   "error.noPlugin": "This plugin is not installed.",
   "error.pluginFailed": "Plugin: {detail}",
-  "error.pluginSlow": "The plugin {detail} took too long and was stopped."
+  "error.pluginSlow": "The plugin {detail} took too long and was stopped.",
+  "app.deck": "Deck"
 }

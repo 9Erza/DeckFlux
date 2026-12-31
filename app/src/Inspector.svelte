@@ -7,7 +7,7 @@
 
   let {
     control, binding, profiles, folders, canPaste,
-    onupdate, onnewfolder, oncopy, onpaste, onclear, onfile, onstyleall,
+    onupdate, onnewfolder, oncopy, onpaste, onclear, onfile, onstyleall, holds,
   } = $props();
 
   const COLORS = [
@@ -203,8 +203,8 @@
 <section>
   <h3>{t("inspector.action")}</h3>
   {#if isKey}
-    <div class="tabs three" role="group" aria-label={t("inspector.when")}>
-      {#each [["press", "inspector.onPress"], ["hold", "inspector.onHold"], ["double", "inspector.onDouble"]] as [id, title] (id)}
+    <div class="tabs" class:three={holds} role="group" aria-label={t("inspector.when")}>
+      {#each [["press", "inspector.onPress"], ["hold", "inspector.onHold"], ["double", "inspector.onDouble"]].filter(([id]) => holds || id !== "hold") as [id, title] (id)}
         <button class:on={when === id} aria-pressed={when === id} onclick={() => (when = id)}>
           {t(title)}{id !== "press" && binding[SLOTS[id]] ? " •" : ""}
         </button>

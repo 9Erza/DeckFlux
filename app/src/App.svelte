@@ -13,12 +13,11 @@
   import { readIcon, renderImage } from "./render.js";
 
   // Shown while no deck is connected, so profiles can still be edited.
-  const OFFLINE = {
-    keys: 10, key_columns: 5, knobs: 4, key_image: [120, 120], strip_image: [176, 112],
-  };
+  const OFFLINE = { keys: 10, key_columns: 5, knobs: 4, strip: true, holds: true };
 
   let config = $state.raw(null);
   let deck = $state.raw(null);
+  let decks = $state.raw([]);
   let loadError = $state("");
   let error = $state("");
   let folder = $state("root");
@@ -46,9 +45,10 @@
     Object.keys(profile?.folders ?? {}).filter((f) => f !== "root" && !pages.includes(f)),
   );
 
-  function screenSize(control, layout) {
-    if (control.startsWith("key:")) return layout.key_image;
-    if (control.startsWith("strip-tap:")) return layout.strip_image;
+  // One size for every deck; each driver scales it to its own screens.
+  function screenSize(control) {
+    if (control.startsWith("key:")) return [120, 120];
+    if (control.startsWith("strip-tap:")) return [176, 112];
     return null;
   }
 
@@ -67,6 +67,7 @@
     systemLanguage = state.system_language;
     setLanguage(config.language, systemLanguage);
     deck = state.deck;
+    decks = state.decks ?? [];
     loadError = state.load_error ?? "";
     deckError = state.deck_error ?? "";
     firstRun = state.first_run;
@@ -81,7 +82,7 @@
     for (const p of Object.values(next.profiles))
       for (const bindings of Object.values(p.folders))
         for (const [control, b] of Object.entries(bindings)) {
-          const size = screenSize(control, layout);
+          const size = screenSize(control);
           if (!size) continue;
           const before = [b.image ?? undefined, b.on_image ?? undefined];
           await draw(b, size);
@@ -129,7 +130,7 @@
   async function put(control, binding, name = folder) {
     if (!control) return;
     const next = { ...binding };
-    const size = screenSize(control, layout);
+    const size = screenSize(control);
     delete next.image;
     delete next.on_image;
     if (size) await draw(next, size);
@@ -346,7 +347,7 @@
       // Draw the screens again, so each shows what it really holds.
       for (const controls of Object.values(next.profiles[id].folders))
         for (const [control, b] of Object.entries(controls)) {
-          const size = screenSize(control, layout);
+          const size = screenSize(control);
           // Never keep a picture that came with the file.
           delete b.image;
           delete b.on_image;
@@ -375,6 +376,17 @@
   async function checkUpdate() {
     try {
       newer = (await invoke("check_update")) ?? "";
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function selectDeck(id) {
+    folder = "root";
+    selected = "key:0";
+    try {
+      await invoke("select_deck", { id });
+      await refresh();
     } catch (e) {
       error = String(e);
     }
@@ -475,7 +487,15 @@
   <div class="app">
     <header>
       <strong>DeckFlux</strong>
-      <span class="status" class:on={deck}>{deck ? deck.name : t(deckError ? "app.deckBusy" : "app.noDeck")}</span>
+      {#if decks.length > 1}
+        <select aria-label={t("app.deck")} value={deck?.id} onchange={(e) => selectDeck(e.target.value)}>
+          {#each decks as d (d.id)}
+            <option value={d.id}>{d.name}</option>
+          {/each}
+        </select>
+      {:else}
+        <span class="status" class:on={deck}>{deck ? deck.name : t(deckError ? "app.deckBusy" : "app.noDeck")}</span>
+      {/if}
       <span class="space"></span>
       <select
         aria-label={t("app.profile")}
@@ -658,6 +678,7 @@
           onclear={() => put(selected, {})}
           onfile={pickFile}
           onstyleall={styleAll}
+          holds={layout.holds}
         />
       {/if}
     </aside>

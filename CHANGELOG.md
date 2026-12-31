@@ -5,6 +5,8 @@
 First version meant for other people.
 
 - Keys, knobs, the touch strip and swipes of the AJAZZ AKP05E on Windows.
+- A driver for Mirabox 293S style 15-key decks, such as FHOU, not yet tried by hand.
+- Several decks at once, each with its own profile.
 - Actions for the keyboard, programs, websites, sound, the system, OBS Studio and webhooks.
 - A second and third action for holding a key or pressing it twice.
 - A soundboard, Home Assistant and experimental plugins.

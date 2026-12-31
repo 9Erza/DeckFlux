@@ -86,7 +86,7 @@
     {/each}
   </div>
 
-  {#if layout.strip_image}
+  {#if layout.strip}
     <div class="strip">
       {#each range(layout.knobs) as i (i)}
         {@render screen(`strip-tap:${i}`, "zone")}
