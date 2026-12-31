@@ -20,6 +20,10 @@ AKP05E and the computer:
 3. Both decks go dark on a locked computer (Win+L) and after the idle time from settings, and
    the first touch after idle only wakes the deck.
 4. Sounds, OBS Studio, Home Assistant and the example plugin do what they say.
+5. Pressing keys, turning knobs and touching the strip light up in the window.
+6. Statistic tiles (CPU, RAM, drive, GPU, GPU temperature, network speed) match Task Manager
+   roughly, and their captions are readable on both decks.
+7. The reworked editor looks and feels right.
 
 ## Known limits
 
