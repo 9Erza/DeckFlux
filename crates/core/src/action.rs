@@ -11,6 +11,9 @@ pub struct ActionRef {
     pub params: Value,
 }
 
+/// Stands for whichever program is in front.
+pub const ACTIVE_PROGRAM: &str = "@active";
+
 /// The built-in actions, all at version 1.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(tag = "id", content = "params", rename_all = "snake_case")]
@@ -26,6 +29,9 @@ pub enum Action {
         program: String,
         #[serde(default)]
         args: Vec<String>,
+        /// Bring its window up instead, if it already has one.
+        #[serde(default)]
+        switch: bool,
     },
     /// A URL or a file path, opened with the system default application.
     Open {
@@ -37,7 +43,8 @@ pub enum Action {
     Microphone {
         command: Microphone,
     },
-    /// The volume of one program, named by its file, for example `spotify.exe`.
+    /// The volume of one program, named by its file, for example `spotify.exe`,
+    /// or [`ACTIVE_PROGRAM`] for the one in front.
     AppVolume {
         program: String,
         command: Volume,

@@ -6,7 +6,9 @@ mod config;
 mod control;
 mod engine;
 
-pub use action::{Action, ActionRef, Media, Microphone, Mouse, Obs, Stat, System, Volume};
+pub use action::{
+    ACTIVE_PROGRAM, Action, ActionRef, Media, Microphone, Mouse, Obs, Stat, System, Volume,
+};
 pub use config::{Binding, Config, ConfigError, Controls, ObsServer, Profile, ROOT_FOLDER};
 pub use control::Control;
 pub use engine::{Actions, Engine, Tile};

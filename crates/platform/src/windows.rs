@@ -9,7 +9,7 @@ use ::windows::{
         },
         UI::WindowsAndMessaging::{
             EnumWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowThreadProcessId,
-            IsWindowVisible,
+            IsIconic, IsWindowVisible, SW_RESTORE, SetForegroundWindow, ShowWindow,
         },
     },
     core::{BOOL, PWSTR},
@@ -30,8 +30,8 @@ pub fn foreground_program() -> Option<String> {
     program_of(unsafe { GetForegroundWindow() })
 }
 
-/// Programs that show a window, to pick from in the editor.
-pub fn open_programs() -> Vec<String> {
+/// Every visible window with a title, front to back.
+fn windows() -> Vec<HWND> {
     unsafe extern "system" fn collect(window: HWND, list: LPARAM) -> BOOL {
         // SAFETY: `list` is the vector below, alive for the whole enumeration.
         unsafe {
@@ -44,10 +44,33 @@ pub fn open_programs() -> Vec<String> {
     let mut windows: Vec<HWND> = Vec::new();
     // SAFETY: the callback only runs during this call.
     let _ = unsafe { EnumWindows(Some(collect), LPARAM(&raw mut windows as isize)) };
-    let mut names: Vec<String> = windows.into_iter().filter_map(program_of).collect();
+    windows
+}
+
+/// Programs that show a window, to pick from in the editor.
+pub fn open_programs() -> Vec<String> {
+    let mut names: Vec<String> = windows().into_iter().filter_map(program_of).collect();
     names.sort();
     names.dedup();
     names
+}
+
+/// The window of a program, given by its path or file name.
+pub(crate) fn window_of(program: &str) -> Option<HWND> {
+    let file = program.rsplit(['\\', '/']).next()?.to_lowercase();
+    let file = if file.ends_with(".exe") { file } else { format!("{file}.exe") };
+    windows().into_iter().find(|w| program_of(*w).as_deref() == Some(&file))
+}
+
+/// Restores the window and brings it to the front.
+pub(crate) fn raise(window: HWND) {
+    // SAFETY: a window that has closed meanwhile only makes the calls fail.
+    unsafe {
+        if IsIconic(window).as_bool() {
+            let _ = ShowWindow(window, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(window);
+    }
 }
 
 /// Whether the user's session is locked.

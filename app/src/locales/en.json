@@ -238,5 +238,8 @@
   "app.obsPassword": "OBS server password",
   "error.obsUnreachable": "OBS does not answer. Is it running with its WebSocket server on?",
   "error.obsPassword": "OBS refused the password.",
-  "error.obsRefused": "OBS: {detail}"
+  "error.obsRefused": "OBS: {detail}",
+  "fields.switch": "If it is already open, switch to it",
+  "fields.activeProgram": "The program in front",
+  "summary.active": "Active app"
 }

@@ -28,7 +28,8 @@ On Windows, with the AJAZZ AKP05E:
 - Keys, knobs, the touch strip and swipes, with a second action for holding a key.
 - Hotkeys, text, media keys, programs, websites, mouse and system actions, sequences, A/B toggles and webhooks.
 - Sound control: mute, microphone, speakers and per-program volume. Mute and toggle buttons show their state.
-- Profiles that follow the active program.
+- Profiles that follow the active program, and the volume of that program.
+- Opening a program or switching to it, and pasting long texts without losing the clipboard.
 - Live tiles: clock, timer and stopwatch, processor and memory use.
 - OBS Studio: scenes, recording, streaming, muting a source, virtual camera and replay.
 - Profiles, folders, custom icons, labels and colours, and ready-made buttons.

@@ -3,6 +3,7 @@
 #[cfg(windows)]
 mod audio;
 mod obs;
+mod paste;
 pub use obs::{obs, obs_lists};
 #[cfg(windows)]
 mod windows;
@@ -13,7 +14,7 @@ use std::{process::Command, thread, time::Duration};
 
 #[cfg(windows)]
 use deckflux_core::Volume;
-use deckflux_core::{Action, Media, Mouse, System};
+use deckflux_core::{ACTIVE_PROGRAM, Action, Media, Mouse, System};
 use enigo::{Axis, Button, Direction, Enigo, Key, Keyboard, Mouse as _, Settings};
 
 pub type ExecuteError = Box<dyn std::error::Error + Send + Sync>;
@@ -22,13 +23,19 @@ pub type ExecuteError = Box<dyn std::error::Error + Send + Sync>;
 pub fn execute(action: &Action) -> Result<(), ExecuteError> {
     match action {
         Action::Hotkey { keys } => hotkey(keys)?,
-        Action::Text { text } => enigo()?.text(text)?,
+        Action::Text { text } => paste::write(text)?,
         Action::Media { command } => enigo()?.key(media_key(*command), Direction::Click)?,
-        Action::Run { program, args } => spawn(program, args)?,
+        Action::Run { program, args, switch } => {
+            if !(*switch && switch_to(program)?) {
+                spawn(program, args)?;
+            }
+        }
         Action::Mouse { command } => mouse(*command)?,
         Action::System { command } => system(*command)?,
         Action::Microphone { command } => microphone(*command)?,
-        Action::AppVolume { program, command } => program_volume(program, *command)?,
+        Action::AppVolume { program, command } => {
+            program_volume(&named(program)?, *command)?
+        }
         Action::AudioOutput { devices } => next_output(devices)?,
         Action::AudioInput { devices } => next_input(devices)?,
         Action::CloseProgram { program } => close(program)?,
@@ -73,7 +80,9 @@ pub fn open_programs() -> Vec<String> {
 pub fn is_on(action: &Action) -> bool {
     let muted = match action {
         Action::Microphone { .. } => audio::microphone_muted(),
-        Action::AppVolume { program, command: Volume::Mute } => audio::program_muted(program),
+        Action::AppVolume { program, command: Volume::Mute } => {
+            named(program).and_then(|p| audio::program_muted(&p))
+        }
         Action::Media { command: Media::Mute } => audio::output_muted(),
         _ => return false,
     };
@@ -105,6 +114,33 @@ impl Load {
         let memory = system.used_memory() * 100 / system.total_memory().max(1);
         Some((system.global_cpu_usage().round() as u8, memory as u8))
     }
+}
+
+/// The program an action means, looking up the one in front if asked for.
+fn named(program: &str) -> Result<String, ExecuteError> {
+    if program != ACTIVE_PROGRAM {
+        return Ok(program.into());
+    }
+    Ok(foreground_program().ok_or("error.noProgram")?)
+}
+
+/// Brings up the program's window if it has one.
+#[cfg(windows)]
+fn switch_to(program: &str) -> Result<bool, ExecuteError> {
+    let Some(window) = crate::windows::window_of(program) else { return Ok(false) };
+    // Windows lets only the program that got the last input take the front, so
+    // hold Alt, which counts as input, while asking.
+    let mut enigo = enigo()?;
+    enigo.key(Key::Alt, Direction::Press)?;
+    crate::windows::raise(window);
+    enigo.key(Key::Alt, Direction::Release)?;
+    Ok(true)
+}
+
+// shortcut: macOS activates a running app on `open -a` anyway, wire that up there.
+#[cfg(not(windows))]
+fn switch_to(_: &str) -> Result<bool, ExecuteError> {
+    Ok(false)
 }
 
 fn spawn<S: AsRef<std::ffi::OsStr>>(program: &str, args: &[S]) -> Result<(), ExecuteError> {

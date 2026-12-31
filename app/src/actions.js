@@ -22,7 +22,7 @@ export const ACTIONS = {
     icon: "repeat",
     params: () => ({ first: newAction("media"), second: newAction("media") }),
   },
-  run: { icon: "app-window", params: () => ({ program: "", args: [] }) },
+  run: { icon: "app-window", params: () => ({ program: "", args: [], switch: true }) },
   open: { icon: "globe", params: () => ({ target: "" }) },
   open_folder: { icon: "folder", params: () => ({ folder: "" }) },
   back: { icon: "undo", params: () => undefined },
@@ -84,6 +84,9 @@ export const COMMANDS = {
 export function newAction(id) {
   return { id, version: 1, params: ACTIONS[id].params() };
 }
+
+/** Stands for whichever program is in front; mirrors crates/core. */
+export const ACTIVE_PROGRAM = "@active";
 
 /** A live tile shows a changing value, which the deck writes over the image. */
 export const isTile = (action) => ["clock", "timer", "monitor"].includes(action?.id);
@@ -149,7 +152,7 @@ export function summary(action, profiles = {}) {
     case "microphone":
       return t("summary.mic", { command: commandTitle("microphone", p.command) });
     case "app_volume":
-      return `${program || fallback}: ${commandTitle("app_volume", p.command)}`;
+      return `${p.program === ACTIVE_PROGRAM ? t("summary.active") : program || fallback}: ${commandTitle("app_volume", p.command)}`;
     case "audio_output":
     case "audio_input":
       return p.devices?.join(" / ") || fallback;

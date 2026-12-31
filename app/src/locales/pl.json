@@ -238,5 +238,8 @@
   "app.obsPassword": "Hasło serwera OBS",
   "error.obsUnreachable": "OBS nie odpowiada. Czy jest włączony i ma włączony serwer WebSocket?",
   "error.obsPassword": "OBS odrzucił hasło.",
-  "error.obsRefused": "OBS: {detail}"
+  "error.obsRefused": "OBS: {detail}",
+  "fields.switch": "Jeśli jest już otwarty, przełącz na niego",
+  "fields.activeProgram": "Program, który jest na wierzchu",
+  "summary.active": "Aktywny program"
 }

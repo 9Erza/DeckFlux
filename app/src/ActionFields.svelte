@@ -1,7 +1,7 @@
 <script>
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { ACTIONS, COMMANDS, MEDIA, actionTitle, commandTitle, hotkeyFrom, isTile, newAction } from "./actions.js";
+  import { ACTIONS, ACTIVE_PROGRAM, COMMANDS, MEDIA, actionTitle, commandTitle, hotkeyFrom, isTile, newAction } from "./actions.js";
   import { errorText, t } from "./i18n.svelte.js";
   import { PRESETS, presetAction } from "./presets.js";
   import ActionFields from "./ActionFields.svelte";
@@ -180,6 +180,10 @@
     />
   </label>
   <button class="browse" onclick={() => browse("program")}>{t("fields.browse")}</button>
+  <label class="check">
+    <input type="checkbox" checked={!!action.params.switch} onchange={(e) => set("switch", e.target.checked)} />
+    {t("fields.switch")}
+  </label>
   <label>
     {t("fields.args")}
     <textarea
@@ -198,7 +202,17 @@
   </label>
   <button class="browse" onclick={() => browse("target")}>{t("fields.chooseFile")}</button>
 {:else if action?.id === "app_volume" || action?.id === "close_program"}
-  <label>
+  {#if action.id === "app_volume"}
+    <label class="check">
+      <input
+        type="checkbox"
+        checked={action.params.program === ACTIVE_PROGRAM}
+        onchange={(e) => set("program", e.target.checked ? ACTIVE_PROGRAM : "")}
+      />
+      {t("fields.activeProgram")}
+    </label>
+  {/if}
+  <label hidden={action.params.program === ACTIVE_PROGRAM}>
     {t("fields.programName")}
     <input
       list="programs"
