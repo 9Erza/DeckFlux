@@ -28,6 +28,7 @@ const DESCRIPTOR: Descriptor = Descriptor {
     knobs: 4,
     key_image: (120, 120),
     strip_image: Some((176, 112)),
+    side: 0,
     holds: true,
 };
 

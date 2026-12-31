@@ -15,8 +15,13 @@
     "#6d28d9", "#374151",
   ];
 
-  let hasScreen = $derived(control.startsWith("key:") || control.startsWith("strip-tap:"));
+  let hasScreen = $derived(control.startsWith("key:") || control.startsWith("strip-tap:") || control.startsWith("side:"));
   let picking = $state(false);
+  // A screen beside the keys has no button, so only what shows by itself fits it.
+  let displayOnly = $derived(control.startsWith("side:"));
+  // Which half of the panel is open.
+  let page = $state("action");
+  let showLook = $derived(hasScreen && page === "look");
   // Which of a key's actions is being edited.
   const SLOTS = { press: "action", hold: "long_action", double: "double_action" };
   let when = $state("press");
@@ -82,8 +87,15 @@
 </header>
 
 {#if hasScreen}
+  <div class="pages" role="group" aria-label={t("app.selectedControl")}>
+    {#each [["action", displayOnly ? "inspector.shows" : "inspector.action"], ["look", "inspector.appearance"]] as [id, title] (id)}
+      <button class:on={page === id} aria-pressed={page === id} onclick={() => (page = id)}>{t(title)}</button>
+    {/each}
+  </div>
+{/if}
+
+{#if showLook}
   <section>
-    <h3>{t("inspector.appearance")}</h3>
     {#if defaults}
       <div class="tabs" role="group" aria-label={t("inspector.state")}>
         <button class:on={!lit} aria-pressed={!lit} onclick={() => (onTab = false)}>
@@ -200,8 +212,8 @@
   </section>
 {/if}
 
+{#if !showLook}
 <section>
-  <h3>{t("inspector.action")}</h3>
   {#if isKey}
     <div class="tabs" class:three={holds} role="group" aria-label={t("inspector.when")}>
       {#each [["press", "inspector.onPress"], ["hold", "inspector.onHold"], ["double", "inspector.onDouble"]].filter(([id]) => holds || id !== "hold") as [id, title] (id)}
@@ -214,11 +226,12 @@
   {#key when}
     <ActionFields
       action={binding[slot]}
+      only={displayOnly ? ["clock", "monitor"] : undefined}
       {profiles}
       {folders}
       onchange={(a) => onupdate({ [slot]: a })}
       onnewfolder={when === "press" ? onnewfolder : undefined}
-      onpreset={({ title, icon, action: a }) =>
+      onpreset={displayOnly ? undefined : ({ title, icon, action: a }) =>
         onupdate(
           when === "press"
             ? { action: a, icon, label: binding.label || (hasScreen ? title : undefined) }
@@ -227,6 +240,7 @@
     />
   {/key}
 </section>
+{/if}
 
 <style>
   header {
@@ -248,6 +262,26 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .pages {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px;
+    padding: 3px;
+    margin: 0.9rem 0 1rem;
+    border-radius: 10px;
+    background: var(--bg);
+  }
+  .pages button {
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .pages .on {
+    background: var(--control);
+    border-color: var(--line);
+    color: var(--text);
   }
   h3 {
     margin: 1.4rem 0 0.6rem;

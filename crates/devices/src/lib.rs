@@ -22,6 +22,8 @@ pub struct Descriptor {
     pub key_image: (u32, u32),
     /// Width and height of one touch strip zone, if the deck has a strip.
     pub strip_image: Option<(u32, u32)>,
+    /// Screens without buttons beside the keys, top to bottom.
+    pub side: u8,
     /// Whether keys report their release, so that they can be held.
     pub holds: bool,
 }
@@ -30,6 +32,7 @@ pub struct Descriptor {
 pub enum Screen {
     Key(u8),
     Strip(u8),
+    Side(u8),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

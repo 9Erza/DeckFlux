@@ -12,6 +12,8 @@ pub enum Control {
     KnobLeft(u8),
     KnobRight(u8),
     StripTap(u8),
+    /// A screen beside the keys that cannot be pressed.
+    Side(u8),
     SwipeLeft,
     SwipeRight,
 }
@@ -24,6 +26,7 @@ impl fmt::Display for Control {
             Self::KnobLeft(i) => write!(f, "knob-left:{i}"),
             Self::KnobRight(i) => write!(f, "knob-right:{i}"),
             Self::StripTap(i) => write!(f, "strip-tap:{i}"),
+            Self::Side(i) => write!(f, "side:{i}"),
             Self::SwipeLeft => f.write_str("swipe-left"),
             Self::SwipeRight => f.write_str("swipe-right"),
         }
@@ -48,6 +51,7 @@ impl FromStr for Control {
             "knob-left" => Ok(Self::KnobLeft(index)),
             "knob-right" => Ok(Self::KnobRight(index)),
             "strip-tap" => Ok(Self::StripTap(index)),
+            "side" => Ok(Self::Side(index)),
             _ => Err(error()),
         }
     }

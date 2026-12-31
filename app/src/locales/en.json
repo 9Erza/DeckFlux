@@ -31,7 +31,6 @@
   "common.paste": "Paste",
   "common.delete": "Delete",
   "deck.empty": "empty",
-  "deck.add": "Add",
   "deck.knob": "Knob {n}",
   "deck.swipeLeft": "← swipe",
   "deck.swipeRight": "swipe →",
@@ -74,8 +73,8 @@
   "inspector.styleAll": "Use this style on all keys here",
   "inspector.action": "Action",
   "inspector.when": "When",
-  "inspector.onPress": "On press",
-  "inspector.onHold": "On hold",
+  "inspector.onPress": "Press",
+  "inspector.onHold": "Hold",
   "fields.search": "Search actions…",
   "fields.action": "Action",
   "fields.none": "No action",
@@ -306,5 +305,9 @@
   "app.never": "Never",
   "fields.date": "Show the date instead",
   "app.undo": "Undo (Ctrl+Z)",
-  "error.webhook": "Webhook: {detail}"
+  "error.webhook": "Webhook: {detail}",
+  "control.side": "Side screen {n}",
+  "inspector.shows": "Shows",
+  "app.deckName": "Name of this deck",
+  "app.defaultProfile": "Default"
 }

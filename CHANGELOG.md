@@ -11,6 +11,8 @@ First version meant for other people.
 - A second and third action for holding a key or pressing it twice.
 - A soundboard, Home Assistant and experimental plugins.
 - Undo in the editor, and decks that go dark after a while.
+- The narrow screen beside the FHOU keys, and names for your decks.
+- A reworked look of the editor.
 - Live tiles, pages, folders, profiles that follow the active program, export and import.
 - English and Polish interface.
 

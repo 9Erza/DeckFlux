@@ -7,7 +7,7 @@
   import ActionFields from "./ActionFields.svelte";
   import Icon from "./Icon.svelte";
 
-  let { action, profiles, folders, onchange, onnewfolder, onpreset, nested = false } = $props();
+  let { action, profiles, folders, onchange, onnewfolder, onpreset, nested = false, only } = $props();
 
   const GROUPS = {
     basics: ["hotkey", "text", "media", "run", "open", "close_program"],
@@ -116,7 +116,7 @@
       </button>
     {/if}
     {#each Object.entries(GROUPS) as [group, ids] (group)}
-      {@const shown = ids.filter((id) => matches(`${actionTitle(id)} ${t(`group.${group}`)}`))}
+      {@const shown = ids.filter((id) => (!only || only.includes(id)) && matches(`${actionTitle(id)} ${t(`group.${group}`)}`))}
       {#if shown.length}
         <h4>{t(`group.${group}`)}</h4>
         <div class="tiles" role="group" aria-label={t(`group.${group}`)}>

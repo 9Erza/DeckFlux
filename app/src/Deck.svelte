@@ -3,7 +3,7 @@
   import { controlName, defaultIcon, isTile, sample, summary } from "./actions.js";
   import { t } from "./i18n.svelte.js";
 
-  let { layout, controls, profiles, selected, onselect, onmove, onmenu } = $props();
+  let { layout, name, controls, profiles, selected, onselect, onmove, onmenu } = $props();
 
   const range = (n) => Array.from({ length: n }, (_, i) => i);
   let over = $state("");
@@ -75,15 +75,27 @@
     {#if action}
       <Icon name={defaultIcon(action)?.slice(7)} size={14} />
     {/if}
-    <span class="name">{action ? describe(control) : t("deck.add")}</span>
+    <span class="name">{action ? describe(control) : "+"}</span>
   </button>
 {/snippet}
 
 <div class="body" style:--keys={layout.key_columns} style:--knobs={layout.knobs || 1}>
-  <div class="keys">
-    {#each range(layout.keys) as i (i)}
-      {@render screen(`key:${i}`, "key")}
-    {/each}
+  {#if name}
+    <div class="brand">{name}</div>
+  {/if}
+  <div class="face">
+    <div class="keys">
+      {#each range(layout.keys) as i (i)}
+        {@render screen(`key:${i}`, "key")}
+      {/each}
+    </div>
+    {#if layout.side}
+      <div class="side">
+        {#each range(layout.side) as i (i)}
+          {@render screen(`side:${i}`, "beside")}
+        {/each}
+      </div>
+    {/if}
   </div>
 
   {#if layout.strip}
@@ -119,15 +131,31 @@
 
 <style>
   .body {
-    width: min(100%, 580px);
+    width: min(100%, 640px);
     box-sizing: border-box;
-    padding: 1.25rem;
-    border-radius: 28px;
-    background: linear-gradient(#232833, #1a1e27);
-    border: 1px solid var(--line);
-    box-shadow: 0 24px 60px #0008;
+    padding: 1.1rem 1.35rem 1.35rem;
+    border-radius: 26px;
+    background: linear-gradient(165deg, #313847, #1d222d 45%, #171b24);
+    border: 1px solid #3b4354;
+    box-shadow:
+      inset 0 1px 0 #ffffff1f,
+      0 2px 4px #0006,
+      0 30px 70px #0009;
     display: flex;
     flex-direction: column;
+    gap: 0.9rem;
+  }
+  .brand {
+    text-align: center;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .face {
+    display: flex;
+    align-items: stretch;
     gap: 0.9rem;
   }
   .keys,
@@ -138,7 +166,18 @@
     gap: 0.9rem;
   }
   .keys {
+    flex: 1;
     grid-template-columns: repeat(var(--keys), minmax(0, 1fr));
+  }
+  .side {
+    width: 11%;
+    display: grid;
+    grid-auto-rows: 1fr;
+    gap: 2px;
+    padding: 4px;
+    background: #000;
+    border-radius: 10px;
+    box-shadow: inset 0 0 0 1px #ffffff14;
   }
   .strip {
     grid-template-columns: repeat(var(--knobs), minmax(0, 1fr));
@@ -146,10 +185,11 @@
     background: #000;
     border-radius: 12px;
     padding: 6px;
+    box-shadow: inset 0 0 0 1px #ffffff14;
   }
   .swipes {
     grid-template-columns: 1fr 1fr;
-    margin-top: -0.6rem;
+    margin-top: -0.5rem;
   }
   .knobs {
     grid-template-columns: repeat(var(--knobs), minmax(0, 1fr));
@@ -160,22 +200,47 @@
     overflow: hidden;
     display: grid;
     place-items: center;
+    transition:
+      transform 0.12s ease,
+      box-shadow 0.12s ease,
+      border-color 0.12s ease;
   }
   .key {
     aspect-ratio: 1;
     border-radius: 14px;
+    border: 1px solid #0a0c10;
+    box-shadow:
+      0 0 0 1px #ffffff17,
+      0 4px 8px #0007;
+  }
+  .key:hover {
+    transform: translateY(-2px);
+    box-shadow:
+      0 0 0 1px #ffffff45,
+      0 8px 16px #0008;
+  }
+  .key:active {
+    transform: translateY(0);
   }
   .zone {
     aspect-ratio: 176 / 112;
     border-radius: 6px;
     border-color: transparent;
   }
+  .beside {
+    min-height: 0;
+    border-radius: 6px;
+    border-color: transparent;
+  }
   .screen > * {
     grid-area: 1 / 1;
+    min-width: 0;
+    min-height: 0;
   }
   .screen img {
     width: 100%;
     height: 100%;
+    object-fit: contain;
   }
   .value {
     z-index: 1;
@@ -183,10 +248,14 @@
     font-size: 1.2rem;
     color: #fff;
   }
+  .beside .value {
+    font-size: 0.8rem;
+  }
   .plus {
     color: var(--muted);
     font-size: 1.4rem;
-    opacity: 0.35;
+    opacity: 0.25;
+    transition: opacity 0.12s ease;
   }
   .screen:hover .plus {
     opacity: 1;
@@ -199,40 +268,61 @@
   }
   .dial {
     align-self: center;
-    width: 48px;
-    height: 48px;
+    width: 54px;
+    height: 54px;
     border-radius: 50%;
-    margin-bottom: 0.3rem;
-    background: radial-gradient(circle at 35% 30%, #4a5162, #12151b 70%);
-    border: 3px solid #0b0d12;
+    margin-bottom: 0.35rem;
+    border: 2px solid #07090d;
+    background:
+      radial-gradient(circle at 50% 50%, #2b313d 0 52%, transparent 54%),
+      conic-gradient(#565e70, #1b1f28, #474e5e, #1b1f28, #565e70);
+    box-shadow:
+      0 0 0 1px #ffffff17,
+      0 6px 12px #0009;
+  }
+  .dial:hover {
+    filter: brightness(1.15);
   }
   .chip {
     display: flex;
     align-items: center;
     gap: 0.25rem;
-    padding: 0.25rem 0.3rem;
+    padding: 0.3rem 0.4rem;
     font-size: 11.5px;
     min-width: 0;
     justify-content: flex-start;
+    background: #ffffff0a;
+    border-color: #ffffff14;
   }
   .chip .mark {
     color: var(--muted);
     white-space: nowrap;
   }
   .chip .name {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    text-align: left;
   }
   .chip.empty {
     background: transparent;
-    border-style: dashed;
     color: var(--muted);
   }
   .screen.selected,
   .chip.selected,
   .dial.selected {
     border-color: var(--accent);
+  }
+  .key.selected,
+  .beside.selected,
+  .zone.selected,
+  .dial.selected {
+    box-shadow:
+      0 0 0 2px var(--accent),
+      0 0 18px #4cc2ff55;
   }
   .over {
     outline: 2px dashed var(--accent);

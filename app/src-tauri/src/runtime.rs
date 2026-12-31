@@ -165,6 +165,7 @@ async fn serve(
             knobs: d.knobs,
             strip: d.strip_image.is_some(),
             holds: d.holds,
+            side: d.side,
         };
         shared.decks.insert(d.id, info);
     }
@@ -224,6 +225,8 @@ async fn serve(
                     let strip = d.strip_image.into_iter().flat_map(|size| {
                         (0..d.knobs).map(move |i| (Screen::Strip(i), size, Control::StripTap(i)))
                     });
+                    let side =
+                        (0..d.side).map(|i| (Screen::Side(i), d.key_image, Control::Side(i)));
                     if dirty || ask <= Instant::now() {
                         lit = engine.lit(deckflux_platform::is_on);
                         if d.strip_image.is_some() {
@@ -233,6 +236,7 @@ async fn serve(
                     }
                     let changed: Vec<_> = keys
                         .chain(strip)
+                        .chain(side)
                         .filter_map(|(screen, size, control)| {
                             let mut face = face(engine, control, &lit, &mut load);
                             if let Control::StripTap(i) = control {

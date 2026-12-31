@@ -29,10 +29,11 @@ const DESCRIPTOR: Descriptor = Descriptor {
     knobs: 0,
     key_image: (85, 85),
     strip_image: None,
+    side: 3,
     holds: false,
 };
 
-/// The device also has three small screens without buttons beside the keys.
+/// The keys and the three screens beside them, which have no buttons.
 const SLOTS: usize = 18;
 
 // shortcut: one of these decks at a time, give each device its own queue for two.
@@ -82,8 +83,11 @@ impl Deck for Hsv293s {
     }
 
     async fn set_image(&mut self, screen: Screen, image: DynamicImage) -> Result<(), DeviceError> {
-        let Screen::Key(key @ 0..15) = screen else {
-            return Err(format!("no such screen: {screen:?}").into());
+        let slot = match screen {
+            Screen::Key(key @ 0..15) => slot(key),
+            // Top to bottom, after the key slots.
+            Screen::Side(i @ 0..3) => 15 + i,
+            _ => return Err(format!("no such screen: {screen:?}").into()),
         };
         let format = ImageFormat {
             mode: ImageMode::JPEG,
@@ -91,7 +95,7 @@ impl Deck for Hsv293s {
             rotation: ImageRotation::Rot90,
             mirror: ImageMirroring::Both,
         };
-        Ok(self.device.set_button_image(slot(key), format, image).await?)
+        Ok(self.device.set_button_image(slot, format, image).await?)
     }
 
     async fn flush(&mut self) -> Result<(), DeviceError> {

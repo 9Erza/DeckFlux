@@ -101,6 +101,9 @@ pub struct Config {
     /// The profiles chosen on the other decks, by deck id.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub decks: BTreeMap<String, String>,
+    /// Names the user gave their decks, by deck id.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub deck_names: BTreeMap<String, String>,
     /// Profile id to profile.
     pub profiles: BTreeMap<String, Profile>,
 }
@@ -123,6 +126,7 @@ impl Default for Config {
             active_profile: "default".into(),
             deck: None,
             decks: BTreeMap::new(),
+            deck_names: BTreeMap::new(),
             profiles: BTreeMap::from([("default".into(), profile)]),
         }
     }

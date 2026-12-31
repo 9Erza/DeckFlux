@@ -9,8 +9,8 @@ Nothing below has been tried by a person yet. Automated tests and the interface 
 
 FHOU deck:
 
-1. Every key shows its own image upright, not rotated or mirrored.
-2. Pressing a key runs what that key shows.
+1. Pressing a key runs what that key shows.
+2. The narrow screen beside the keys shows its three fields upright and uncut, top to bottom.
 3. Unplugging and plugging it back draws it again.
 
 AKP05E and the computer:
@@ -29,10 +29,14 @@ AKP05E and the computer:
 - Profiles that follow a program switch on every connected deck.
 - Sound, program following, locking and idle detection are Windows only (see [MACOS.md](MACOS.md)).
 
+## Before a public release
+
+- The OBS password and the Home Assistant token are stored in `config.json` in plain text; move
+  them to Windows Credential Manager and the macOS Keychain.
+- The windowed build loses what is printed to stderr; write a log file.
+
 ## Ideas for next time
 
 - Let a profile that follows a program name the deck it applies to.
 - Clear the FHOU screens on quit.
-- Use the narrow screen beside the FHOU keys (slots 15-17 of the protocol), for example for a clock
-  or volume levels.
 - Twitch actions (needs an application registered by the owner).

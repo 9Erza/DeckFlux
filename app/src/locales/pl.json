@@ -31,7 +31,6 @@
   "common.paste": "Wklej",
   "common.delete": "Usuń",
   "deck.empty": "puste",
-  "deck.add": "Dodaj",
   "deck.knob": "Pokrętło {n}",
   "deck.swipeLeft": "← przesuń",
   "deck.swipeRight": "przesuń →",
@@ -74,8 +73,8 @@
   "inspector.styleAll": "Użyj tego stylu na wszystkich klawiszach",
   "inspector.action": "Akcja",
   "inspector.when": "Kiedy",
-  "inspector.onPress": "Po naciśnięciu",
-  "inspector.onHold": "Po przytrzymaniu",
+  "inspector.onPress": "Naciśnięcie",
+  "inspector.onHold": "Przytrzymanie",
   "fields.search": "Szukaj akcji…",
   "fields.action": "Akcja",
   "fields.none": "Brak akcji",
@@ -306,5 +305,9 @@
   "app.never": "Nigdy",
   "fields.date": "Pokaż datę zamiast godziny",
   "app.undo": "Cofnij (Ctrl+Z)",
-  "error.webhook": "Webhook: {detail}"
+  "error.webhook": "Webhook: {detail}",
+  "control.side": "Boczny ekran {n}",
+  "inspector.shows": "Pokazuje",
+  "app.deckName": "Nazwa tego decka",
+  "app.defaultProfile": "Domyślny"
 }

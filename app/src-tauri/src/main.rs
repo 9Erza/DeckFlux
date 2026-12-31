@@ -27,6 +27,7 @@ pub struct DeckInfo {
     pub knobs: u8,
     pub strip: bool,
     pub holds: bool,
+    pub side: u8,
 }
 
 pub struct Shared {
@@ -165,7 +166,9 @@ fn export_config(app: State<'_, App>, path: PathBuf) -> Result<(), String> {
     config.home_assistant = None;
     config.language = None;
     config.deck = None;
+    config.deck_names.clear();
     config.decks.clear();
+    config.deck_names.clear();
     config.save(&path).map_err(|e| e.to_string())
 }
 

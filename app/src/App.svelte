@@ -14,7 +14,7 @@
   import { readIcon, renderImage } from "./render.js";
 
   // Shown while no deck is connected, so profiles can still be edited.
-  const OFFLINE = { keys: 10, key_columns: 5, knobs: 4, strip: true, holds: true };
+  const OFFLINE = { keys: 10, key_columns: 5, knobs: 4, strip: true, holds: true, side: 0 };
 
   let config = $state.raw(null);
   let deck = $state.raw(null);
@@ -39,6 +39,7 @@
   let newer = $state();
 
   let layout = $derived(deck ?? OFFLINE);
+  const deckName = (d) => config.deck_names?.[d.id] || d.name;
   let profile = $derived(config?.profiles[config.active_profile]);
   let controls = $derived(profile?.folders[folder] ?? {});
   let pages = $derived(profile?.pages ?? []);
@@ -48,7 +49,7 @@
 
   // One size for every deck; each driver scales it to its own screens.
   function screenSize(control) {
-    if (control.startsWith("key:")) return [120, 120];
+    if (control.startsWith("key:") || control.startsWith("side:")) return [120, 120];
     if (control.startsWith("strip-tap:")) return [176, 112];
     return null;
   }
@@ -387,6 +388,8 @@
     const controls = next.profiles[next.active_profile].folders.root;
     const mac = navigator.userAgent.includes("Mac");
     applyStarters(controls, chosen, layout.keys, t, mac);
+    // Only a new configuration has the built-in name; later names are the user's.
+    next.profiles[next.active_profile].name = t("app.defaultProfile");
     await save(next);
     await redrawAll();
   }
@@ -504,15 +507,15 @@
 {#if config}
   <div class="app">
     <header>
-      <strong>DeckFlux</strong>
+      <strong><span class="logo" aria-hidden="true"></span>DeckFlux</strong>
       {#if decks.length > 1}
         <select aria-label={t("app.deck")} value={deck?.id} onchange={(e) => selectDeck(e.target.value)}>
           {#each decks as d (d.id)}
-            <option value={d.id}>{d.name}</option>
+            <option value={d.id}>{deckName(d)}</option>
           {/each}
         </select>
       {:else}
-        <span class="status" class:on={deck}>{deck ? deck.name : t(deckError ? "app.deckBusy" : "app.noDeck")}</span>
+        <span class="status" class:on={deck}>{deck ? deckName(deck) : t(deckError ? "app.deckBusy" : "app.noDeck")}</span>
       {/if}
       <span class="space"></span>
       <button aria-label={t("app.undo")} title={t("app.undo")} disabled={!undoable} onclick={undo}>
@@ -567,6 +570,20 @@
       <details>
         <summary aria-label={t("app.settings")} title={t("app.settings")}><Icon name="settings" size={16} /></summary>
         <div class="menu">
+          {#if deck}
+            <label>
+              {t("app.deckName")}
+              <input
+                value={config.deck_names?.[deck.id] ?? ""}
+                placeholder={deck.name}
+                onchange={(e) =>
+                  edit((c) => {
+                    c.deck_names = { ...c.deck_names, [deck.id]: e.target.value.trim() };
+                    if (!c.deck_names[deck.id]) delete c.deck_names[deck.id];
+                  })}
+              />
+            </label>
+          {/if}
           <label>
             {t("app.brightness", { n: config.brightness })}
             <input
@@ -681,6 +698,7 @@
       </nav>
       <Deck
         {layout}
+        name={deck ? deckName(deck) : ""}
         {controls}
         profiles={config.profiles}
         {selected}
@@ -748,7 +766,7 @@
   }
   .app {
     display: grid;
-    grid-template: "header header" auto "main aside" minmax(0, 1fr) / minmax(0, 1fr) 320px;
+    grid-template: "header header" auto "main aside" minmax(0, 1fr) / minmax(0, 1fr) 340px;
     height: 100vh;
   }
   header {
@@ -761,7 +779,20 @@
     border-bottom: 1px solid var(--line);
   }
   strong {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
     font-size: 15px;
+    letter-spacing: 0.01em;
+  }
+  .logo {
+    width: 14px;
+    height: 14px;
+    background:
+      linear-gradient(var(--accent) 0 0) 0 0, linear-gradient(var(--accent) 0 0) 100% 0,
+      linear-gradient(var(--accent) 0 0) 0 100%, linear-gradient(#fff 0 0) 100% 100%;
+    background-size: 6px 6px;
+    background-repeat: no-repeat;
   }
   .status {
     border: 1px solid var(--line);
