@@ -257,5 +257,19 @@
   "import.warning": "Their buttons can do the following on your computer. Import only files you trust.",
   "import.accept": "Import",
   "common.cancel": "Cancel",
-  "error.noFile": "There is no such file."
+  "error.noFile": "There is no such file.",
+  "welcome.title": "Welcome to DeckFlux",
+  "welcome.text": "Pick what you want on your deck to begin with. You can change everything later.",
+  "welcome.media": "Music and volume",
+  "welcome.work": "Everyday work",
+  "welcome.calls": "Calls",
+  "welcome.streaming": "Streaming with OBS",
+  "welcome.skip": "Start empty",
+  "welcome.start": "Add these",
+  "app.deckBusy": "Deck cannot be opened",
+  "app.deckBusyHint": "Close the maker's program or anything else that uses the deck.",
+  "app.checkUpdate": "Check for updates",
+  "app.updateHint": "Asks github.com; nothing is downloaded.",
+  "app.updateFound": "Version {version} is available. Open the page",
+  "app.upToDate": "You have the latest version ({version})."
 }

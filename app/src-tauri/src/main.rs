@@ -35,6 +35,10 @@ pub struct Shared {
     pub path: PathBuf,
     /// Set when the file on disk could not be read; saving would destroy it.
     load_error: Option<String>,
+    /// A deck is plugged in but cannot be opened.
+    pub deck_error: Option<String>,
+    /// There was no configuration yet, so the window offers a starting point.
+    first_run: bool,
 }
 
 /// The tray menu entries, kept to change their language.
@@ -65,7 +69,10 @@ struct Snapshot {
     config: Config,
     deck: Option<DeckInfo>,
     load_error: Option<String>,
+    deck_error: Option<String>,
+    first_run: bool,
     system_language: String,
+    version: &'static str,
 }
 
 #[tauri::command]
@@ -75,6 +82,9 @@ fn get_state(app: State<'_, App>) -> Snapshot {
         config: shared.engine.config().clone(),
         deck: shared.deck,
         load_error: shared.load_error.clone(),
+        deck_error: shared.deck_error.clone(),
+        first_run: shared.first_run,
+        version: env!("CARGO_PKG_VERSION"),
         system_language: i18n::system_language(),
     }
 }
@@ -96,6 +106,7 @@ fn save_config(
     }
     config.save(&shared.path).map_err(|e| e.to_string())?;
     shared.engine.set_config(config);
+    shared.first_run = false;
     shared.dirty = true;
     Ok(())
 }
@@ -138,6 +149,18 @@ fn read_export(path: PathBuf) -> Result<Config, String> {
     Config::load(&path).map_err(|e| e.to_string())
 }
 
+/// Asks GitHub for a newer release. Only ever on the user's request.
+#[tauri::command(async)]
+fn check_update() -> Result<Option<String>, String> {
+    deckflux_platform::newer_release(env!("CARGO_PKG_VERSION")).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_releases() -> Result<(), String> {
+    let action = deckflux_core::Action::Open { target: deckflux_platform::RELEASES.into() };
+    deckflux_platform::execute(&action).map_err(|e| e.to_string())
+}
+
 fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -167,7 +190,9 @@ fn main() {
             open_programs,
             obs_lists,
             export_config,
-            read_export
+            read_export,
+            check_update,
+            open_releases
         ])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("config.json");
@@ -176,8 +201,17 @@ fn main() {
                 Err(e) => (Config::default(), Some(format!("{}: {e}", path.display()))),
             };
             let language = config.language.clone();
+            let first_run = !path.exists();
             let engine = Engine::new(config);
-            let shared = Shared { engine, deck: None, dirty: true, path, load_error };
+            let shared = Shared {
+                engine,
+                deck: None,
+                dirty: true,
+                path,
+                load_error,
+                deck_error: None,
+                first_run,
+            };
             let state = App(Arc::new(Mutex::new(shared)));
             app.manage(state.clone());
             runtime::start(app.handle().clone(), state);

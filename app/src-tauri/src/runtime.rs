@@ -35,16 +35,22 @@ pub fn start(handle: AppHandle, app: App) {
         let tokio = tokio::runtime::Runtime::new().expect("cannot start the device runtime");
         tokio.block_on(async {
             loop {
-                match Akp05e::open().await {
-                    Ok(Some(deck)) => {
-                        if let Err(e) = serve(deck, &handle, &app, &actions).await {
-                            eprintln!("deck disconnected: {e}");
-                        }
-                        app.lock().deck = None;
-                        let _ = handle.emit("changed", ());
+                let found = Akp05e::open().await;
+                // Most often another program, such as the maker's, has the deck.
+                let error = found.as_ref().err().map(ToString::to_string);
+                if app.lock().deck_error != error {
+                    if let Some(e) = &error {
+                        eprintln!("cannot open the deck: {e}");
                     }
-                    Ok(None) => {}
-                    Err(e) => eprintln!("cannot open the deck: {e}"),
+                    app.lock().deck_error = error;
+                    let _ = handle.emit("changed", ());
+                }
+                if let Ok(Some(deck)) = found {
+                    if let Err(e) = serve(deck, &handle, &app, &actions).await {
+                        eprintln!("deck disconnected: {e}");
+                    }
+                    app.lock().deck = None;
+                    let _ = handle.emit("changed", ());
                 }
                 tokio::time::sleep(Duration::from_secs(2)).await;
             }

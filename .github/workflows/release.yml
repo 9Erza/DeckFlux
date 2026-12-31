@@ -1,0 +1,32 @@
+# Builds the installers for a version tag into a draft release, which a person
+# checks and publishes by hand.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+  installers:
+    needs: draft
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci && npm run tauri build
+        working-directory: app
+      - run: gh release upload "$GITHUB_REF_NAME" target/release/bundle/*/DeckFlux*.*[eg]
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}

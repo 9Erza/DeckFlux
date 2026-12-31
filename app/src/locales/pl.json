@@ -257,5 +257,19 @@
   "import.warning": "Ich przyciski mogą robić na Twoim komputerze to, co poniżej. Importuj tylko pliki, którym ufasz.",
   "import.accept": "Importuj",
   "common.cancel": "Anuluj",
-  "error.noFile": "Nie ma takiego pliku."
+  "error.noFile": "Nie ma takiego pliku.",
+  "welcome.title": "Witaj w DeckFlux",
+  "welcome.text": "Wybierz, co ma być na decku na początek. Wszystko można potem zmienić.",
+  "welcome.media": "Muzyka i głośność",
+  "welcome.work": "Codzienna praca",
+  "welcome.calls": "Rozmowy",
+  "welcome.streaming": "Streaming z OBS",
+  "welcome.skip": "Zacznij od pustego",
+  "welcome.start": "Dodaj wybrane",
+  "app.deckBusy": "Nie można otworzyć decka",
+  "app.deckBusyHint": "Zamknij program producenta lub inny, który korzysta z decka.",
+  "app.checkUpdate": "Sprawdź aktualizacje",
+  "app.updateHint": "Pyta github.com; nic nie jest pobierane.",
+  "app.updateFound": "Jest wersja {version}. Otwórz stronę",
+  "app.upToDate": "Masz najnowszą wersję ({version})."
 }

@@ -4,7 +4,9 @@
 mod audio;
 mod obs;
 mod paste;
+mod update;
 pub use obs::{obs, obs_lists};
+pub use update::{RELEASES, newer_release};
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]

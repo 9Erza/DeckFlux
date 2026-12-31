@@ -8,6 +8,7 @@
   import { actionTitle, newAction, onLook } from "./actions.js";
   import { open, save as saveDialog } from "@tauri-apps/plugin-dialog";
   import { addProfiles, effects } from "./profiles.js";
+  import { STARTERS, applyStarters } from "./starters.js";
   import { LANGUAGES, errorText, setLanguage, t } from "./i18n.svelte.js";
   import { readIcon, renderImage } from "./render.js";
 
@@ -30,6 +31,12 @@
   let programs = $state.raw([]);
   // Profiles read from a file, waiting for the user's yes.
   let incoming = $state.raw(null);
+  let firstRun = $state(false);
+  let starters = $state([]);
+  let version = $state("");
+  let deckError = $state("");
+  // Undefined before asking, then the newer version or "".
+  let newer = $state();
 
   let layout = $derived(deck ?? OFFLINE);
   let profile = $derived(config?.profiles[config.active_profile]);
@@ -61,6 +68,9 @@
     setLanguage(config.language, systemLanguage);
     deck = state.deck;
     loadError = state.load_error ?? "";
+    deckError = state.deck_error ?? "";
+    firstRun = state.first_run;
+    version = state.version;
     if (!config.profiles[config.active_profile]?.folders[folder]) folder = "root";
   }
 
@@ -346,6 +356,26 @@
     return `${actionTitle(id)}: ${rest.join(": ")}`;
   }
 
+  async function finishWelcome(chosen) {
+    firstRun = false;
+    const next = structuredClone(config);
+    const controls = next.profiles[next.active_profile].folders.root;
+    const mac = navigator.userAgent.includes("Mac");
+    for (const control of applyStarters(controls, chosen, layout.keys, t, mac)) {
+      const size = screenSize(control, layout);
+      if (size) await draw(controls[control], size);
+    }
+    await save(next);
+  }
+
+  async function checkUpdate() {
+    try {
+      newer = (await invoke("check_update")) ?? "";
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
   function setObs(patch) {
     edit((c) => (c.obs = { port: 4455, password: "", ...c.obs, ...patch }));
   }
@@ -393,6 +423,25 @@
   </div>
 {/if}
 
+{#if firstRun && config && !loadError}
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
+    <div>
+      <h2 id="welcome-title">{t("welcome.title")}</h2>
+      <p>{t("welcome.text")}</p>
+      {#each Object.keys(STARTERS) as id (id)}
+        <label class="check">
+          <input type="checkbox" bind:group={starters} value={id} />
+          {t(`welcome.${id}`)}
+        </label>
+      {/each}
+      <div class="buttons">
+        <button onclick={() => finishWelcome([])}>{t("welcome.skip")}</button>
+        <button onclick={() => finishWelcome(starters)}>{t("welcome.start")}</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
 {#if incoming}
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="import-title">
     <div>
@@ -418,7 +467,7 @@
   <div class="app">
     <header>
       <strong>DeckFlux</strong>
-      <span class="status" class:on={deck}>{deck ? deck.name : t("app.noDeck")}</span>
+      <span class="status" class:on={deck}>{deck ? deck.name : t(deckError ? "app.deckBusy" : "app.noDeck")}</span>
       <span class="space"></span>
       <select
         aria-label={t("app.profile")}
@@ -497,6 +546,12 @@
           </label>
           <button onclick={exportProfiles}>{t("app.export")}</button>
           <button onclick={chooseImport}>{t("app.import")}</button>
+          <button title={t("app.updateHint")} onclick={checkUpdate}>{t("app.checkUpdate")}</button>
+          {#if newer}
+            <button onclick={() => invoke("open_releases")}>{t("app.updateFound", { version: newer })}</button>
+          {:else if newer === ""}
+            <p class="hint">{t("app.upToDate", { version })}</p>
+          {/if}
           <label>
             {t("app.obsPort")}
             <input
@@ -520,6 +575,9 @@
     </header>
 
     <main>
+      {#if deckError}
+        <p class="error" role="alert">{t("app.deckBusyHint")} ({deckError})</p>
+      {/if}
       {#if loadError || error}
         <p class="error" role="alert">
           {loadError ? t("error.config", { detail: loadError }) : errorText(error)}
@@ -599,6 +657,10 @@
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 14px;
+  }
+  .modal .check {
+    flex-direction: row;
+    align-items: center;
   }
   .modal li {
     overflow-wrap: anywhere;
