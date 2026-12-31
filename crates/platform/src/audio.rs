@@ -73,6 +73,30 @@ pub fn program_muted(program: &str) -> Result<bool, ExecuteError> {
     })
 }
 
+/// Volume in percent and whether muted, of the default speakers.
+pub fn output_level() -> Result<(u8, bool), ExecuteError> {
+    // SAFETY: COM calls on interfaces we own.
+    unsafe {
+        let device = enumerator()?.GetDefaultAudioEndpoint(eRender, eConsole)?;
+        let volume: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None)?;
+        let level = volume.GetMasterVolumeLevelScalar()?;
+        Ok(((level * 100.0).round() as u8, volume.GetMute()?.as_bool()))
+    }
+}
+
+/// The same for one program, if it is playing sound.
+pub fn program_level(program: &str) -> Result<Option<(u8, bool)>, ExecuteError> {
+    let wanted = program.to_lowercase();
+    let Some((_, volume)) = sessions()?.into_iter().find(|(name, _)| *name == wanted) else {
+        return Ok(None);
+    };
+    // SAFETY: COM calls on an interface we own.
+    unsafe {
+        let level = volume.GetMasterVolume()?;
+        Ok(Some(((level * 100.0).round() as u8, volume.GetMute()?.as_bool())))
+    }
+}
+
 /// Mutes or unmutes every microphone, so no program keeps listening on another one.
 pub fn microphone(command: Microphone) -> Result<(), ExecuteError> {
     let enumerator = enumerator()?;

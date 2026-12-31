@@ -145,6 +145,23 @@ fn switch_to(_: &str) -> Result<bool, ExecuteError> {
     Ok(false)
 }
 
+/// The volume a knob with this action changes, in percent, and whether muted.
+#[cfg(windows)]
+pub fn level(action: &Action) -> Option<(u8, bool)> {
+    match action {
+        Action::Media { command: Media::VolumeUp | Media::VolumeDown | Media::Mute } => {
+            audio::output_level().ok()
+        }
+        Action::AppVolume { program, .. } => audio::program_level(&named(program).ok()?).ok()?,
+        _ => None,
+    }
+}
+
+#[cfg(not(windows))]
+pub fn level(_: &Action) -> Option<(u8, bool)> {
+    None
+}
+
 fn spawn<S: AsRef<std::ffi::OsStr>>(program: &str, args: &[S]) -> Result<(), ExecuteError> {
     let mut child = Command::new(program).args(args).spawn()?;
     // Reap the process when it exits, so macOS keeps no zombie around.
@@ -373,6 +390,7 @@ mod tests {
         assert!(!outputs.is_empty());
         println!("front: {:?}\nopen: {:?}", foreground_program(), open_programs());
         println!("locked: {}", locked());
+        println!("speaker level: {:?}", audio::output_level());
         println!("speakers muted: {:?}", audio::output_muted());
         println!("microphone muted: {:?}", audio::microphone_muted());
     }

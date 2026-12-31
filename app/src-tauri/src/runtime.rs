@@ -94,6 +94,8 @@ async fn serve(
     let mut check = Instant::now();
     // The system's mute state costs more to read than the rest, so less often.
     let mut lit: Vec<Control> = Vec::new();
+    // The volume each knob changes, shown on the strip above it.
+    let mut levels: Vec<Option<(u8, bool)>> = Vec::new();
     let mut ask = Instant::now();
     let mut locked = false;
     let mut awake = SystemTime::now();
@@ -127,12 +129,18 @@ async fn serve(
                 });
                 if dirty || ask <= Instant::now() {
                     lit = shared.engine.lit(deckflux_platform::is_on);
+                    if d.strip_image.is_some() {
+                        levels = (0..d.knobs).map(|i| level(&shared.engine, i)).collect();
+                    }
                     ask = Instant::now() + Duration::from_secs(1);
                 }
                 let changed: Vec<_> = keys
                     .chain(strip)
                     .filter_map(|(screen, size, control)| {
-                        let face = face(&shared.engine, control, &lit, &mut load);
+                        let mut face = face(&shared.engine, control, &lit, &mut load);
+                        if let Control::StripTap(i) = control {
+                            face.level = levels.get(usize::from(i)).copied().flatten();
+                        }
                         (shown.get(&control) != Some(&face)).then(|| {
                             shown.insert(control, face.clone());
                             (screen, size, face)
@@ -152,6 +160,9 @@ async fn serve(
             for (screen, (width, height), face) in screens {
                 let picture = face.image.as_deref().and_then(decode_data_url);
                 let mut picture = picture.unwrap_or_else(|| DynamicImage::new_rgb8(width, height));
+                if let Some((percent, muted)) = face.level {
+                    picture = tile::bar(picture, percent, muted);
+                }
                 if let Some(value) = &face.value {
                     picture = tile::draw(picture, value, face.color);
                 }
@@ -188,6 +199,15 @@ struct Face {
     /// The text of a live tile, written over the image.
     value: Option<String>,
     color: [u8; 3],
+    level: Option<(u8, bool)>,
+}
+
+/// The volume that turning or pressing knob `i` changes, if it changes one.
+fn level(engine: &Engine, i: u8) -> Option<(u8, bool)> {
+    let controls = engine.visible()?;
+    [Control::KnobRight(i), Control::KnobLeft(i), Control::KnobPress(i)]
+        .iter()
+        .find_map(|c| deckflux_platform::level(&controls.get(c)?.action.as_ref()?.resolve()?))
 }
 
 fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> Face {
@@ -211,7 +231,7 @@ fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> 
     });
     let style = binding.and_then(|b| b.style.as_ref());
     let color = tile::color(style.and_then(|s| s["text_color"].as_str()));
-    Face { image, value, color }
+    Face { image, value, color, level: None }
 }
 
 /// `4:05`, or `1:02:03` from an hour up. A started second counts, so a countdown

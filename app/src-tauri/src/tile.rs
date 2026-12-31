@@ -60,6 +60,23 @@ pub fn draw(image: DynamicImage, text: &str, color: [u8; 3]) -> DynamicImage {
     image.into()
 }
 
+/// Draws a level bar along the bottom edge, grey when muted.
+pub fn bar(image: DynamicImage, percent: u8, muted: bool) -> DynamicImage {
+    let mut image = image.into_rgba8();
+    let (width, height) = image.dimensions();
+    let (margin, thickness) = (width / 12, (height / 14).max(4));
+    let length = width - 2 * margin;
+    let filled = length * u32::from(percent.min(100)) / 100;
+    let on = if muted { [110, 110, 110] } else { [56, 189, 248] };
+    for x in 0..length {
+        let [r, g, b] = if x < filled { on } else { [45, 45, 45] };
+        for y in height - thickness * 2..height - thickness {
+            image.put_pixel(margin + x, y, Rgba([r, g, b, 255]));
+        }
+    }
+    image.into()
+}
+
 /// `#rrggbb`, as the window stores colours.
 pub fn color(hex: Option<&str>) -> [u8; 3] {
     let parsed = hex.and_then(|h| u32::from_str_radix(h.strip_prefix('#')?, 16).ok());
@@ -69,6 +86,16 @@ pub fn color(hex: Option<&str>) -> [u8; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_bar_grows_with_the_level() {
+        let lit = |percent| {
+            let image = bar(DynamicImage::new_rgb8(176, 112), percent, false).into_rgba8();
+            image.pixels().filter(|p| p.0 == [56, 189, 248, 255]).count()
+        };
+        assert_eq!(lit(0), 0);
+        assert_eq!(lit(50) * 2, lit(100));
+    }
 
     #[test]
     fn writes_on_the_image() {

@@ -27,7 +27,7 @@ On Windows, with the AJAZZ AKP05E:
 
 - Keys, knobs, the touch strip and swipes, with a second action for holding a key.
 - Hotkeys, text, media keys, programs, websites, mouse and system actions, sequences, A/B toggles and webhooks.
-- Sound control: mute, microphone, speakers and per-program volume. Mute and toggle buttons show their state.
+- Sound control: mute, microphone, speakers and per-program volume. Mute and toggle buttons show their state, and the strip shows the volume above each knob.
 - Profiles that follow the active program, and the volume of that program.
 - Opening a program or switching to it, and pasting long texts without losing the clipboard.
 - Live tiles: clock, timer and stopwatch, processor and memory use.
