@@ -26,11 +26,13 @@ pub struct Engine {
     held: Vec<Held>,
     /// Buttons whose toggle runs its second action next.
     toggled: HashSet<String>,
+    /// The profile to go back to after one that a program brought up.
+    home: Option<String>,
 }
 
 impl Engine {
     pub fn new(config: Config) -> Self {
-        Self { config, folders: Vec::new(), held: Vec::new(), toggled: HashSet::new() }
+        Self { config, folders: Vec::new(), held: Vec::new(), toggled: HashSet::new(), home: None }
     }
 
     pub fn config(&self) -> &Config {
@@ -41,10 +43,33 @@ impl Engine {
     pub fn set_config(&mut self, config: Config) {
         if config.active_profile != self.config.active_profile {
             self.folders.clear();
+            self.home = None;
         }
         let profile = config.profiles.get(&config.active_profile);
         self.folders.retain(|f| profile.is_some_and(|p| p.folders.contains_key(f)));
         self.config = config;
+    }
+
+    /// Follows the program in front: its profile if one names it, otherwise the
+    /// profile used before. Returns whether the profile changed.
+    pub fn focus(&mut self, program: &str) -> bool {
+        let claims = |apps: &[String]| apps.iter().any(|a| a.eq_ignore_ascii_case(program));
+        let wanted = self.config.profiles.iter().find(|(_, p)| claims(&p.apps)).map(|(id, _)| id);
+        let active = &self.config.active_profile;
+        let next = match wanted.cloned() {
+            Some(id) if id == *active => return false,
+            Some(id) => {
+                self.home.get_or_insert_with(|| active.clone());
+                id
+            }
+            None => match self.home.take() {
+                Some(id) if self.config.profiles.contains_key(&id) => id,
+                _ => return false,
+            },
+        };
+        self.config.active_profile = next;
+        self.folders.clear();
+        true
     }
 
     /// The bindings that are currently on the deck.
@@ -138,6 +163,8 @@ impl Engine {
                 if self.config.profiles.contains_key(&profile) {
                     self.config.active_profile = profile;
                     self.folders.clear();
+                    // Chosen by hand, so it stays.
+                    self.home = None;
                 }
             }
             Action::OpenFolder { folder } => {

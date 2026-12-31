@@ -76,7 +76,11 @@ async fn serve(
     // from elsewhere), so it is read again regularly and after any input.
     let mut lit: Vec<Control> = Vec::new();
     let mut check = Instant::now();
+    let mut front = String::new();
     loop {
+        if check <= Instant::now() {
+            follow_front(handle, app, &mut front);
+        }
         let redraw = {
             let mut shared = app.lock();
             if shared.dirty || check <= Instant::now() {
@@ -123,6 +127,29 @@ async fn serve(
             deck.keep_alive().await?;
             keep_alive = Instant::now();
         }
+    }
+}
+
+/// Switches profiles with the program in front. Our own window does not count,
+/// so the profile stays put while it is being edited.
+fn follow_front(handle: &AppHandle, app: &App, front: &mut String) {
+    let Some(program) = deckflux_platform::foreground_program() else { return };
+    let own = std::env::current_exe().ok();
+    if program == *front
+        || own
+            .as_deref()
+            .and_then(|p| p.file_name())
+            .is_some_and(|n| n.eq_ignore_ascii_case(&program))
+    {
+        return;
+    }
+    front.clone_from(&program);
+    // Not saved: the profile chosen by hand is the one to start with.
+    let mut shared = app.lock();
+    if shared.engine.focus(&program) {
+        shared.dirty = true;
+        drop(shared);
+        let _ = handle.emit("changed", ());
     }
 }
 

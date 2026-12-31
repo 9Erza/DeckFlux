@@ -28,6 +28,7 @@ On Windows, with the AJAZZ AKP05E:
 - Keys, knobs, the touch strip and swipes, with a second action for holding a key.
 - Hotkeys, text, media keys, programs, websites, mouse and system actions, sequences, A/B toggles and webhooks.
 - Sound control: mute, microphone, speakers and per-program volume. Mute and toggle buttons show their state.
+- Profiles that follow the active program.
 - Profiles, folders, custom icons, labels and colours, and ready-made buttons.
 - An English and Polish interface ([adding a language](docs/TRANSLATING.md) needs no code).
 
@@ -35,7 +36,7 @@ The application is built with a Rust core and a Tauri 2 and Svelte 5 interface. 
 
 ## Planned
 
-- Profiles that follow the active program, live tiles (clock, timer, CPU and memory) and OBS control.
+- Live tiles (clock, timer, CPU and memory) and OBS control.
 - Support for more devices.
 - macOS verification on real hardware, then installers.
 - A plugin system. Interoperability with Stream Deck-style plugins may be explored where technically and legally feasible; existing Elgato plugins are **not supported**.

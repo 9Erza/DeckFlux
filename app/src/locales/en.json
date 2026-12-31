@@ -6,6 +6,7 @@
   "app.profile": "Profile",
   "app.profileOptions": "Profile options",
   "app.profileName": "Profile name",
+  "app.profileApps": "Switch here when this program is in front",
   "app.newProfile": "New profile",
   "app.duplicateProfile": "Duplicate profile",
   "app.deleteProfile": "Delete profile",

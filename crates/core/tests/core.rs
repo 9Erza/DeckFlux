@@ -141,3 +141,19 @@ fn lights_toggles_by_presses_and_other_actions_by_the_system() {
     engine.input(Control::Key(0), true, Instant::now());
     assert_eq!(engine.lit(|_| false), []);
 }
+
+#[test]
+fn a_program_brings_up_its_profile_and_leaving_it_goes_back() {
+    let mut config = Config::default();
+    let mut game = config.profiles["default"].clone();
+    game.apps = vec!["game.exe".into()];
+    config.profiles.insert("game".into(), game);
+    let mut engine = Engine::new(config);
+
+    assert!(!engine.focus("notepad.exe"));
+    assert!(engine.focus("Game.exe"));
+    assert!(!engine.focus("game.exe"));
+    assert_eq!(engine.config().active_profile, "game");
+    assert!(engine.focus("notepad.exe"));
+    assert_eq!(engine.config().active_profile, "default");
+}

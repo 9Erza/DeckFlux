@@ -25,6 +25,7 @@
   let autostart = $state(false);
   let confirming = $state("");
   let menu = $state.raw(null);
+  let programs = $state.raw([]);
 
   let layout = $derived(deck ?? OFFLINE);
   let profile = $derived(config?.profiles[config.active_profile]);
@@ -257,7 +258,7 @@
     edit((c) => {
       const count = Object.keys(c.profiles).length + 1;
       c.profiles[id] = copyOf
-        ? { ...structuredClone(copyOf), name: t("app.profileCopy", { name: copyOf.name }) }
+        ? { ...structuredClone(copyOf), apps: undefined, name: t("app.profileCopy", { name: copyOf.name }) }
         : { name: t("app.profileNumber", { n: count }), folders: { root: {} } };
       c.active_profile = id;
     });
@@ -270,6 +271,17 @@
       delete c.profiles[c.active_profile];
       c.active_profile = Object.keys(c.profiles)[0];
     });
+  }
+
+  /** Adds or removes a program that brings up the current profile. */
+  function setApps(apps) {
+    edit((_, p) => (p.apps = apps.length ? apps : undefined));
+  }
+
+  function addApp(event) {
+    const name = event.target.value.trim();
+    event.target.value = "";
+    if (name && !profile.apps?.includes(name)) setApps([...(profile.apps ?? []), name]);
   }
 
   async function toggleAutostart(event) {
@@ -333,7 +345,10 @@
           <option value={id}>{p.name}</option>
         {/each}
       </select>
-      <details onfocusout={() => (confirming = "")}>
+      <details
+        onfocusout={() => (confirming = "")}
+        ontoggle={(e) => e.target.open && invoke("open_programs").then((list) => (programs = list))}
+      >
         <summary aria-label={t("app.profileOptions")} title={t("app.profileOptions")}>⋯</summary>
         <div class="menu">
           <label>
@@ -343,6 +358,20 @@
               onchange={(e) => edit((_, p) => (p.name = e.target.value.trim() || p.name))}
             />
           </label>
+          <label>
+            {t("app.profileApps")}
+            <input list="open-programs" placeholder="obs64.exe" onchange={addApp} />
+          </label>
+          <datalist id="open-programs">
+            {#each programs as program (program)}
+              <option value={program}></option>
+            {/each}
+          </datalist>
+          {#each profile.apps ?? [] as app (app)}
+            <button title={t("common.delete")} onclick={() => setApps(profile.apps.filter((a) => a !== app))}>
+              {app} ✕
+            </button>
+          {/each}
           <button onclick={() => addProfile()}>{t("app.newProfile")}</button>
           <button onclick={() => addProfile(profile)}>{t("app.duplicateProfile")}</button>
           <button disabled={Object.keys(config.profiles).length < 2} onclick={deleteProfile}>

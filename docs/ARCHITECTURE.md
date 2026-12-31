@@ -33,6 +33,8 @@ The core imports no Tauri, operating system or HID library.
 - **A screen can have a second image for "on"** (muted, or a toggle whose first action ran).
   The window draws both; the device loop picks one and reads the mute state from the system
   every half second, so it also follows changes made elsewhere. Windows only for mute.
+- **A profile may name programs** that bring it up while they are in front; leaving them
+  returns to the profile used before. Windows only for now.
 - **Ready-made buttons are data** (`app/src/presets.js`), built from the ordinary actions.
 - **Closing the window destroys the webview.** The device loop keeps running in the tray.
 - The configuration is `config.json` in the Tauri application config directory. A file

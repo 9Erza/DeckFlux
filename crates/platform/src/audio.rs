@@ -1,8 +1,6 @@
 //! Windows Core Audio: microphone mute, per-program volume and the default output.
 
-use com_policy_config::{IPolicyConfig, PolicyConfigClient};
-use deckflux_core::{Microphone, Volume};
-use windows::{
+use ::windows::{
     Win32::{
         Devices::FunctionDiscovery::PKEY_Device_FriendlyName,
         Foundation::CloseHandle,
@@ -21,6 +19,8 @@ use windows::{
     },
     core::{Interface, PCWSTR, PWSTR},
 };
+use com_policy_config::{IPolicyConfig, PolicyConfigClient};
+use deckflux_core::{Microphone, Volume};
 
 use crate::ExecuteError;
 
@@ -116,7 +116,7 @@ fn sessions() -> Result<Vec<(String, ISimpleAudioVolume)>, ExecuteError> {
 }
 
 /// The file name of a running program, for example `spotify.exe`.
-fn process_name(id: u32) -> Option<String> {
+pub(crate) fn process_name(id: u32) -> Option<String> {
     let mut buffer = [0u16; 1024];
     let mut length = buffer.len() as u32;
     // SAFETY: the buffer outlives the call and `length` is its size; the handle

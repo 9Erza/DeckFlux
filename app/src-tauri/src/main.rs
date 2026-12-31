@@ -101,6 +101,12 @@ fn audio_lists() -> Result<deckflux_platform::AudioLists, String> {
     deckflux_platform::audio_lists().map_err(|e| e.to_string())
 }
 
+/// Programs with a window, to tie a profile to one of them.
+#[tauri::command(async)]
+fn open_programs() -> Vec<String> {
+    deckflux_platform::open_programs()
+}
+
 fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -123,7 +129,12 @@ fn main() {
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
             Some(vec!["--hidden"]),
         ))
-        .invoke_handler(tauri::generate_handler![get_state, save_config, audio_lists])
+        .invoke_handler(tauri::generate_handler![
+            get_state,
+            save_config,
+            audio_lists,
+            open_programs
+        ])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("config.json");
             let (config, load_error) = match Config::load(&path) {

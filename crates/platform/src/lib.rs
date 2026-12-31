@@ -2,6 +2,10 @@
 
 #[cfg(windows)]
 mod audio;
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+pub use crate::windows::{foreground_program, open_programs};
 
 use std::{process::Command, thread, time::Duration};
 
@@ -37,6 +41,17 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         | Action::Sequence { .. } => {}
     }
     Ok(())
+}
+
+// shortcut: profiles follow programs on Windows only, add macOS with NSWorkspace.
+#[cfg(not(windows))]
+pub fn foreground_program() -> Option<String> {
+    None
+}
+
+#[cfg(not(windows))]
+pub fn open_programs() -> Vec<String> {
+    Vec::new()
 }
 
 /// Whether what the action switches is currently on: muted, for the mute
@@ -283,6 +298,7 @@ mod tests {
         let (outputs, inputs, programs) = audio_lists().unwrap();
         println!("outputs: {outputs:?}\ninputs: {inputs:?}\nprograms: {programs:?}");
         assert!(!outputs.is_empty());
+        println!("front: {:?}\nopen: {:?}", foreground_program(), open_programs());
         println!("speakers muted: {:?}", audio::output_muted());
         println!("microphone muted: {:?}", audio::microphone_muted());
     }
