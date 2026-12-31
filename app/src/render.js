@@ -6,7 +6,10 @@ export const DEFAULT_COLOR = "#000000";
 
 /** Draws a screen as a PNG data URL, or returns undefined for an empty one. */
 export async function renderImage(binding, [width, height]) {
-  const { label, color, action } = binding;
+  const { color, action } = binding;
+  // A statistic is just a number, so it says which one unless the user typed a label.
+  const source = action?.id === "monitor" ? action.params.source : undefined;
+  const label = binding.label ?? (source && t(`short.${source}`));
   const style = binding.style ?? {};
   // A live tile's value takes the middle, so it gets no icon unless chosen.
   const icon = binding.icon ?? (isTile(action) ? undefined : defaultIcon(action));

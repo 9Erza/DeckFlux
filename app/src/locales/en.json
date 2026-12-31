@@ -312,5 +312,10 @@
   "app.defaultProfile": "Default",
   "command.monitor.disk": "System drive used",
   "command.monitor.gpu": "Graphics card (GPU)",
-  "command.monitor.gpu_temp": "GPU temperature"
+  "command.monitor.gpu_temp": "GPU temperature",
+  "short.cpu": "CPU",
+  "short.ram": "RAM",
+  "short.disk": "Disk",
+  "short.gpu": "GPU",
+  "short.gpu_temp": "GPU temp."
 }

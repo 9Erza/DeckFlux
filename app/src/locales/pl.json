@@ -312,5 +312,10 @@
   "app.defaultProfile": "Domyślny",
   "command.monitor.disk": "Zajętość dysku",
   "command.monitor.gpu": "Karta graficzna (GPU)",
-  "command.monitor.gpu_temp": "Temperatura GPU"
+  "command.monitor.gpu_temp": "Temperatura GPU",
+  "short.cpu": "CPU",
+  "short.ram": "RAM",
+  "short.disk": "Dysk",
+  "short.gpu": "GPU",
+  "short.gpu_temp": "Temp. GPU"
 }
