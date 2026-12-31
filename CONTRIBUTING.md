@@ -1,6 +1,6 @@
 # Contributing to DeckFlux
 
-DeckFlux is in the planning stage. There is no application code to build or test yet, so the most useful contributions are ideas, corrections, and information about devices.
+DeckFlux is in early development. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) to build it. Ideas, corrections, and information about devices are especially useful.
 
 ## Discuss first
 

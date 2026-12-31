@@ -1,0 +1,38 @@
+# Architecture
+
+| Part | Path | Depends on | Role |
+|------|------|------------|------|
+| core | `crates/core` | serde only | controls, actions, profiles, folders, versioned configuration |
+| devices | `crates/devices` | core, mirajazz | `Deck` trait, device drivers, mock deck |
+| platform | `crates/platform` | core, enigo, open | runs actions through the operating system |
+| app | `app` | all of the above, Tauri 2, Svelte 5 | tray, device loop, configuration window |
+
+The core imports no Tauri, operating system or HID library.
+
+## Decisions
+
+- **Actions are referenced by id and version.** An unknown action is kept as it is when
+  the configuration is saved, so plugins can be added later without migrating profiles.
+  Plugins and integrations are not part of the MVP.
+- **The window renders key images** (icon and label) and stores them in the configuration
+  as PNG data URLs. The device loop only rotates and sends them, so it needs no font
+  rendering and works while the window is closed.
+- **Closing the window destroys the webview.** The device loop keeps running in the tray.
+- The configuration is `config.json` in the Tauri application config directory. A file
+  that cannot be read, or has a newer version, is never overwritten.
+
+## Running it
+
+Requirements: Rust (stable), Node.js and, on Windows, the WebView2 runtime.
+
+```sh
+cd app
+npm install
+npm run tauri dev      # development
+npm run tauri build    # installer
+```
+
+Only one program can drive a deck: close the vendor software first.
+
+`cargo run -p deckflux-probe -- 60` draws a numbered image on every screen of an AKP05E
+and prints raw input codes.

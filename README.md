@@ -5,7 +5,7 @@
 DeckFlux aims to be an independent, lightweight, and extensible alternative to vendor software for Elgato Stream Deck devices and similar programmable macro decks from other manufacturers.
 
 > [!IMPORTANT]
-> **Project status: planning.** DeckFlux is not usable yet, and this repository contains no application code. Hardware support, platform compatibility, and the features below are **goals**, not implemented or verified capabilities. There are no releases or installers.
+> **Project status: early development.** An MVP builds and runs on Windows with the AJAZZ AKP05E. The features below are **goals** unless [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/DEVICES.md](docs/DEVICES.md) say otherwise. There are no releases or installers yet.
 
 ## Why DeckFlux?
 
@@ -50,7 +50,7 @@ The following is a tentative direction, not a release schedule:
 
 ## Compatibility
 
-**No hardware or operating system has been validated yet.**
+Only the AJAZZ AKP05E on Windows 11 has been tested. See [docs/DEVICES.md](docs/DEVICES.md).
 
 The project is initially motivated by an **AJAZZ AKP05E** and an **FHOU-branded 15-key macro deck**. Support for any specific model is not confirmed. Product names alone do not guarantee compatibility, because revisions may use different USB identifiers or protocols. A compatibility matrix will be added when actual test results are available.
 
