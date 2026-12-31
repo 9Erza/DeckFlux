@@ -1,0 +1,11 @@
+[package]
+name = "deckflux-platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+deckflux-core = { path = "../core" }
+enigo = "0.6"
+open = "5"
