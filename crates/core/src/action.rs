@@ -41,6 +41,10 @@ pub enum Action {
         folder: String,
     },
     Back,
+    /// A pause, for use inside a sequence.
+    Wait {
+        ms: u64,
+    },
     Sequence {
         steps: Vec<ActionRef>,
         #[serde(default)]

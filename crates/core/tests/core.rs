@@ -1,7 +1,10 @@
-use std::fs;
+use std::{
+    fs,
+    time::{Duration, Instant},
+};
 
 use deckflux_core::{
-    Action, ActionRef, Binding, Config, ConfigError, Control, Engine, ROOT_FOLDER,
+    Action, ActionRef, Actions, Binding, Config, ConfigError, Control, Engine, ROOT_FOLDER,
 };
 use serde_json::json;
 
@@ -13,6 +16,34 @@ fn bind(config: &mut Config, folder: &str, control: Control, action: ActionRef) 
     let profile = config.profiles.get_mut("default").unwrap();
     let binding = Binding { action: Some(action), ..Default::default() };
     profile.folders.entry(folder.into()).or_default().insert(control, binding);
+}
+
+fn press(engine: &mut Engine, control: Control) -> Actions {
+    engine.input(control, true, Instant::now())
+}
+
+#[test]
+fn a_held_key_runs_its_second_action_instead() {
+    let text = |t: &str| action("text", json!({ "text": t }));
+    let mut config = Config::default();
+    bind(&mut config, ROOT_FOLDER, Control::Key(0), text("short"));
+    let profile = config.profiles.get_mut("default").unwrap();
+    let controls = profile.folders.get_mut(ROOT_FOLDER).unwrap();
+    controls.get_mut(&Control::Key(0)).unwrap().long_action = Some(text("long"));
+
+    let mut engine = Engine::new(config);
+    let t = Instant::now();
+    let later = t + Duration::from_millis(600);
+    let ran = |t: &str| [(0, Action::Text { text: t.into() })];
+
+    assert!(engine.input(Control::Key(0), true, t).is_empty());
+    assert!(engine.tick(t).is_empty());
+    assert_eq!(engine.input(Control::Key(0), false, t), ran("short"));
+
+    assert!(engine.input(Control::Key(0), true, t).is_empty());
+    assert_eq!(engine.tick(later), ran("long"));
+    assert!(engine.tick(later).is_empty());
+    assert!(engine.input(Control::Key(0), false, later).is_empty());
 }
 
 #[test]
@@ -29,12 +60,12 @@ fn folders_and_sequences() {
     bind(&mut config, "media", Control::Key(0), sequence);
 
     let mut engine = Engine::new(config);
-    assert!(engine.press(Control::Key(0)).is_empty());
+    assert!(press(&mut engine, Control::Key(0)).is_empty());
     let text = |t: &str| Action::Text { text: t.into() };
-    assert_eq!(engine.press(Control::Key(0)), [(0, text("a")), (50, text("b"))]);
+    assert_eq!(press(&mut engine, Control::Key(0)), [(0, text("a")), (50, text("b"))]);
     // The sequence went back to the root folder.
     assert!(engine.visible().unwrap().contains_key(&Control::Key(0)));
-    assert!(engine.press(Control::Key(1)).is_empty());
+    assert!(press(&mut engine, Control::Key(1)).is_empty());
 }
 
 #[test]

@@ -95,7 +95,8 @@
     delete next.image;
     if (size) next.image = await renderImage(next, size);
     await edit((_, p) => {
-      if (next.label || next.icon || next.color || next.action) p.folders[name][control] = next;
+      const used = ["label", "icon", "color", "style", "action", "long_action"].some((k) => next[k]);
+      if (used) p.folders[name][control] = next;
       else delete p.folders[name][control];
     });
   }
@@ -111,6 +112,38 @@
     selected = to;
     await put(to, source, name);
     await put(from, target ?? {}, name);
+  }
+
+  /** Copies the selected screen's look, not its icon or text, to the other used keys. */
+  async function styleAll() {
+    const { color, style } = controls[selected] ?? {};
+    const name = folder;
+    for (const control of Object.keys(controls)) {
+      if (!control.startsWith("key:") || control === selected) continue;
+      const current = config.profiles[config.active_profile].folders[name][control];
+      await put(control, { ...current, color, style }, name);
+    }
+  }
+
+  function renameFolder(event) {
+    const [from, to] = [folder, event.target.value.trim()];
+    event.target.value = from;
+    if (!to || to === from || to === "root" || profile.folders[to]) return;
+    edit((_, p) => {
+      p.folders[to] = p.folders[from];
+      delete p.folders[from];
+      // Point every button that opened it at the new name, sequences included.
+      const fix = (a) => {
+        if (a?.id === "open_folder" && a.params.folder === from) a.params.folder = to;
+        if (a?.id === "sequence") a.params.steps.forEach(fix);
+      };
+      for (const bindings of Object.values(p.folders))
+        for (const b of Object.values(bindings)) {
+          fix(b.action);
+          fix(b.long_action);
+        }
+    });
+    folder = to;
   }
 
   async function pickFile(event) {
@@ -275,6 +308,7 @@
           </button>
         {/each}
         {#if folder !== "root"}
+          <input aria-label="Folder name" title="Rename this folder" value={folder} onchange={renameFolder} />
           <button onclick={deleteFolder} onblur={() => (confirming = "")}>
             {confirming === "folder" ? "Click again to delete" : "Delete folder"}
           </button>
@@ -304,6 +338,7 @@
         onpaste={paste}
         onclear={() => put(selected, {})}
         onfile={pickFile}
+        onstyleall={styleAll}
       />
     </aside>
   </div>

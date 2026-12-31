@@ -7,14 +7,12 @@ use std::{
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use deckflux_core::{Action, Control};
+use deckflux_core::{Actions, Control, Engine};
 use deckflux_devices::{Deck, DeviceError, Screen, akp05e::Akp05e};
 use image::DynamicImage;
 use tauri::{AppHandle, Emitter};
 
 use crate::{App, DeckInfo};
-
-type Actions = Vec<(u64, Action)>;
 
 pub fn start(handle: AppHandle, app: App) {
     // Actions run on their own thread, so delays never block the deck.
@@ -101,35 +99,43 @@ async fn serve(
             deck.flush().await?;
         }
 
-        for input in deck.read(Duration::from_millis(100)).await? {
-            if !input.pressed {
-                continue;
-            }
-            let (batch, changed) = {
-                let mut shared = app.lock();
-                let profile = shared.engine.config().active_profile.clone();
-                let before = shared.engine.visible().cloned();
-                let batch = shared.engine.press(input.control);
-                let switched = profile != shared.engine.config().active_profile;
-                if switched && let Err(e) = shared.engine.config().save(&shared.path) {
-                    eprintln!("{e}");
-                }
-                let changed = switched || before.as_ref() != shared.engine.visible();
-                shared.dirty |= changed;
-                (batch, changed)
-            };
-            if changed {
-                let _ = handle.emit("changed", ());
-            }
-            if !batch.is_empty() {
-                let _ = actions.send(batch);
-            }
+        for input in deck.read(Duration::from_millis(50)).await? {
+            act(handle, app, actions, |e| e.input(input.control, input.pressed, Instant::now()));
         }
+        act(handle, app, actions, |e| e.tick(Instant::now()));
 
         if keep_alive.elapsed() >= Duration::from_secs(10) {
             deck.keep_alive().await?;
             keep_alive = Instant::now();
         }
+    }
+}
+
+/// Lets the engine react, then saves, redraws and executes whatever that caused.
+fn act(
+    handle: &AppHandle,
+    app: &App,
+    actions: &Sender<Actions>,
+    react: impl FnOnce(&mut Engine) -> Actions,
+) {
+    let (batch, changed) = {
+        let mut shared = app.lock();
+        let profile = shared.engine.config().active_profile.clone();
+        let before = shared.engine.visible().cloned();
+        let batch = react(&mut shared.engine);
+        let switched = profile != shared.engine.config().active_profile;
+        if switched && let Err(e) = shared.engine.config().save(&shared.path) {
+            eprintln!("{e}");
+        }
+        let changed = switched || before.as_ref() != shared.engine.visible();
+        shared.dirty |= changed;
+        (batch, changed)
+    };
+    if changed {
+        let _ = handle.emit("changed", ());
+    }
+    if !batch.is_empty() {
+        let _ = actions.send(batch);
     }
 }
 

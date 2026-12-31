@@ -6,7 +6,7 @@
 
   let {
     control, binding, profiles, folders, canPaste,
-    onupdate, onnewfolder, oncopy, onpaste, onclear, onfile,
+    onupdate, onnewfolder, oncopy, onpaste, onclear, onfile, onstyleall,
   } = $props();
 
   const COLORS = [
@@ -16,13 +16,23 @@
 
   let hasScreen = $derived(control.startsWith("key:") || control.startsWith("strip-tap:"));
   let picking = $state(false);
+  let holding = $state(false);
+  let style = $derived(binding.style ?? {});
+  let isKey = $derived(control.startsWith("key:"));
   let file;
 
   // The icon list closes when another control is selected.
   $effect(() => {
     control;
     picking = false;
+    holding = false;
   });
+
+  function restyle(patch) {
+    const next = { ...style, ...patch };
+    for (const [name, value] of Object.entries(next)) if (!value) delete next[name];
+    onupdate({ style: Object.keys(next).length ? next : undefined });
+  }
 
   function chooseIcon(icon) {
     picking = false;
@@ -51,11 +61,11 @@
     <h3>Appearance</h3>
     <label>
       Label
-      <input
+      <textarea
+        rows="2"
         value={binding.label ?? ""}
         placeholder="Text on the screen"
-        onchange={(e) => onupdate({ label: e.target.value })}
-      />
+        onchange={(e) => onupdate({ label: e.target.value })}></textarea>
     </label>
     <div class="row">
       <button aria-expanded={picking} onclick={() => (picking = !picking)}>Choose icon</button>
@@ -89,19 +99,87 @@
           onclick={() => onupdate({ color })}
         ></button>
       {/each}
+      <input
+        type="color"
+        title="Any background colour"
+        aria-label="Any background colour"
+        value={binding.color ?? "#000000"}
+        onchange={(e) => onupdate({ color: e.target.value })}
+      />
+    </div>
+    <div class="pair">
+      <label>
+        Text position
+        <select value={style.position ?? ""} onchange={(e) => restyle({ position: e.target.value })}>
+          <option value="">Automatic</option>
+          <option value="top">Top</option>
+          <option value="middle">Middle</option>
+          <option value="bottom">Bottom</option>
+        </select>
+      </label>
+      <label>
+        Text size
+        <select value={style.size ?? ""} onchange={(e) => restyle({ size: e.target.value })}>
+          <option value="small">Small</option>
+          <option value="">Normal</option>
+          <option value="large">Large</option>
+        </select>
+      </label>
+      <label>
+        Text colour
+        <input
+          type="color"
+          value={style.text_color ?? "#ffffff"}
+          onchange={(e) => restyle({ text_color: e.target.value })}
+        />
+      </label>
+      <label>
+        Icon colour
+        <input
+          type="color"
+          value={style.icon_color ?? "#ffffff"}
+          onchange={(e) => restyle({ icon_color: e.target.value })}
+        />
+      </label>
+    </div>
+    {#if binding.icon && !binding.icon.startsWith("lucide:")}
+      <label class="check">
+        <input type="checkbox" checked={!!style.fill} onchange={(e) => restyle({ fill: e.target.checked })} />
+        Image fills the whole screen
+      </label>
+    {/if}
+    <div class="row">
+      {#if binding.style}
+        <button onclick={() => onupdate({ style: undefined })}>Reset style</button>
+      {/if}
+      <button onclick={onstyleall} title="Background, colours, text position and size">
+        Use this style on all keys here
+      </button>
     </div>
   </section>
 {/if}
 
 <section>
   <h3>Action</h3>
-  <ActionFields
-    action={binding.action}
-    {profiles}
-    {folders}
-    onchange={(action) => onupdate({ action })}
-    {onnewfolder}
-  />
+  {#if isKey}
+    <div class="tabs" role="group" aria-label="When">
+      <button class:on={!holding} aria-pressed={!holding} onclick={() => (holding = false)}>
+        On press
+      </button>
+      <button class:on={holding} aria-pressed={holding} onclick={() => (holding = true)}>
+        On hold{binding.long_action ? " •" : ""}
+      </button>
+    </div>
+  {/if}
+  {#key holding}
+    <ActionFields
+      action={holding ? binding.long_action : binding.action}
+      {profiles}
+      {folders}
+      onchange={(a) => onupdate(holding ? { long_action: a } : { action: a })}
+      onnewfolder={holding ? undefined : onnewfolder}
+    />
+  {/key}
 </section>
 
 <style>
@@ -140,6 +218,36 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.35rem;
+    margin-bottom: 0.6rem;
+  }
+  .tabs .on {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 0.5rem;
+    margin-top: 0.75rem;
+  }
+  .pair input[type="color"],
+  .swatches input {
+    width: 100%;
+    height: 2.1rem;
+    padding: 2px;
+  }
+  .swatches input {
+    width: 2.2rem;
+    height: 22px;
+  }
+  .check {
+    flex-direction: row;
+    align-items: center;
   }
   .icons {
     display: grid;

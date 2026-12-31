@@ -1,14 +1,31 @@
-use crate::{Action, Binding, Config, Control, Controls, ROOT_FOLDER};
+use std::time::{Duration, Instant};
+
+use crate::{Action, ActionRef, Config, Control, Controls, ROOT_FOLDER};
+
+/// How long a key has to be held for its second action.
+const LONG_PRESS: Duration = Duration::from_millis(500);
+
+/// Actions in order, each with the delay in milliseconds before it.
+pub type Actions = Vec<(u64, Action)>;
+
+/// A key that is down and still waiting to become a press or a hold.
+struct Held {
+    control: Control,
+    since: Instant,
+    press: Option<ActionRef>,
+    hold: ActionRef,
+}
 
 /// Tracks the visible profile and folder and turns presses into actions.
 pub struct Engine {
     config: Config,
     folders: Vec<String>,
+    held: Vec<Held>,
 }
 
 impl Engine {
     pub fn new(config: Config) -> Self {
-        Self { config, folders: Vec::new() }
+        Self { config, folders: Vec::new(), held: Vec::new() }
     }
 
     pub fn config(&self) -> &Config {
@@ -31,23 +48,53 @@ impl Engine {
         self.config.profiles.get(&self.config.active_profile)?.folders.get(folder)
     }
 
-    /// Handles a press. Navigation is applied here; everything else is returned
-    /// in order, with sequences flattened, for the platform layer to execute.
-    /// The `u64` is the delay in milliseconds before the action.
-    pub fn press(&mut self, control: Control) -> Vec<(u64, Action)> {
-        let action = self
-            .visible()
-            .and_then(|c| c.get(&control))
-            .and_then(|b: &Binding| b.action.as_ref()?.resolve());
-        let mut out = Vec::new();
-        if let Some(action) = action {
+    /// Handles a key going down or up. A key with a hold action runs on release,
+    /// or from [`Engine::tick`] once it has been held long enough.
+    pub fn input(&mut self, control: Control, pressed: bool, now: Instant) -> Actions {
+        if !pressed {
+            return match self.held.iter().position(|h| h.control == control) {
+                Some(i) => {
+                    let held = self.held.remove(i);
+                    self.run(held.press)
+                }
+                None => Vec::new(),
+            };
+        }
+        let binding = self.visible().and_then(|c| c.get(&control));
+        let press = binding.and_then(|b| b.action.clone());
+        let hold = binding.and_then(|b| b.long_action.clone());
+        match hold {
+            // Only keys report when they are released.
+            Some(hold) if matches!(control, Control::Key(_)) => {
+                self.held.push(Held { control, since: now, press, hold });
+                Vec::new()
+            }
+            _ => self.run(press),
+        }
+    }
+
+    /// Runs the hold actions that are due.
+    pub fn tick(&mut self, now: Instant) -> Actions {
+        let mut out = Actions::new();
+        while let Some(i) = self.held.iter().position(|h| now - h.since >= LONG_PRESS) {
+            let held = self.held.remove(i);
+            out.extend(self.run(Some(held.hold)));
+        }
+        out
+    }
+
+    /// Navigation is applied here; everything else is returned in order, with
+    /// sequences flattened, for the platform layer to execute.
+    fn run(&mut self, action: Option<ActionRef>) -> Actions {
+        let mut out = Actions::new();
+        if let Some(action) = action.and_then(|a| a.resolve()) {
             self.apply(action, 0, &mut out);
         }
         out
     }
 
     // Recursion depth is bounded by the JSON parser's nesting limit.
-    fn apply(&mut self, action: Action, delay: u64, out: &mut Vec<(u64, Action)>) {
+    fn apply(&mut self, action: Action, delay: u64, out: &mut Actions) {
         match action {
             Action::SwitchProfile { profile } => {
                 if self.config.profiles.contains_key(&profile) {
@@ -71,6 +118,7 @@ impl Engine {
                     }
                 }
             }
+            Action::Wait { ms } => out.push((delay.saturating_add(ms), Action::Wait { ms })),
             other => out.push((delay, other)),
         }
     }

@@ -18,11 +18,18 @@ pub struct Binding {
     /// Background colour of the screen, as `#rrggbb`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// Look of the screen (text colour, label position and so on). Owned by the
+    /// interface, which draws the image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<serde_json::Value>,
     /// The finished screen image (icon and label) as a PNG data URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<ActionRef>,
+    /// Run when a key is held instead of pressed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub long_action: Option<ActionRef>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

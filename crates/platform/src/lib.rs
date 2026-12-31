@@ -22,6 +22,7 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         Action::SwitchProfile { .. }
         | Action::OpenFolder { .. }
         | Action::Back
+        | Action::Wait { .. }
         | Action::Sequence { .. } => {}
     }
     Ok(())

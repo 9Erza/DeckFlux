@@ -9,6 +9,8 @@ export const ACTIONS = {
   back: { title: "Back", icon: "undo", params: () => undefined },
   switch_profile: { title: "Profile", icon: "layers", params: () => ({ profile: "" }) },
   sequence: { title: "Sequence", icon: "list-ordered", params: () => ({ steps: [], delay_ms: 100 }) },
+  // Only offered inside a sequence.
+  wait: { title: "Wait", icon: "moon", params: () => ({ ms: 500 }), stepOnly: true },
 };
 
 export const MEDIA = {
@@ -52,6 +54,8 @@ export function summary(action, profiles = {}) {
       return p.folder || fallback;
     case "switch_profile":
       return profiles[p.profile]?.name ?? fallback;
+    case "wait":
+      return `Wait ${p.ms} ms`;
     case "sequence":
       return `${p.steps?.length ?? 0} steps`;
     default:

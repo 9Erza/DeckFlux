@@ -6,6 +6,7 @@ export const DEFAULT_COLOR = "#000000";
 /** Draws a screen as a PNG data URL, or returns undefined for an empty one. */
 export async function renderImage(binding, [width, height]) {
   const { label, color, action } = binding;
+  const style = binding.style ?? {};
   const icon = binding.icon ?? defaultIcon(action);
   if (!icon && !label && !color) return undefined;
 
@@ -16,37 +17,81 @@ export async function renderImage(binding, [width, height]) {
 
   // The screens are small: keep a margin, and give a lone label or icon more room.
   const margin = width * 0.08;
-  let font = Math.round(height * (icon ? 0.17 : 0.24));
-  g.font = `600 ${font}px system-ui, sans-serif`;
-  while (label && font > height * 0.12 && g.measureText(label).width > width - 2 * margin) {
-    g.font = `600 ${--font}px system-ui, sans-serif`;
+  const room = width - 2 * margin;
+  const position = style.position ?? (icon ? "bottom" : "middle");
+  const scaleText = { small: 0.8, large: 1.3 }[style.size] ?? 1;
+  let font = Math.round(height * (icon ? 0.17 : 0.24) * scaleText);
+  const setFont = () => (g.font = `600 ${font}px system-ui, sans-serif`);
+  setFont();
+  let lines = label ? wrap(g, label, room) : [];
+  while (font > height * 0.11 && lines.some((line) => g.measureText(line).width > room)) {
+    font--;
+    setFont();
+    lines = wrap(g, label, room);
   }
+  const textHeight = lines.length * font * 1.15;
 
   if (icon) {
     const builtIn = icon.startsWith("lucide:");
-    const image = await load(builtIn ? iconUrl(icon.slice(7)) : icon);
-    const room = label ? height - font * 1.5 - margin : height;
-    const box = Math.min(width, room) * (builtIn ? 0.62 : 0.86);
-    const scale = box / Math.max(image.width, image.height);
-    const w = image.width * scale;
-    const h = image.height * scale;
-    g.drawImage(image, (width - w) / 2, (label ? margin : 0) + (room - h) / 2, w, h);
+    const image = await load(builtIn ? iconUrl(icon.slice(7), style.icon_color) : icon);
+    if (!builtIn && style.fill) {
+      // Cover the whole screen; the label is drawn on top.
+      const scale = Math.max(width / image.width, height / image.height);
+      const w = image.width * scale;
+      const h = image.height * scale;
+      g.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
+    } else {
+      const space = lines.length && position !== "middle" ? height - textHeight - margin : height;
+      const box = Math.min(width, space) * (builtIn ? 0.62 : 0.86);
+      const scale = box / Math.max(image.width, image.height);
+      const w = image.width * scale;
+      const h = image.height * scale;
+      const offset = position === "top" ? height - space : 0;
+      const pad = position === "bottom" && lines.length ? margin / 2 : 0;
+      g.drawImage(image, (width - w) / 2, offset + pad + (space - h) / 2, w, h);
+    }
   }
-  if (label) {
-    g.fillStyle = "#fff";
+  if (lines.length) {
     g.textAlign = "center";
     g.textBaseline = "middle";
-    g.fillText(label, width / 2, icon ? height - margin - font / 2 : height / 2, width - 2 * margin);
+    const top = {
+      top: margin,
+      middle: (height - textHeight) / 2,
+      bottom: height - margin - textHeight,
+    }[position];
+    // An outline keeps the text readable on top of a picture.
+    g.lineWidth = font / 6;
+    g.lineJoin = "round";
+    g.strokeStyle = "#000a";
+    g.fillStyle = style.text_color ?? "#ffffff";
+    lines.forEach((line, i) => {
+      const y = top + font * 1.15 * (i + 0.5);
+      if (style.fill || position === "middle") g.strokeText(line, width / 2, y, room);
+      g.fillText(line, width / 2, y, room);
+    });
   }
   return canvas.toDataURL("image/png");
 }
 
+/** Splits a label into at most two lines, at a typed line break or between words. */
+function wrap(g, label, room) {
+  if (label.includes("\n")) return label.split("\n").slice(0, 2);
+  const words = label.split(" ");
+  if (words.length < 2 || g.measureText(label).width <= room) return [label];
+  const splits = words.slice(1).map((_, i) => [
+    words.slice(0, i + 1).join(" "),
+    words.slice(i + 1).join(" "),
+  ]);
+  const width = (lines) => Math.max(...lines.map((line) => g.measureText(line).width));
+  return splits.reduce((best, next) => (width(next) < width(best) ? next : best));
+}
+
 /** A built-in icon as a white image of a generous size. */
-function iconUrl(name) {
+function iconUrl(name, color = "#ffffff") {
   const svg = (ICONS[name] ?? ICONS.ban)
     .replace('width="24"', 'width="256"')
     .replace('height="24"', 'height="256"')
-    .replace("currentColor", "#fff");
+    .replace("currentColor", color);
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
