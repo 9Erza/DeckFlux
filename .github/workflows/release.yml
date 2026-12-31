@@ -1,11 +1,13 @@
 # Builds the Windows installer for a version tag, tries it, and puts it into a
 # draft release which a person checks and publishes by hand. The text comes from
 # docs/releases/<tag>.md. macOS is left out until someone has tried it there.
+# Run by hand it only builds and tries the installer.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -28,6 +30,7 @@ jobs:
         shell: pwsh
         run: ./scripts/smoke.ps1 (Get-Item target/release/bundle/nsis/*-setup.exe).FullName
       - name: Draft the release
+        if: github.ref_type == 'tag'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
