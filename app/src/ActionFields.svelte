@@ -13,6 +13,7 @@
     basics: ["hotkey", "text", "media", "run", "open", "close_program"],
     sound: ["microphone", "audio_input", "app_volume", "audio_output", "system", "mouse"],
     live: ["clock", "timer", "monitor"],
+    streaming: ["obs"],
     deck: ["open_folder", "back", "switch_profile", "brightness"],
     advanced: ["sequence", "toggle", "webhook"],
   };
@@ -38,6 +39,20 @@
       audio = { outputs, inputs, programs, error: "" };
     } catch (e) {
       audio = { outputs: [], inputs: [], programs: [], error: errorText(e) };
+    }
+  }
+
+  // Names from a running OBS; typing them works without it.
+  let obs = $state.raw({ scenes: [], inputs: [], error: "" });
+  $effect(() => {
+    if (action?.id === "obs") loadObs();
+  });
+  async function loadObs() {
+    try {
+      const [scenes, inputs] = await invoke("obs_lists");
+      obs = { scenes, inputs, error: "" };
+    } catch (e) {
+      obs = { scenes: [], inputs: [], error: errorText(e) };
     }
   }
 
@@ -246,6 +261,29 @@
       {/each}
     </select>
   </label>
+{:else if action?.id === "obs"}
+  {@const command = action.params.command}
+  <label>
+    {t("fields.command")}
+    <select value={command} onchange={(e) => set("command", e.target.value)}>
+      {#each Object.keys(COMMANDS.obs) as id (id)}
+        <option value={id}>{commandTitle("obs", id)}</option>
+      {/each}
+    </select>
+  </label>
+  {#if command === "scene" || command === "mute"}
+    <label>
+      {t(command === "scene" ? "fields.scene" : "fields.source_name")}
+      <input list="obs-names" value={action.params.name} onchange={(e) => set("name", e.target.value)} />
+    </label>
+    <datalist id="obs-names">
+      {#each command === "scene" ? obs.scenes : obs.inputs as name (name)}
+        <option value={name}></option>
+      {/each}
+    </datalist>
+  {/if}
+  {#if obs.error}<p>{obs.error}</p>{/if}
+  <p>{t("fields.obsHint")}</p>
 {:else if action?.id === "clock"}
   <label class="check">
     <input type="checkbox" checked={action.params.seconds} onchange={(e) => set("seconds", e.target.checked)} />

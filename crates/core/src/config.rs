@@ -50,6 +50,21 @@ pub struct Profile {
     pub folders: BTreeMap<String, Controls>,
 }
 
+/// The WebSocket server of OBS Studio on this computer.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ObsServer {
+    pub port: u16,
+    /// Kept as plain text, as OBS itself keeps it.
+    pub password: String,
+}
+
+impl Default for ObsServer {
+    fn default() -> Self {
+        Self { port: 4455, password: String::new() }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Config {
     pub version: u32,
@@ -57,6 +72,9 @@ pub struct Config {
     /// Interface language; `None` follows the system.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
+    /// How to reach OBS Studio; `None` means its default port without a password.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub obs: Option<ObsServer>,
     pub active_profile: String,
     /// Profile id to profile.
     pub profiles: BTreeMap<String, Profile>,
@@ -73,6 +91,7 @@ impl Default for Config {
             version: VERSION,
             brightness: 60,
             language: None,
+            obs: None,
             active_profile: "default".into(),
             profiles: BTreeMap::from([("default".into(), profile)]),
         }

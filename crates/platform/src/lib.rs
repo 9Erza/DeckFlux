@@ -2,6 +2,8 @@
 
 #[cfg(windows)]
 mod audio;
+mod obs;
+pub use obs::{obs, obs_lists};
 #[cfg(windows)]
 mod windows;
 #[cfg(windows)]
@@ -41,6 +43,8 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         | Action::Clock { .. }
         | Action::Timer { .. }
         | Action::Monitor { .. }
+        // Needs the server settings, so it has its own function.
+        | Action::Obs { .. }
         | Action::Sequence { .. } => {}
     }
     Ok(())

@@ -108,6 +108,13 @@ fn open_programs() -> Vec<String> {
     deckflux_platform::open_programs()
 }
 
+/// OBS scene and audio source names, to fill the editor's lists.
+#[tauri::command(async)]
+fn obs_lists(app: State<'_, App>) -> Result<(Vec<String>, Vec<String>), String> {
+    let server = app.lock().engine.config().obs.clone().unwrap_or_default();
+    deckflux_platform::obs_lists(&server).map_err(|e| e.to_string())
+}
+
 fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -134,7 +141,8 @@ fn main() {
             get_state,
             save_config,
             audio_lists,
-            open_programs
+            open_programs,
+            obs_lists
         ])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("config.json");

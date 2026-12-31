@@ -222,5 +222,21 @@
   "command.monitor.cpu": "Procesor (CPU)",
   "command.monitor.ram": "Pamięć (RAM)",
   "summary.minutes": "{n} min",
-  "summary.stopwatch": "Stoper"
+  "summary.stopwatch": "Stoper",
+  "action.obs": "OBS Studio",
+  "group.streaming": "Streaming",
+  "command.obs.scene": "Przełącz scenę",
+  "command.obs.record": "Start / stop nagrywania",
+  "command.obs.stream": "Start / stop transmisji",
+  "command.obs.mute": "Wycisz źródło",
+  "command.obs.virtual_camera": "Wirtualna kamera",
+  "command.obs.save_replay": "Zapisz powtórkę",
+  "fields.scene": "Scena",
+  "fields.source_name": "Źródło dźwięku",
+  "fields.obsHint": "W OBS włącz Narzędzia → Ustawienia serwera WebSocket, a jego hasło wpisz w ustawieniach DeckFlux.",
+  "app.obsPort": "Port serwera OBS",
+  "app.obsPassword": "Hasło serwera OBS",
+  "error.obsUnreachable": "OBS nie odpowiada. Czy jest włączony i ma włączony serwer WebSocket?",
+  "error.obsPassword": "OBS odrzucił hasło.",
+  "error.obsRefused": "OBS: {detail}"
 }

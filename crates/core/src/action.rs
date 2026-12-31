@@ -79,6 +79,13 @@ pub enum Action {
     Monitor {
         source: Stat,
     },
+    /// Controls OBS Studio through its WebSocket server. `name` is the scene or
+    /// audio source for the commands that need one.
+    Obs {
+        command: Obs,
+        #[serde(default)]
+        name: String,
+    },
     Mouse {
         command: Mouse,
     },
@@ -123,6 +130,17 @@ pub enum Media {
 pub enum Stat {
     Cpu,
     Ram,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Obs {
+    Scene,
+    Record,
+    Stream,
+    Mute,
+    VirtualCamera,
+    SaveReplay,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]

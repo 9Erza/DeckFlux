@@ -222,5 +222,21 @@
   "command.monitor.cpu": "Processor (CPU)",
   "command.monitor.ram": "Memory (RAM)",
   "summary.minutes": "{n} min",
-  "summary.stopwatch": "Stopwatch"
+  "summary.stopwatch": "Stopwatch",
+  "action.obs": "OBS Studio",
+  "group.streaming": "Streaming",
+  "command.obs.scene": "Switch scene",
+  "command.obs.record": "Start / stop recording",
+  "command.obs.stream": "Start / stop streaming",
+  "command.obs.mute": "Mute a source",
+  "command.obs.virtual_camera": "Virtual camera",
+  "command.obs.save_replay": "Save replay",
+  "fields.scene": "Scene",
+  "fields.source_name": "Audio source",
+  "fields.obsHint": "In OBS turn on Tools → WebSocket Server Settings, and enter its password in DeckFlux settings.",
+  "app.obsPort": "OBS server port",
+  "app.obsPassword": "OBS server password",
+  "error.obsUnreachable": "OBS does not answer. Is it running with its WebSocket server on?",
+  "error.obsPassword": "OBS refused the password.",
+  "error.obsRefused": "OBS: {detail}"
 }

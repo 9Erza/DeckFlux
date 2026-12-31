@@ -8,7 +8,7 @@ use std::{
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use deckflux_core::{Actions, Control, Engine, Stat, Tile};
+use deckflux_core::{Action, Actions, Control, Engine, ObsServer, Stat, Tile};
 use deckflux_devices::{Deck, DeviceError, Screen, akp05e::Akp05e};
 use image::DynamicImage;
 use tauri::{AppHandle, Emitter};
@@ -17,13 +17,17 @@ use crate::{App, DeckInfo, tile};
 
 pub fn start(handle: AppHandle, app: App) {
     // Actions run on their own thread, so delays never block the deck.
-    let (actions, queue) = channel::<Actions>();
+    let (actions, queue) = channel::<(Actions, ObsServer)>();
     let window = handle.clone();
     thread::spawn(move || {
-        for batch in queue {
+        for (batch, obs) in queue {
             for (delay, action) in batch {
                 thread::sleep(Duration::from_millis(delay));
-                if let Err(e) = deckflux_platform::execute(&action) {
+                let result = match &action {
+                    Action::Obs { command, name } => deckflux_platform::obs(&obs, *command, name),
+                    other => deckflux_platform::execute(other),
+                };
+                if let Err(e) = result {
                     // The window shows it, if it is open.
                     let _ = window.emit("action-failed", e.to_string());
                 }
@@ -55,7 +59,7 @@ async fn serve(
     mut deck: impl Deck,
     handle: &AppHandle,
     app: &App,
-    actions: &Sender<Actions>,
+    actions: &Sender<(Actions, ObsServer)>,
 ) -> Result<(), DeviceError> {
     let d = *deck.descriptor();
     {
@@ -230,10 +234,10 @@ fn follow_front(handle: &AppHandle, app: &App, front: &mut String) {
 fn act(
     handle: &AppHandle,
     app: &App,
-    actions: &Sender<Actions>,
+    actions: &Sender<(Actions, ObsServer)>,
     react: impl FnOnce(&mut Engine) -> Actions,
 ) {
-    let (batch, changed) = {
+    let (batch, obs, changed) = {
         let mut shared = app.lock();
         let profile = shared.engine.config().active_profile.clone();
         let before = shared.engine.visible().cloned();
@@ -248,13 +252,14 @@ fn act(
         }
         let changed = switched || dimmed || before.as_ref() != shared.engine.visible();
         shared.dirty |= changed;
-        (batch, changed)
+        let obs = shared.engine.config().obs.clone().unwrap_or_default();
+        (batch, obs, changed)
     };
     if changed {
         let _ = handle.emit("changed", ());
     }
     if !batch.is_empty() {
-        let _ = actions.send(batch);
+        let _ = actions.send((batch, obs));
     }
 }
 

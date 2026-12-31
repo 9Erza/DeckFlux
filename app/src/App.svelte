@@ -284,6 +284,10 @@
     if (name && !profile.apps?.includes(name)) setApps([...(profile.apps ?? []), name]);
   }
 
+  function setObs(patch) {
+    edit((c) => (c.obs = { port: 4455, password: "", ...c.obs, ...patch }));
+  }
+
   async function toggleAutostart(event) {
     try {
       await (event.target.checked ? enable() : disable());
@@ -407,6 +411,24 @@
                 <option value={code}>{texts._name}</option>
               {/each}
             </select>
+          </label>
+          <label>
+            {t("app.obsPort")}
+            <input
+              type="number"
+              min="1"
+              max="65535"
+              value={config.obs?.port ?? 4455}
+              onchange={(e) => setObs({ port: Math.min(65535, Math.max(1, Math.round(Number(e.target.value)) || 4455)) })}
+            />
+          </label>
+          <label>
+            {t("app.obsPassword")}
+            <input
+              type="password"
+              value={config.obs?.password ?? ""}
+              onchange={(e) => setObs({ password: e.target.value })}
+            />
           </label>
         </div>
       </details>

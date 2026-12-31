@@ -7,9 +7,13 @@ publish.workspace = true
 
 [dependencies]
 deckflux-core = { path = "../core" }
+base64 = "0.22"
 enigo = "0.6"
 open = "5"
 sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+serde_json.workspace = true
+sha2 = "0.11"
+tungstenite = "0.30"
 ureq = "3"
 
 [target.'cfg(windows)'.dependencies]

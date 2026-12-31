@@ -10,6 +10,7 @@ export const ACTIONS = {
   clock: { icon: "clock", params: () => ({ seconds: false }) },
   timer: { icon: "timer", params: () => ({ minutes: 5 }) },
   monitor: { icon: "cpu", params: () => ({ source: "cpu" }) },
+  obs: { icon: "video", params: () => ({ command: "scene", name: "" }) },
   brightness: { icon: "sun", params: () => ({ step: 10 }) },
   microphone: { icon: "mic", params: () => ({ command: "toggle" }) },
   app_volume: { icon: "volume-up", params: () => ({ program: "", command: "up" }) },
@@ -42,6 +43,14 @@ export const MEDIA = {
 
 /** The `command` choices of the actions that have one. */
 export const COMMANDS = {
+  obs: {
+    scene: { icon: "video" },
+    record: { icon: "video" },
+    stream: { icon: "video" },
+    mute: { icon: "mic-off" },
+    virtual_camera: { icon: "camera" },
+    save_replay: { icon: "check" },
+  },
   microphone: {
     toggle: { icon: "mic" },
     mute: { icon: "mic-off" },
@@ -135,6 +144,8 @@ export function summary(action, profiles = {}) {
     case "mouse":
     case "system":
       return commandTitle(action.id, p.command);
+    case "obs":
+      return p.name ? `OBS: ${p.name}` : `OBS: ${commandTitle("obs", p.command)}`;
     case "microphone":
       return t("summary.mic", { command: commandTitle("microphone", p.command) });
     case "app_volume":

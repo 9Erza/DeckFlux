@@ -38,6 +38,9 @@ The core imports no Tauri, operating system or HID library.
 - **Live tiles** (clock, timer, processor, memory) are ordinary actions. The window draws the
   background; the device loop writes the value on it with a system font (`ab_glyph`), so it
   works with the window closed. Only screens that changed are sent.
+- **OBS control is built in** (obs-websocket 5, in the platform layer): one short connection per
+  press, to this computer only. Its password is stored as plain text in the configuration, as
+  OBS stores it. Tested against a stand-in server, not yet against OBS itself.
 - **Ready-made buttons are data** (`app/src/presets.js`), built from the ordinary actions.
 - **Closing the window destroys the webview.** The device loop keeps running in the tray.
 - The configuration is `config.json` in the Tauri application config directory. A file
