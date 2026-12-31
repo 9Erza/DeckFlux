@@ -12,6 +12,8 @@ use crate::{ExecuteError, enigo, hotkey};
 const LONGEST_TYPED: usize = 80;
 
 /// What can be saved and put back.
+// shortcut: formatted text comes back as plain text, keep the other formats if
+// users miss them.
 enum Content {
     Text(String),
     Image(ImageData<'static>),

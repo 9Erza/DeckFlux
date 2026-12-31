@@ -217,7 +217,7 @@
   "group.live": "Live tiles",
   "fields.seconds": "Show seconds",
   "fields.minutes": "Minutes (0 = stopwatch)",
-  "fields.timerHint": "Press to start, press again to stop, once more to reset.",
+  "fields.timerHint": "Press to start, press again to stop, once more to reset. Holding and pressing twice do nothing on a timer.",
   "fields.source": "Show",
   "command.monitor.cpu": "Processor (CPU)",
   "command.monitor.ram": "Memory (RAM)",

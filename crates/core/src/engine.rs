@@ -253,6 +253,11 @@ impl Engine {
         Vec::new()
     }
 
+    /// Whether [`Engine::tick`] has anything to wait for.
+    pub fn pending(&self) -> bool {
+        !self.held.is_empty() || !self.waiting.is_empty()
+    }
+
     /// Runs the hold actions that are due, and single presses that stayed single.
     pub fn tick(&mut self, now: Instant) -> Actions {
         let mut out = Actions::new();

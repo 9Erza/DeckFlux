@@ -92,7 +92,8 @@
 
   $effect(() => {
     refresh()
-      .then(() => loadError || redrawAll())
+      // On a first start this waits for the welcome screen: saving ends it.
+      .then(() => loadError || firstRun || redrawAll())
       .catch((e) => (error = String(e)));
     isEnabled().then((on) => (autostart = on));
     const unlisten = listen("changed", refresh);
@@ -175,6 +176,7 @@
       const fix = (a) => {
         if (a?.id === "open_folder" && a.params.folder === from) a.params.folder = to;
         if (a?.id === "sequence") a.params.steps.forEach(fix);
+        if (a?.id === "toggle") [a.params.first, a.params.second].forEach(fix);
       };
       for (const bindings of Object.values(p.folders))
         for (const b of Object.values(bindings)) {
@@ -345,7 +347,10 @@
       for (const controls of Object.values(next.profiles[id].folders))
         for (const [control, b] of Object.entries(controls)) {
           const size = screenSize(control, layout);
-          if (size) await draw(b, size).catch(() => (b.image = undefined));
+          // Never keep a picture that came with the file.
+          delete b.image;
+          delete b.on_image;
+          if (size) await draw(b, size).catch(() => {});
         }
     }
     await save(next);
@@ -362,11 +367,9 @@
     const next = structuredClone(config);
     const controls = next.profiles[next.active_profile].folders.root;
     const mac = navigator.userAgent.includes("Mac");
-    for (const control of applyStarters(controls, chosen, layout.keys, t, mac)) {
-      const size = screenSize(control, layout);
-      if (size) await draw(controls[control], size);
-    }
+    applyStarters(controls, chosen, layout.keys, t, mac);
     await save(next);
+    await redrawAll();
   }
 
   async function checkUpdate() {
@@ -684,6 +687,7 @@
     align-items: center;
   }
   .modal li {
+    overflow-wrap: anywhere;
     overflow-wrap: anywhere;
   }
   .modal .buttons {

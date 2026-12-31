@@ -360,7 +360,7 @@
     <label>
       {field.label}
       <input
-        value={action.params.values[field.id] ?? ""}
+        value={action.params.values?.[field.id] ?? ""}
         onchange={(e) => set("values", { ...action.params.values, [field.id]: e.target.value })}
       />
     </label>

@@ -278,8 +278,16 @@ fn close(program: &str) -> Result<(), ExecuteError> {
     if cfg!(windows) {
         spawn("taskkill.exe", &["/IM", program])
     } else {
-        spawn("pkill", &["-x", "--", program])
+        // pkill reads a pattern, so a name like `.+` must not match everything.
+        spawn("pkill", &["-x", "--", &literal(program)])
     }
+}
+
+/// The text as a regular expression that matches only itself.
+fn literal(text: &str) -> String {
+    text.chars()
+        .flat_map(|c| r"\.^$|?*+()[]{}".contains(c).then_some('\\').into_iter().chain([c]))
+        .collect()
 }
 
 /// Sends a GET, or a POST when there is a body. A slow server must not hold up
@@ -404,6 +412,11 @@ mod tests {
         println!("speaker level: {:?}", audio::output_level());
         println!("speakers muted: {:?}", audio::output_muted());
         println!("microphone muted: {:?}", audio::microphone_muted());
+    }
+
+    #[test]
+    fn a_program_name_is_not_a_pattern() {
+        assert_eq!(literal("a.+ (b)"), r"a\.\+ \(b\)");
     }
 
     #[test]

@@ -217,7 +217,7 @@
   "group.live": "Kafelki na żywo",
   "fields.seconds": "Pokazuj sekundy",
   "fields.minutes": "Minuty (0 = stoper)",
-  "fields.timerHint": "Naciśnij, aby ruszyć, drugi raz, aby zatrzymać, trzeci, aby wyzerować.",
+  "fields.timerHint": "Naciśnij, aby ruszyć, drugi raz, aby zatrzymać, trzeci, aby wyzerować. Przytrzymanie i podwójne naciśnięcie nie działają na minutniku.",
   "fields.source": "Co pokazywać",
   "command.monitor.cpu": "Procesor (CPU)",
   "command.monitor.ram": "Pamięć (RAM)",

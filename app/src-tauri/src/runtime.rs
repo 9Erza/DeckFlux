@@ -24,10 +24,11 @@ pub fn start(handle: AppHandle, app: App) {
     let window = handle.clone();
     thread::spawn(move || {
         for (batch, servers) in queue {
-            // A batch that waits gets its own thread, so it holds up no other
-            // key. The rest run here, in the order they were pressed.
+            // A batch that waits, or talks to something that may not answer,
+            // gets its own thread, so it holds up no other key. The rest run here, in the order they were pressed.
             let slow = |(delay, action): &(u64, Action)| {
-                *delay > 0 || matches!(action, Action::Plugin { .. })
+                use Action::{HomeAssistant, Obs, Plugin};
+                *delay > 0 || matches!(action, Plugin { .. } | Obs { .. } | HomeAssistant { .. })
             };
             if batch.iter().any(slow) {
                 let window = window.clone();
@@ -219,7 +220,10 @@ async fn serve(
             (check, ask) = (check.min(soon), ask.min(soon));
             act(handle, app, actions, |e| e.input(input.control, input.pressed, Instant::now()));
         }
-        act(handle, app, actions, |e| e.tick(Instant::now()));
+        // Looking for changes copies the visible bindings, so only when due.
+        if app.lock().engine.pending() {
+            act(handle, app, actions, |e| e.tick(Instant::now()));
+        }
 
         if keep_alive.elapsed() >= Duration::from_secs(10) {
             deck.keep_alive().await?;

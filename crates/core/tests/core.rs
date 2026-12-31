@@ -246,7 +246,9 @@ fn tells_one_press_from_two() {
     let double = commands(engine.input(Control::Key(0), true, at(100)));
     assert_eq!(double, [Action::Media { command: Media::Previous }]);
     assert!(engine.input(Control::Key(0), true, at(1000)).is_empty());
+    assert!(engine.pending());
     assert!(engine.tick(at(1200)).is_empty());
     let single = commands(engine.tick(at(1300)));
     assert_eq!(single, [Action::Media { command: Media::Next }]);
+    assert!(!engine.pending());
 }

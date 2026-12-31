@@ -24,7 +24,7 @@ export function effects(profiles) {
         for (const root of [binding.action, binding.long_action, binding.double_action])
           for (const { id, params } of steps(root))
             if (!HARMLESS.has(id))
-              found.add(`${id}: ${Object.values(params ?? {}).flatMap((v) => (typeof v === "object" ? Object.values(v) : v)).filter((v) => typeof v !== "boolean").join(" ")}`.slice(0, 200));
+              found.add(`${id}: ${Object.values(params ?? {}).flatMap((v) => (v && typeof v === "object" ? Object.values(v) : v)).filter((v) => typeof v !== "boolean").join(" ")}`);
   return [...found].sort();
 }
 
@@ -35,9 +35,9 @@ export function effects(profiles) {
 export function addProfiles(config, incoming, newId = () => crypto.randomUUID()) {
   const ids = Object.fromEntries(Object.keys(incoming).map((id) => [id, newId()]));
   const relink = (action) => {
-    if (action?.id === "switch_profile") action.params.profile = ids[action.params.profile] ?? "";
-    if (action?.id === "sequence") action.params.steps.forEach(relink);
-    if (action?.id === "toggle") [action.params.first, action.params.second].forEach(relink);
+    if (action?.id === "switch_profile" && action.params) action.params.profile = ids[action.params.profile] ?? "";
+    if (action?.id === "sequence") action.params?.steps?.forEach(relink);
+    if (action?.id === "toggle") [action.params?.first, action.params?.second].forEach(relink);
   };
   const names = new Set(Object.values(config.profiles).map((p) => p.name));
   for (const [id, source] of Object.entries(incoming)) {

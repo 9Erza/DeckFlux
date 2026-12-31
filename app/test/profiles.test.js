@@ -7,6 +7,9 @@ const incoming = { a: { name: "Default", apps: ["x.exe"], folders: { root: {
 assert.deepEqual(effects(incoming), ["run: calc.exe -x"]);
 const plugin = { id: "plugin", params: { plugin: "hello", action: "greet", values: { who: "Ada" } } };
 assert.deepEqual(effects({ a: { folders: { root: { "key:0": { double_action: plugin } } } } }), ["plugin: hello greet Ada"]);
+const long = (end) => ({ id: "text", params: { text: "x".repeat(300) + end, extra: null } });
+const two = { a: { folders: { root: { "key:0": { action: long("a"), long_action: long("b") } } } } };
+assert.equal(effects(two).length, 2);
 const config = { profiles: { a: { name: "Default", folders: { root: {} } } } };
 assert.deepEqual(addProfiles(config, incoming, () => "new"), ["new"]);
 assert.equal(config.profiles.new.name, "Default (2)");

@@ -8,6 +8,7 @@ use std::{
     io::{Read, Write},
     path::Path,
     process::{Command, Stdio},
+    sync::mpsc,
     thread,
     time::{Duration, Instant},
 };
@@ -90,19 +91,21 @@ pub fn run_plugin(
     let mut child = command.spawn()?;
     let message = json!({ "protocol": PROTOCOL, "action": action, "values": values });
     if let Some(mut input) = child.stdin.take() {
-        // A plugin that does not read its input is not an error.
-        let _ = writeln!(input, "{message}");
+        // A plugin that does not read its input is not an error, nor may it
+        // hold us up.
+        thread::spawn(move || writeln!(input, "{message}"));
     }
     let id = id.to_string();
     let mut errors = child.stderr.take();
     // Read as it comes, or a talkative plugin would fill the pipe and hang.
-    let said = thread::spawn(move || {
+    let (report, said) = mpsc::channel();
+    thread::spawn(move || {
         let mut said = String::new();
         if let Some(pipe) = errors.as_mut() {
             let _ = pipe.take(4096).read_to_string(&mut said);
+            let _ = report.send(said);
             let _ = std::io::copy(pipe, &mut std::io::sink());
         }
-        said
     });
     let started = Instant::now();
     loop {
@@ -110,7 +113,8 @@ pub fn run_plugin(
             if status.success() {
                 return Ok(());
             }
-            let said = said.join().unwrap_or_default();
+            // A program the plugin left running keeps the pipe open.
+            let said = said.recv_timeout(Duration::from_secs(1)).unwrap_or_default();
             let line = said.lines().next().map_or(id.as_str(), str::trim_end);
             return Err(format!("error.pluginFailed|{line}").into());
         }
