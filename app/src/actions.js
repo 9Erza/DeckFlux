@@ -40,7 +40,7 @@ export const MEDIA = {
 /** The `command` choices of the actions that have one. */
 export const COMMANDS = {
   microphone: {
-    toggle: { icon: "mic-off" },
+    toggle: { icon: "mic" },
     mute: { icon: "mic-off" },
     unmute: { icon: "mic" },
   },
@@ -71,6 +71,18 @@ export const COMMANDS = {
 
 export function newAction(id) {
   return { id, version: 1, params: ACTIONS[id].params() };
+}
+
+/**
+ * How a screen looks by default while the action is on, or undefined for an
+ * action that has no such state. Mirrors `is_on` in crates/platform.
+ */
+export function onLook(action) {
+  const { command } = action?.params ?? {};
+  if (action?.id === "toggle") return { color: "#15803d" };
+  if (action?.id === "microphone") return { color: "#b91c1c", icon: "lucide:mic-off" };
+  const mute = (action?.id === "media" || action?.id === "app_volume") && command?.includes("mute");
+  return mute ? { color: "#b91c1c" } : undefined;
 }
 
 /** The icon a key gets when the user has not chosen one. */

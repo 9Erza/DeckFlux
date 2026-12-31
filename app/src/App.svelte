@@ -5,7 +5,7 @@
   import Deck from "./Deck.svelte";
   import Icon from "./Icon.svelte";
   import Inspector from "./Inspector.svelte";
-  import { newAction } from "./actions.js";
+  import { newAction, onLook } from "./actions.js";
   import { LANGUAGES, errorText, setLanguage, t } from "./i18n.svelte.js";
   import { readIcon, renderImage } from "./render.js";
 
@@ -37,6 +37,15 @@
     return null;
   }
 
+  /** Fills in the images the deck shows: the normal one and the "on" one. */
+  async function draw(b, size) {
+    b.image = await renderImage(b, size);
+    const look = onLook(b.action);
+    // What the user chose wins over the defaults; a chosen icon stays.
+    b.on_image = look && (await renderImage({ ...b, ...look, icon: b.icon ?? look.icon, ...b.on }, size));
+    if (!b.on_image) delete b.on_image;
+  }
+
   async function refresh() {
     const state = await invoke("get_state");
     config = state.config;
@@ -56,9 +65,9 @@
         for (const [control, b] of Object.entries(bindings)) {
           const size = screenSize(control, layout);
           if (!size) continue;
-          const image = await renderImage(b, size);
-          changed ||= image !== (b.image ?? undefined);
-          b.image = image;
+          const before = [b.image ?? undefined, b.on_image ?? undefined];
+          await draw(b, size);
+          changed ||= before[0] !== b.image || before[1] !== b.on_image;
         }
     if (changed) await save(next);
   }
@@ -103,7 +112,8 @@
     const next = { ...binding };
     const size = screenSize(control, layout);
     delete next.image;
-    if (size) next.image = await renderImage(next, size);
+    delete next.on_image;
+    if (size) await draw(next, size);
     await edit((_, p) => {
       const used = ["label", "icon", "color", "style", "action", "long_action"].some((k) => next[k]);
       if (used) p.folders[name][control] = next;
@@ -156,12 +166,12 @@
     folder = to;
   }
 
-  async function pickFile(event) {
+  async function pickFile(event, apply) {
     const file = event.target.files[0];
     event.target.value = "";
     if (!file) return;
     try {
-      await update({ icon: await readIcon(file) });
+      await apply(await readIcon(file));
     } catch (e) {
       error = e.message;
     }

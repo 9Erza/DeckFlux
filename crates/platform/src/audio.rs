@@ -45,6 +45,34 @@ fn active(flow: EDataFlow) -> Result<Vec<IMMDevice>, ExecuteError> {
     }
 }
 
+/// Whether the default device of this kind is muted.
+fn muted(flow: EDataFlow) -> Result<bool, ExecuteError> {
+    // SAFETY: COM calls on interfaces we own.
+    unsafe {
+        let device = enumerator()?.GetDefaultAudioEndpoint(flow, eConsole)?;
+        let volume: IAudioEndpointVolume = device.Activate(CLSCTX_ALL, None)?;
+        Ok(volume.GetMute()?.as_bool())
+    }
+}
+
+pub fn output_muted() -> Result<bool, ExecuteError> {
+    muted(eRender)
+}
+
+pub fn microphone_muted() -> Result<bool, ExecuteError> {
+    muted(eCapture)
+}
+
+pub fn program_muted(program: &str) -> Result<bool, ExecuteError> {
+    let wanted = program.to_lowercase();
+    let found = sessions()?.into_iter().find(|(name, _)| *name == wanted);
+    // SAFETY: a COM call on an interface we own.
+    Ok(match found {
+        Some((_, volume)) => unsafe { volume.GetMute()?.as_bool() },
+        None => false,
+    })
+}
+
 /// Mutes or unmutes every microphone, so no program keeps listening on another one.
 pub fn microphone(command: Microphone) -> Result<(), ExecuteError> {
     let enumerator = enumerator()?;
@@ -54,7 +82,7 @@ pub fn microphone(command: Microphone) -> Result<(), ExecuteError> {
             Microphone::Mute => true,
             Microphone::Unmute => false,
             Microphone::Toggle => {
-                let main = enumerator.GetDefaultAudioEndpoint(eCapture, eCommunications)?;
+                let main = enumerator.GetDefaultAudioEndpoint(eCapture, eConsole)?;
                 let volume: IAudioEndpointVolume = main.Activate(CLSCTX_ALL, None)?;
                 !volume.GetMute()?.as_bool()
             }

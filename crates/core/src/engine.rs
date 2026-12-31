@@ -53,6 +53,28 @@ impl Engine {
         self.config.profiles.get(&self.config.active_profile)?.folders.get(folder)
     }
 
+    /// The visible controls that show their `on_image`: toggles by what was
+    /// pressed, anything else by what `is_on` says about the system.
+    pub fn lit(&self, mut is_on: impl FnMut(&Action) -> bool) -> Vec<Control> {
+        let Some(controls) = self.visible() else { return Vec::new() };
+        controls
+            .iter()
+            .filter(|(_, binding)| binding.on_image.is_some())
+            .filter(|(control, binding)| match binding.action.as_ref().and_then(|a| a.resolve()) {
+                Some(Action::Toggle { .. }) => self.toggled.contains(&self.button(**control)),
+                Some(action) => is_on(&action),
+                None => false,
+            })
+            .map(|(control, _)| *control)
+            .collect()
+    }
+
+    /// Names a button across profiles and folders.
+    fn button(&self, control: Control) -> String {
+        let folder = self.folders.last().map_or(ROOT_FOLDER, String::as_str);
+        format!("{}/{folder}/{control}", self.config.active_profile)
+    }
+
     /// Handles a key going down or up. A key with a hold action runs on release,
     /// or from [`Engine::tick`] once it has been held long enough.
     pub fn input(&mut self, control: Control, pressed: bool, now: Instant) -> Actions {
@@ -94,8 +116,7 @@ impl Engine {
         let mut out = Actions::new();
         let mut action = action.and_then(|a| a.resolve());
         if let Some(Action::Toggle { first, second }) = action {
-            let folder = self.folders.last().map_or(ROOT_FOLDER, String::as_str);
-            let button = format!("{}/{folder}/{control}", self.config.active_profile);
+            let button = self.button(control);
             let next = if self.toggled.remove(&button) {
                 second
             } else {

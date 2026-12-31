@@ -30,6 +30,9 @@ The core imports no Tauri, operating system or HID library.
   [TRANSLATING.md](TRANSLATING.md)). The window uses them directly and the build embeds them
   for the tray menu. The default is the system language, then English. Errors from the
   platform layer are codes such as `error.notPlaying|name`, translated by the window.
+- **A screen can have a second image for "on"** (muted, or a toggle whose first action ran).
+  The window draws both; the device loop picks one and reads the mute state from the system
+  every half second, so it also follows changes made elsewhere. Windows only for mute.
 - **Ready-made buttons are data** (`app/src/presets.js`), built from the ordinary actions.
 - **Closing the window destroys the webview.** The device loop keeps running in the tray.
 - The configuration is `config.json` in the Tauri application config directory. A file

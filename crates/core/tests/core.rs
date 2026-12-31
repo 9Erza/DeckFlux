@@ -116,3 +116,28 @@ fn config_round_trip_keeps_unknown_actions_and_refuses_newer_files() {
     fs::remove_file(&path).unwrap();
     assert_eq!(Config::load(&path).unwrap(), Config::default());
 }
+
+#[test]
+fn lights_toggles_by_presses_and_other_actions_by_the_system() {
+    let step = |id: &str| json!({ "id": "media", "version": 1, "params": { "command": id } });
+    let binding = |action: serde_json::Value| Binding {
+        on_image: Some("on".into()),
+        action: Some(serde_json::from_value(action).unwrap()),
+        ..Binding::default()
+    };
+    let mut config = Config::default();
+    let root = config.profiles.get_mut("default").unwrap().folders.get_mut(ROOT_FOLDER).unwrap();
+    let toggle = json!({ "first": step("next"), "second": step("previous") });
+    root.insert(
+        Control::Key(0),
+        binding(json!({ "id": "toggle", "version": 1, "params": toggle })),
+    );
+    root.insert(Control::Key(1), binding(step("mute")));
+    let mut engine = Engine::new(config);
+
+    assert_eq!(engine.lit(|_| false), []);
+    engine.input(Control::Key(0), true, Instant::now());
+    assert_eq!(engine.lit(|_| true), [Control::Key(0), Control::Key(1)]);
+    engine.input(Control::Key(0), true, Instant::now());
+    assert_eq!(engine.lit(|_| false), []);
+}

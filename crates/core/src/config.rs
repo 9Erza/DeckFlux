@@ -26,6 +26,13 @@ pub struct Binding {
     /// The finished screen image (icon and label) as a PNG data URL.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image: Option<String>,
+    /// How the screen looks while the action is on (muted, toggled). Owned by
+    /// the interface, like `style`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on: Option<serde_json::Value>,
+    /// The finished image for that state.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_image: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action: Option<ActionRef>,
     /// Run when a key is held instead of pressed.

@@ -5,6 +5,8 @@ mod audio;
 
 use std::{process::Command, thread, time::Duration};
 
+#[cfg(windows)]
+use deckflux_core::Volume;
 use deckflux_core::{Action, Media, Mouse, System};
 use enigo::{Axis, Button, Direction, Enigo, Key, Keyboard, Mouse as _, Settings};
 
@@ -35,6 +37,24 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         | Action::Sequence { .. } => {}
     }
     Ok(())
+}
+
+/// Whether what the action switches is currently on: muted, for the mute
+/// actions. Anything that cannot be read is off.
+#[cfg(windows)]
+pub fn is_on(action: &Action) -> bool {
+    let muted = match action {
+        Action::Microphone { .. } => audio::microphone_muted(),
+        Action::AppVolume { program, command: Volume::Mute } => audio::program_muted(program),
+        Action::Media { command: Media::Mute } => audio::output_muted(),
+        _ => return false,
+    };
+    muted.unwrap_or(false)
+}
+
+#[cfg(not(windows))]
+pub fn is_on(_: &Action) -> bool {
+    false
 }
 
 fn spawn<S: AsRef<std::ffi::OsStr>>(program: &str, args: &[S]) -> Result<(), ExecuteError> {
@@ -263,6 +283,8 @@ mod tests {
         let (outputs, inputs, programs) = audio_lists().unwrap();
         println!("outputs: {outputs:?}\ninputs: {inputs:?}\nprograms: {programs:?}");
         assert!(!outputs.is_empty());
+        println!("speakers muted: {:?}", audio::output_muted());
+        println!("microphone muted: {:?}", audio::microphone_muted());
     }
 
     #[test]

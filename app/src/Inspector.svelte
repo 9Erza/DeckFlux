@@ -1,7 +1,7 @@
 <script>
   import ActionFields from "./ActionFields.svelte";
   import Icon from "./Icon.svelte";
-  import { controlName, defaultIcon, summary } from "./actions.js";
+  import { controlName, defaultIcon, onLook, summary } from "./actions.js";
   import { t } from "./i18n.svelte.js";
   import { ICONS } from "./icons.js";
 
@@ -21,12 +21,29 @@
   let style = $derived(binding.style ?? {});
   let isKey = $derived(control.startsWith("key:"));
   let file;
+  // The look being edited: the normal one, or the one while the action is on.
+  let onTab = $state(false);
+  let defaults = $derived(onLook(binding.action));
+  let lit = $derived(onTab && !!defaults);
+  let look = $derived(lit ? (binding.on ?? {}) : binding);
+
+  // While on, no colour means the default one, so black has to be spelled out.
+  let shown = $derived(lit ? (look.color ?? defaults.color) : look.color);
+  const swatch = (color) => (lit ? (color ?? "#000000") : color);
+
+  function change(patch) {
+    if (!lit) return onupdate(patch);
+    const on = { ...binding.on, ...patch };
+    for (const [name, value] of Object.entries(on)) if (!value) delete on[name];
+    onupdate({ on: Object.keys(on).length ? on : undefined });
+  }
 
   // The icon list closes when another control is selected.
   $effect(() => {
     control;
     picking = false;
     holding = false;
+    onTab = false;
   });
 
   function restyle(patch) {
@@ -37,7 +54,7 @@
 
   function chooseIcon(icon) {
     picking = false;
-    onupdate({ icon });
+    change({ icon });
   }
 </script>
 
@@ -60,29 +77,42 @@
 {#if hasScreen}
   <section>
     <h3>{t("inspector.appearance")}</h3>
+    {#if defaults}
+      <div class="tabs" role="group" aria-label={t("inspector.state")}>
+        <button class:on={!lit} aria-pressed={!lit} onclick={() => (onTab = false)}>
+          {t("inspector.stateNormal")}
+        </button>
+        <button class:on={lit} aria-pressed={lit} onclick={() => (onTab = true)}>
+          {t("inspector.stateOn")}
+        </button>
+      </div>
+    {/if}
+    {#if lit && binding.on_image}
+      <img class="preview" src={binding.on_image} alt={t("inspector.stateOn")} />
+    {/if}
     <label>
       {t("inspector.label")}
       <textarea
         rows="2"
-        value={binding.label ?? ""}
+        value={look.label ?? ""}
         placeholder={t("inspector.labelHint")}
-        onchange={(e) => onupdate({ label: e.target.value })}></textarea>
+        onchange={(e) => change({ label: e.target.value })}></textarea>
     </label>
     <div class="row">
       <button aria-expanded={picking} onclick={() => (picking = !picking)}>
         {t("inspector.chooseIcon")}
       </button>
       <button onclick={() => file.click()}>{t("inspector.ownImage")}</button>
-      {#if binding.icon !== undefined}
+      {#if look.icon !== undefined}
         <button onclick={() => chooseIcon(undefined)}>{t("inspector.resetIcon")}</button>
       {/if}
-      <input bind:this={file} type="file" accept="image/*" hidden onchange={onfile} />
+      <input bind:this={file} type="file" accept="image/*" hidden onchange={(e) => onfile(e, (icon) => change({ icon }))} />
     </div>
     {#if picking}
       <div class="icons">
         {#each Object.keys(ICONS) as name (name)}
           <button
-            class:on={(binding.icon ?? defaultIcon(binding.action)) === `lucide:${name}`}
+            class:on={(look.icon ?? (lit ? defaults.icon : undefined) ?? binding.icon ?? defaultIcon(binding.action)) === `lucide:${name}`}
             aria-label={name}
             onclick={() => chooseIcon(`lucide:${name}`)}
           >
@@ -94,21 +124,22 @@
     <div class="swatches" role="group" aria-label={t("inspector.background")}>
       {#each COLORS as color (color)}
         <button
-          class:on={binding.color === color}
+          class:on={shown === swatch(color)}
           aria-label={color ?? "black"}
-          aria-pressed={binding.color === color}
+          aria-pressed={shown === swatch(color)}
           style:background={color ?? "#000"}
-          onclick={() => onupdate({ color })}
+          onclick={() => change({ color: swatch(color) })}
         ></button>
       {/each}
       <input
         type="color"
         title={t("inspector.anyColor")}
         aria-label={t("inspector.anyColor")}
-        value={binding.color ?? "#000000"}
-        onchange={(e) => onupdate({ color: e.target.value })}
+        value={shown ?? "#000000"}
+        onchange={(e) => change({ color: e.target.value })}
       />
     </div>
+    {#if !lit}
     <div class="pair">
       <label>
         {t("inspector.textPosition")}
@@ -158,6 +189,7 @@
         {t("inspector.styleAll")}
       </button>
     </div>
+    {/if}
   </section>
 {/if}
 
@@ -236,6 +268,12 @@
   .tabs .on {
     border-color: var(--accent);
     background: var(--accent-soft);
+  }
+  .preview {
+    display: block;
+    width: 96px;
+    margin: 0 auto 0.6rem;
+    border-radius: 14px;
   }
   .pair {
     display: grid;

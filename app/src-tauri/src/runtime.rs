@@ -72,12 +72,25 @@ async fn serve(
     let _ = handle.emit("changed", ());
 
     let mut keep_alive = Instant::now();
+    // Screens showing their "on" image. The system can change under us (a mute
+    // from elsewhere), so it is read again regularly and after any input.
+    let mut lit: Vec<Control> = Vec::new();
+    let mut check = Instant::now();
     loop {
         let redraw = {
             let mut shared = app.lock();
+            if shared.dirty || check <= Instant::now() {
+                let now = shared.engine.lit(deckflux_platform::is_on);
+                shared.dirty |= now != lit;
+                lit = now;
+                check = Instant::now() + Duration::from_millis(500);
+            }
             std::mem::take(&mut shared.dirty).then(|| {
                 let visible = shared.engine.visible();
-                let image = |c| visible.and_then(|v| v.get(&c)).and_then(|b| b.image.clone());
+                let image = |c| {
+                    let b = visible.and_then(|v| v.get(&c))?;
+                    if lit.contains(&c) { b.on_image.clone() } else { b.image.clone() }
+                };
                 let keys = (0..d.keys).map(|i| (Screen::Key(i), d.key_image, Control::Key(i)));
                 let strip = d.strip_image.into_iter().flat_map(|size| {
                     (0..d.knobs).map(move |i| (Screen::Strip(i), size, Control::StripTap(i)))
@@ -100,6 +113,8 @@ async fn serve(
         }
 
         for input in deck.read(Duration::from_millis(50)).await? {
+            // Soon enough for the action to have run.
+            check = check.min(Instant::now() + Duration::from_millis(100));
             act(handle, app, actions, |e| e.input(input.control, input.pressed, Instant::now()));
         }
         act(handle, app, actions, |e| e.tick(Instant::now()));
