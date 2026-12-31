@@ -12,6 +12,8 @@ export const ACTIONS = {
   monitor: { icon: "cpu", params: () => ({ source: "cpu" }) },
   counter: { icon: "plus", params: () => ({}) },
   page: { icon: "layers", params: () => ({ step: 1 }) },
+  sound: { icon: "music", params: () => ({ path: "", device: "" }) },
+  home_assistant: { icon: "house", params: () => ({ service: "light.toggle", entity: "" }) },
   obs: { icon: "video", params: () => ({ command: "scene", name: "" }) },
   brightness: { icon: "sun", params: () => ({ step: 10 }) },
   microphone: { icon: "mic", params: () => ({ command: "toggle" }) },
@@ -52,6 +54,9 @@ export const COMMANDS = {
     mute: { icon: "mic-off" },
     virtual_camera: { icon: "camera" },
     save_replay: { icon: "check" },
+    pause_recording: { icon: "video" },
+    studio_transition: { icon: "repeat" },
+    source: { icon: "layers" },
   },
   microphone: {
     toggle: { icon: "mic" },
@@ -150,6 +155,10 @@ export function summary(action, profiles = {}) {
     case "mouse":
     case "system":
       return commandTitle(action.id, p.command);
+    case "sound":
+      return p.path ? p.path.split(/[\\/]/).pop() : t("summary.stopSounds");
+    case "home_assistant":
+      return p.entity || p.service || fallback;
     case "obs":
       return p.name ? `OBS: ${p.name}` : `OBS: ${commandTitle("obs", p.command)}`;
     case "microphone":

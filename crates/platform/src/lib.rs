@@ -2,8 +2,12 @@
 
 #[cfg(windows)]
 mod audio;
+mod home;
 mod obs;
 mod paste;
+mod sound;
+pub use home::home_assistant;
+pub use sound::sound_devices;
 mod update;
 pub use obs::{obs, obs_lists};
 pub use update::{RELEASES, newer_release};
@@ -26,6 +30,7 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
     match action {
         Action::Hotkey { keys } => hotkey(keys)?,
         Action::Text { text } => paste::write(text)?,
+        Action::Sound { path, device } => sound::play(path, device)?,
         Action::Media { command } => enigo()?.key(media_key(*command), Direction::Click)?,
         Action::Run { program, args, switch } => {
             if !(*switch && switch_to(program)?) {
@@ -56,6 +61,7 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         | Action::Page { .. }
         // Needs the server settings, so it has its own function.
         | Action::Obs { .. }
+        | Action::HomeAssistant { .. }
         | Action::Sequence { .. } => {}
     }
     Ok(())

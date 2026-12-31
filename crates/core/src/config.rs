@@ -56,6 +56,14 @@ pub struct Profile {
     pub folders: BTreeMap<String, Controls>,
 }
 
+/// Where Home Assistant is, and the long-lived access token for it.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HomeAssistantServer {
+    pub url: String,
+    pub token: String,
+}
+
 /// The WebSocket server of OBS Studio on this computer.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -81,6 +89,8 @@ pub struct Config {
     /// How to reach OBS Studio; `None` means its default port without a password.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub obs: Option<ObsServer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home_assistant: Option<HomeAssistantServer>,
     pub active_profile: String,
     /// Profile id to profile.
     pub profiles: BTreeMap<String, Profile>,
@@ -99,6 +109,7 @@ impl Default for Config {
             brightness: 60,
             language: None,
             obs: None,
+            home_assistant: None,
             active_profile: "default".into(),
             profiles: BTreeMap::from([("default".into(), profile)]),
         }

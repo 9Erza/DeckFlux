@@ -377,6 +377,10 @@
     }
   }
 
+  function setHome(patch) {
+    edit((c) => (c.home_assistant = { url: "", token: "", ...c.home_assistant, ...patch }));
+  }
+
   function setObs(patch) {
     edit((c) => (c.obs = { port: 4455, password: "", ...c.obs, ...patch }));
   }
@@ -544,6 +548,22 @@
                 <option value={code}>{texts._name}</option>
               {/each}
             </select>
+          </label>
+          <label>
+            {t("app.homeUrl")}
+            <input
+              placeholder="http://homeassistant.local:8123"
+              value={config.home_assistant?.url ?? ""}
+              onchange={(e) => setHome({ url: e.target.value.trim() })}
+            />
+          </label>
+          <label>
+            {t("app.homeToken")}
+            <input
+              type="password"
+              value={config.home_assistant?.token ?? ""}
+              onchange={(e) => setHome({ token: e.target.value.trim() })}
+            />
           </label>
           <button onclick={exportProfiles}>{t("app.export")}</button>
           <button onclick={chooseImport}>{t("app.import")}</button>
@@ -727,6 +747,8 @@
     top: calc(100% + 6px);
     z-index: 1;
     width: 230px;
+    max-height: calc(100vh - 90px);
+    overflow: auto;
     padding: 0.75rem;
     display: flex;
     flex-direction: column;

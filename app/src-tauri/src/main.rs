@@ -136,6 +136,7 @@ fn export_config(app: State<'_, App>, path: PathBuf) -> Result<(), String> {
     let mut config = app.lock().engine.config().clone();
     // Passwords and preferences of this computer stay here.
     config.obs = None;
+    config.home_assistant = None;
     config.language = None;
     config.save(&path).map_err(|e| e.to_string())
 }
@@ -159,6 +160,12 @@ fn check_update() -> Result<Option<String>, String> {
 fn open_releases() -> Result<(), String> {
     let action = deckflux_core::Action::Open { target: deckflux_platform::RELEASES.into() };
     deckflux_platform::execute(&action).map_err(|e| e.to_string())
+}
+
+/// Outputs a sound can be played on.
+#[tauri::command(async)]
+fn sound_devices() -> Vec<String> {
+    deckflux_platform::sound_devices()
 }
 
 fn show_window(app: &AppHandle) {
@@ -192,7 +199,8 @@ fn main() {
             export_config,
             read_export,
             check_update,
-            open_releases
+            open_releases,
+            sound_devices
         ])
         .setup(|app| {
             let path = app.path().app_config_dir()?.join("config.json");

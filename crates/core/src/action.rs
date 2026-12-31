@@ -102,6 +102,20 @@ pub enum Action {
         #[serde(default)]
         name: String,
     },
+    /// Plays a sound file, on the named output or the default one. With no
+    /// file it stops every sound.
+    Sound {
+        #[serde(default)]
+        path: String,
+        #[serde(default)]
+        device: String,
+    },
+    /// Calls a Home Assistant service, for example `light.toggle`.
+    HomeAssistant {
+        service: String,
+        #[serde(default)]
+        entity: String,
+    },
     Mouse {
         command: Mouse,
     },
@@ -157,6 +171,10 @@ pub enum Obs {
     Mute,
     VirtualCamera,
     SaveReplay,
+    PauseRecording,
+    StudioTransition,
+    /// Shows or hides the source `name` in the current scene.
+    Source,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]

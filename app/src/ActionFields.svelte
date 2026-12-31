@@ -13,7 +13,7 @@
     basics: ["hotkey", "text", "media", "run", "open", "close_program"],
     sound: ["microphone", "audio_input", "app_volume", "audio_output", "system", "mouse"],
     live: ["clock", "timer", "monitor", "counter"],
-    streaming: ["obs"],
+    streaming: ["obs", "sound", "home_assistant"],
     deck: ["open_folder", "back", "page", "switch_profile", "brightness"],
     advanced: ["sequence", "toggle", "webhook"],
   };
@@ -55,6 +55,11 @@
       obs = { scenes: [], inputs: [], error: errorText(e) };
     }
   }
+
+  let soundDevices = $state.raw([]);
+  $effect(() => {
+    if (action?.id === "sound") invoke("sound_devices").then((list) => (soundDevices = list));
+  });
 
   function set(name, value) {
     onchange({ ...action, params: { ...action.params, [name]: value } });
@@ -285,9 +290,9 @@
       {/each}
     </select>
   </label>
-  {#if command === "scene" || command === "mute"}
+  {#if command === "scene" || command === "mute" || command === "source"}
     <label>
-      {t(command === "scene" ? "fields.scene" : "fields.source_name")}
+      {t(command === "scene" ? "fields.scene" : command === "mute" ? "fields.source_name" : "fields.sceneSource")}
       <input list="obs-names" value={action.params.name} onchange={(e) => set("name", e.target.value)} />
     </label>
     <datalist id="obs-names">
@@ -298,6 +303,32 @@
   {/if}
   {#if obs.error}<p>{obs.error}</p>{/if}
   <p>{t("fields.obsHint")}</p>
+{:else if action?.id === "sound"}
+  <label>
+    {t("fields.soundFile")}
+    <input value={action.params.path} onchange={(e) => set("path", e.target.value.replace(/^"(.*)"$/, "$1"))} />
+  </label>
+  <button class="browse" onclick={() => browse("path")}>{t("fields.chooseFile")}</button>
+  <label>
+    {t("fields.soundDevice")}
+    <select value={action.params.device} onchange={(e) => set("device", e.target.value)}>
+      <option value="">{t("fields.defaultDevice")}</option>
+      {#each [...new Set([...soundDevices, action.params.device].filter(Boolean))] as name (name)}
+        <option value={name}>{name}</option>
+      {/each}
+    </select>
+  </label>
+  <p>{t("fields.soundHint")}</p>
+{:else if action?.id === "home_assistant"}
+  <label>
+    {t("fields.service")}
+    <input placeholder="light.toggle" value={action.params.service} onchange={(e) => set("service", e.target.value.trim())} />
+  </label>
+  <label>
+    {t("fields.entity")}
+    <input placeholder="light.desk" value={action.params.entity} onchange={(e) => set("entity", e.target.value.trim())} />
+  </label>
+  <p>{t("fields.homeHint")}</p>
 {:else if action?.id === "clock"}
   <label class="check">
     <input type="checkbox" checked={action.params.seconds} onchange={(e) => set("seconds", e.target.checked)} />

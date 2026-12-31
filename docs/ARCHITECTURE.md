@@ -50,6 +50,9 @@ The core imports no Tauri, operating system or HID library.
 - **Imported profiles are not trusted.** The window lists what their actions can do and adds
   them only on a yes, redrawing every screen. The configuration is copied to `backups` before
   the first change of a day; the ten newest are kept.
+- **Sounds are decoded and played with `rodio`** (MIT/Apache) on a thread that ends with the
+  sound, so nothing is loaded while idle. **Home Assistant** is called over its REST API; its
+  token is stored as plain text, never exported, and never follows a redirect.
 - **Ready-made buttons are data** (`app/src/presets.js`), built from the ordinary actions.
 - **Closing the window destroys the webview.** The device loop keeps running in the tray.
 - The configuration is `config.json` in the Tauri application config directory. A file

@@ -8,7 +8,9 @@ use std::{
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use deckflux_core::{Action, Actions, Control, Engine, ObsServer, Stat, Tile};
+use deckflux_core::{
+    Action, Actions, Config, Control, Engine, HomeAssistantServer, ObsServer, Stat, Tile,
+};
 use deckflux_devices::{Deck, DeviceError, Screen, akp05e::Akp05e};
 use image::DynamicImage;
 use tauri::{AppHandle, Emitter};
@@ -17,17 +19,17 @@ use crate::{App, DeckInfo, tile};
 
 pub fn start(handle: AppHandle, app: App) {
     // Actions run on their own thread, so delays never block the deck.
-    let (actions, queue) = channel::<(Actions, ObsServer)>();
+    let (actions, queue) = channel::<(Actions, Servers)>();
     let window = handle.clone();
     thread::spawn(move || {
-        for (batch, obs) in queue {
+        for (batch, servers) in queue {
             // A batch that waits gets its own thread, so it holds up no other
             // key. The rest run here, in the order they were pressed.
             if batch.iter().any(|(delay, _)| *delay > 0) {
                 let window = window.clone();
-                thread::spawn(move || run(batch, &obs, &window));
+                thread::spawn(move || run(batch, &servers, &window));
             } else {
-                run(batch, &obs, &window);
+                run(batch, &servers, &window);
             }
         }
     });
@@ -58,12 +60,30 @@ pub fn start(handle: AppHandle, app: App) {
     });
 }
 
+/// The settings some actions need, as they were when the key was pressed.
+struct Servers {
+    obs: ObsServer,
+    home: HomeAssistantServer,
+}
+
+impl Servers {
+    fn of(config: &Config) -> Self {
+        Self {
+            obs: config.obs.clone().unwrap_or_default(),
+            home: config.home_assistant.clone().unwrap_or_default(),
+        }
+    }
+}
+
 /// Executes one press's actions.
-fn run(batch: Actions, obs: &ObsServer, window: &AppHandle) {
+fn run(batch: Actions, servers: &Servers, window: &AppHandle) {
     for (delay, action) in batch {
         thread::sleep(Duration::from_millis(delay));
         let result = match &action {
-            Action::Obs { command, name } => deckflux_platform::obs(obs, *command, name),
+            Action::Obs { command, name } => deckflux_platform::obs(&servers.obs, *command, name),
+            Action::HomeAssistant { service, entity } => {
+                deckflux_platform::home_assistant(&servers.home, service, entity)
+            }
             other => deckflux_platform::execute(other),
         };
         if let Err(e) = result {
@@ -77,7 +97,7 @@ async fn serve(
     mut deck: impl Deck,
     handle: &AppHandle,
     app: &App,
-    actions: &Sender<(Actions, ObsServer)>,
+    actions: &Sender<(Actions, Servers)>,
 ) -> Result<(), DeviceError> {
     let d = *deck.descriptor();
     {
@@ -302,10 +322,10 @@ fn follow_front(handle: &AppHandle, app: &App, front: &mut String) {
 fn act(
     handle: &AppHandle,
     app: &App,
-    actions: &Sender<(Actions, ObsServer)>,
+    actions: &Sender<(Actions, Servers)>,
     react: impl FnOnce(&mut Engine) -> Actions,
 ) {
-    let (batch, obs, changed) = {
+    let (batch, servers, changed) = {
         let mut shared = app.lock();
         let profile = shared.engine.config().active_profile.clone();
         let before = shared.engine.visible().cloned();
@@ -320,14 +340,14 @@ fn act(
         }
         let changed = switched || dimmed || before.as_ref() != shared.engine.visible();
         shared.dirty |= changed;
-        let obs = shared.engine.config().obs.clone().unwrap_or_default();
-        (batch, obs, changed)
+        let servers = Servers::of(shared.engine.config());
+        (batch, servers, changed)
     };
     if changed {
         let _ = handle.emit("changed", ());
     }
     if !batch.is_empty() {
-        let _ = actions.send((batch, obs));
+        let _ = actions.send((batch, servers));
     }
 }
 

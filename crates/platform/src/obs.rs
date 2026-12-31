@@ -85,8 +85,24 @@ pub fn obs(server: &ObsServer, command: Obs, name: &str) -> Result<(), ExecuteEr
         Obs::Mute => ("ToggleInputMute", json!({ "inputName": name })),
         Obs::VirtualCamera => ("ToggleVirtualCam", json!({})),
         Obs::SaveReplay => ("SaveReplayBuffer", json!({})),
+        Obs::PauseRecording => ("ToggleRecordPause", json!({})),
+        Obs::StudioTransition => ("TriggerStudioModeTransition", json!({})),
+        Obs::Source => return toggle_source(&mut Client::connect(server)?, name),
     };
     Client::connect(server)?.request(kind, data)?;
+    Ok(())
+}
+
+/// Shows the source if it is hidden in the current scene, else hides it.
+fn toggle_source(client: &mut Client, name: &str) -> Result<(), ExecuteError> {
+    let scene = client.request("GetCurrentProgramScene", json!({}))?;
+    let scene = scene["currentProgramSceneName"].clone();
+    let item = json!({ "sceneName": scene, "sourceName": name });
+    let id = client.request("GetSceneItemId", item)?["sceneItemId"].clone();
+    let item = json!({ "sceneName": scene, "sceneItemId": id });
+    let shown = client.request("GetSceneItemEnabled", item)?["sceneItemEnabled"] == true;
+    let change = json!({ "sceneName": scene, "sceneItemId": id, "sceneItemEnabled": !shown });
+    client.request("SetSceneItemEnabled", change)?;
     Ok(())
 }
 
