@@ -66,6 +66,9 @@ fn manage(root: &Path, image: &[u8], task: &str) -> Result<&'static str, &'stati
     }
     directory(&dir.join("data"), true)?;
     let tmp = dir.join("deckflux-obs.new");
+    if tmp.symlink_metadata().is_ok_and(|m| m.is_file() && m.file_attributes() & 0x400 == 0) {
+        let _ = fs::remove_file(&tmp);
+    }
     let mut out = fs::File::create_new(&tmp).map_err(|_| IO)?;
     let stage = || -> io::Result<()> {
         out.write_all(image)?;
@@ -137,6 +140,8 @@ mod tests {
         assert_eq!(fs::read(dir.join(DLL)).unwrap(), image);
         assert_eq!(manage(&root, &image, "status"), Ok("current"));
         fs::write(dir.join("other"), "keep").unwrap();
+        // A leftover staging file from an interrupted install does not block updates.
+        fs::write(dir.join("deckflux-obs.new"), "stale").unwrap();
         assert_eq!(manage(&root, b"b", "status"), Ok("outdated"));
         assert_eq!(manage(&root, b"b", "install"), Ok("current"));
         assert_eq!(fs::read(dir.join(DLL)).unwrap(), b"b");

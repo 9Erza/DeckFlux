@@ -447,7 +447,21 @@ fn worker(
         if server.mode == ObsMode::Native {
             #[cfg(not(windows))]
             set_disconnected(&state, &changed, Some("error.obsUnsupported"));
-            thread::sleep(Duration::from_millis(50));
+            #[cfg(windows)]
+            let wait = probe.saturating_duration_since(Instant::now()).min(Duration::from_millis(200));
+            #[cfg(not(windows))]
+            let wait = Duration::from_millis(200);
+            if let Ok((at, request)) = rx.recv_timeout(wait)
+                && at.elapsed() <= MAX_AGE
+                && !stop.load(Ordering::Relaxed)
+            {
+                let reply = match request {
+                    Request::Action { reply, .. }
+                    | Request::AdjustVolume { reply, .. }
+                    | Request::StepScene { reply, .. } => reply,
+                };
+                let _ = reply.send(Err("error.obsUnreachable".to_string()));
+            }
             continue;
         }
         if session.is_none() {
@@ -474,7 +488,20 @@ fn worker(
                     }
                 }
             } else {
-                thread::sleep(Duration::from_millis(10));
+                let wait = next_try
+                    .saturating_duration_since(Instant::now())
+                    .min(Duration::from_millis(200));
+                if let Ok((at, request)) = rx.recv_timeout(wait)
+                    && at.elapsed() <= MAX_AGE
+                    && !stop.load(Ordering::Relaxed)
+                {
+                    let reply = match request {
+                        Request::Action { reply, .. }
+                        | Request::AdjustVolume { reply, .. }
+                        | Request::StepScene { reply, .. } => reply,
+                    };
+                    let _ = reply.send(Err("error.obsUnreachable".to_string()));
+                }
                 continue;
             }
         }
@@ -505,6 +532,7 @@ struct Session {
     meters: bool,
     dead: bool,
     last_poll: Instant,
+    status_timeouts: u8,
     dirty_items: bool,
     dirty_inputs: bool,
 }
@@ -548,6 +576,7 @@ impl Session {
             meters: false,
             dead: false,
             last_poll: Instant::now(),
+            status_timeouts: 0,
             dirty_items: false,
             dirty_inputs: false,
         })
@@ -602,7 +631,13 @@ impl Session {
     }
 
     /// Sends a request and waits for its response, handling events meanwhile.
-    fn call(&mut self, kind: &str, data: Value, timeout: Duration) -> Result<Value, String> {
+    fn call_inner(
+        &mut self,
+        kind: &str,
+        data: Value,
+        timeout: Duration,
+        fatal_on_timeout: bool,
+    ) -> Result<Value, String> {
         self.next_id += 1;
         let id = self.next_id.to_string();
         self.send(json!({
@@ -612,7 +647,9 @@ impl Session {
         let deadline = Instant::now() + timeout;
         loop {
             if Instant::now() >= deadline {
-                self.dead = true;
+                if fatal_on_timeout {
+                    self.dead = true;
+                }
                 return Err("error.obsUnreachable".into());
             }
             match self.try_read() {
@@ -638,8 +675,12 @@ impl Session {
         }
     }
 
+    fn call(&mut self, kind: &str, data: Value, timeout: Duration) -> Result<Value, String> {
+        self.call_inner(kind, data, timeout, true)
+    }
+
     fn call_quiet(&mut self, kind: &str, data: Value, timeout: Duration) -> Option<Value> {
-        self.call(kind, data, timeout).ok()
+        self.call_inner(kind, data, timeout, false).ok()
     }
 
     fn set_meters(&mut self, on: bool) {
@@ -834,14 +875,22 @@ impl Session {
     }
 
     fn refresh_status(&mut self) {
-        let record = self.call_quiet("GetRecordStatus", json!({}), Duration::from_millis(300));
-        let stream = self.call_quiet("GetStreamStatus", json!({}), Duration::from_millis(300));
-        let replay =
-            self.call_quiet("GetReplayBufferStatus", json!({}), Duration::from_millis(300));
-        let vcam = self.call_quiet("GetVirtualCamStatus", json!({}), Duration::from_millis(300));
+        let timeout = Duration::from_millis(800);
+        let record = self.call_quiet("GetRecordStatus", json!({}), timeout);
+        let stream = self.call_quiet("GetStreamStatus", json!({}), timeout);
+        let replay = self.call_quiet("GetReplayBufferStatus", json!({}), timeout);
+        let vcam = self.call_quiet("GetVirtualCamStatus", json!({}), timeout);
         if self.dead {
             return;
         }
+        if record.is_none() && stream.is_none() && replay.is_none() && vcam.is_none() {
+            self.status_timeouts = self.status_timeouts.saturating_add(1);
+            if self.status_timeouts >= 3 {
+                self.dead = true;
+            }
+            return;
+        }
+        self.status_timeouts = 0;
         let now = Instant::now();
         update(&self.state, &self.changed, |s| {
             if let Some(record) = &record {

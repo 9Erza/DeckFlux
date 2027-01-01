@@ -528,19 +528,21 @@ impl Engine {
             }
             return self.dial_input(control, knob, action, now);
         }
-        if pressed && matches!(self.tile(control, now), Some(Tile::Timer { .. })) {
+        if pressed && let Some(Tile::Timer { done, .. }) = self.tile(control, now) {
             let button = self.button(control);
             match self.timers.remove(&button) {
                 None => {
                     self.set_alarm(control, &button, now);
-                    self.timers.insert(button, Stopwatch::Running(now))
+                    self.timers.insert(button, Stopwatch::Running(now));
                 }
                 Some(Stopwatch::Running(since)) => {
                     self.alarms.remove(&button);
-                    self.timers.insert(button, Stopwatch::Stopped(now - since))
+                    if !done {
+                        self.timers.insert(button, Stopwatch::Stopped(now - since));
+                    }
                 }
-                Some(Stopwatch::Stopped(_)) => None,
-            };
+                Some(Stopwatch::Stopped(_)) => {}
+            }
             return Vec::new();
         }
         if !pressed {
