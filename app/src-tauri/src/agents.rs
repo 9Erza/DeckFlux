@@ -1002,6 +1002,9 @@ mod tests {
         let _ = send(&json!({"tool":"test_http","phase":"working"}).to_string(), "wrong");
         thread::sleep(Duration::from_millis(80));
         assert_eq!(state("test_http").phase, Phase::Done);
+        // An incomplete request cannot monopolize the listener.
+        let mut slow = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        slow.write_all(b"POST /event HTTP/1.1\r\n").unwrap();
         // Saving settings with the same port keeps the listener and takes the new token.
         configure(port, "token-two".into(), true);
         assert!(send(&json!({"tool":"test_http","phase":"waiting"}).to_string(), "token-two"));

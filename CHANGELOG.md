@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep rapid Discord volume turns across delayed replies and refresh OBS WebSocket scene
+  items after creation, removal, reordering and input renames.
+
 - Retry failed deck saves, save after unplug, omit integration credentials from daily backups
   and discard stale USB input when reconnecting.
 

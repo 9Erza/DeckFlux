@@ -676,9 +676,34 @@ struct PendingUser {
 }
 
 #[derive(Default)]
+struct VolumeTarget {
+    pending: Option<f32>,
+    sent: Option<(f32, Instant)>,
+}
+
+impl VolumeTarget {
+    fn base(&self, reported: Option<f32>, now: Instant) -> Option<f32> {
+        // A second batch can start before Discord echoes the first one.
+        self.pending
+            .or_else(|| {
+                self.sent
+                    .filter(|(_, at)| now.duration_since(*at) < MAX_AGE)
+                    .map(|(value, _)| value)
+            })
+            .or(reported)
+    }
+
+    fn take(&mut self, now: Instant) -> Option<f32> {
+        let value = self.pending.take()?;
+        self.sent = Some((value, now));
+        Some(value)
+    }
+}
+
+#[derive(Default)]
 struct PendingSelf {
-    input_volume: Option<f32>,
-    output_volume: Option<f32>,
+    input_volume: VolumeTarget,
+    output_volume: VolumeTarget,
     last_sent: Option<Instant>,
 }
 
@@ -850,17 +875,18 @@ impl Session {
     fn flush_pending(&mut self, state: &Arc<Mutex<DiscordState>>) -> Result<(), &'static str> {
         let now = Instant::now();
         // Flush coalesced self input/output volume changes.
-        if (self.pending_self.input_volume.is_some() || self.pending_self.output_volume.is_some())
+        if (self.pending_self.input_volume.pending.is_some()
+            || self.pending_self.output_volume.pending.is_some())
             && self
                 .pending_self
                 .last_sent
                 .is_none_or(|t| now.duration_since(t) >= COALESCE_INTERVAL)
         {
             let mut args = json!({});
-            if let Some(v) = self.pending_self.input_volume.take() {
+            if let Some(v) = self.pending_self.input_volume.take(now) {
                 args["input"] = json!({ "volume": v.clamp(0.0, 100.0) });
             }
-            if let Some(v) = self.pending_self.output_volume.take() {
+            if let Some(v) = self.pending_self.output_volume.take(now) {
                 args["output"] = json!({ "volume": v.clamp(0.0, 200.0) });
             }
             self.pending_self.last_sent = Some(now);
@@ -1546,9 +1572,10 @@ fn worker(
                         let _ = reply.send(Err("error.discordOffline".into()));
                         continue;
                     };
-                    let cur = s.pending_self.input_volume.or_else(|| lock(&state).input_volume);
+                    let cur =
+                        s.pending_self.input_volume.base(lock(&state).input_volume, Instant::now());
                     if let Some(base) = cur {
-                        s.pending_self.input_volume =
+                        s.pending_self.input_volume.pending =
                             Some((base + delta * 100.0).clamp(0.0, 100.0));
                         let _ = reply.send(Ok(()));
                     } else {
@@ -1560,9 +1587,12 @@ fn worker(
                         let _ = reply.send(Err("error.discordOffline".into()));
                         continue;
                     };
-                    let cur = s.pending_self.output_volume.or_else(|| lock(&state).output_volume);
+                    let cur = s
+                        .pending_self
+                        .output_volume
+                        .base(lock(&state).output_volume, Instant::now());
                     if let Some(base) = cur {
-                        s.pending_self.output_volume =
+                        s.pending_self.output_volume.pending =
                             Some((base + delta * 200.0).clamp(0.0, 200.0));
                         let _ = reply.send(Ok(()));
                     } else {
@@ -1730,6 +1760,15 @@ fn worker(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delayed_volume_echo_does_not_lose_the_previous_batch() {
+        let now = Instant::now();
+        let mut target = VolumeTarget { pending: Some(50.0), sent: None };
+        assert_eq!(target.take(now), Some(50.0));
+        assert_eq!(target.base(Some(45.0), now + COALESCE_INTERVAL), Some(50.0));
+        assert_eq!(target.base(Some(42.0), now + MAX_AGE), Some(42.0));
+    }
 
     #[test]
     fn validates_client_id_digits_only() {

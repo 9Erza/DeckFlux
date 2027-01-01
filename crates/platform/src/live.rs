@@ -570,6 +570,11 @@ mod tests {
         live.want("deck", Wanted { discord: true, ..Wanted::default() });
         assert!(live.discord_running.load(Ordering::Relaxed));
         assert_eq!(live.discord_status().status, DiscordStatus::NotConfigured);
+        // A parked worker cannot acknowledge Disconnect. Its state must be detached.
+        let old = lock(&live.discord_state).clone();
+        live.discord_disconnect();
+        assert!(!Arc::ptr_eq(&old, &lock(&live.discord_state)));
+        assert!(live.discord_running.load(Ordering::Relaxed));
         live.want("deck", Wanted::default());
         assert!(!live.discord_running.load(Ordering::Relaxed));
         assert!(live.discord_snapshot().is_none());

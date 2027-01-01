@@ -1080,6 +1080,7 @@ impl Session {
                 });
             }
             "InputNameChanged" => {
+                self.dirty_items = true;
                 let old = data["oldInputName"].as_str().unwrap_or_default();
                 let new = data["inputName"].as_str().unwrap_or_default().to_string();
                 update(&self.state, &self.changed, |s| {
@@ -1138,7 +1139,10 @@ impl Session {
                 let on = data["studioModeEnabled"] == true;
                 update(&self.state, &self.changed, |s| s.studio_mode = on);
             }
-            "SceneItemEnableStateChanged" => {
+            "SceneItemEnableStateChanged"
+            | "SceneItemCreated"
+            | "SceneItemRemoved"
+            | "SceneItemListReindexed" => {
                 let scene = data["sceneName"].as_str().unwrap_or_default();
                 if lock(&self.state).scene == scene {
                     self.dirty_items = true;
@@ -1459,6 +1463,7 @@ mod tests {
         assert_eq!(identify["d"]["rpcVersion"], 1);
         ws.send(Message::text(json!({ "op": 2, "d": { "negotiatedRpcVersion": 1 } }).to_string()))
             .unwrap();
+        let mut added = false;
         while let Ok(message) = ws.read() {
             let Message::Text(text) = message else { break };
             let message: Value = serde_json::from_str(&text).unwrap();
@@ -1487,8 +1492,13 @@ mod tests {
                 "GetReplayBufferStatus" => json!({ "outputActive": true }),
                 "GetVirtualCamStatus" => json!({ "outputActive": false }),
                 "GetStudioModeEnabled" => json!({ "studioModeEnabled": false }),
+                "GetSceneItemList" if added => {
+                    json!({"sceneItems":[{"sourceName":"Overlay","sceneItemEnabled":true}]})
+                }
                 "GetSceneItemList" => json!({ "sceneItems": [] }),
                 "SaveReplayBuffer" => {
+                    added = true;
+                    ws.send(Message::text(json!({"op":5,"d":{"eventType":"SceneItemCreated","eventData":{"sceneName":"Game"}}}).to_string())).unwrap();
                     ws.send(Message::text(
                         json!({"op":5,"d":{"eventType":"ReplayBufferSaved","eventData":{}}})
                             .to_string(),
@@ -1519,6 +1529,49 @@ mod tests {
             } });
             ws.send(Message::text(response.to_string())).unwrap();
         }
+    }
+
+    #[test]
+    fn a_late_status_reply_does_not_kill_the_session() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = thread::spawn(move || {
+            let (stream, _) = listener.accept().unwrap();
+            let mut ws = tungstenite::accept(stream).unwrap();
+            ws.send(Message::text(json!({"op":0,"d":{"rpcVersion":1}}).to_string())).unwrap();
+            ws.read().unwrap();
+            ws.send(Message::text(json!({"op":2,"d":{}}).to_string())).unwrap();
+            for index in 0..2 {
+                let request: Value =
+                    serde_json::from_str(ws.read().unwrap().to_text().unwrap()).unwrap();
+                if index == 0 {
+                    thread::sleep(Duration::from_millis(100));
+                }
+                ws.send(Message::text(
+                    json!({"op":7,"d":{
+                        "requestId":request["d"]["requestId"],"requestStatus":{"result":true},
+                        "responseData":{"index":index}
+                    }})
+                    .to_string(),
+                ))
+                .unwrap();
+            }
+        });
+        let mut session = Session::open(
+            &ObsServer { port, ..Default::default() },
+            &Arc::default(),
+            &Arc::default(),
+        )
+        .unwrap();
+        assert!(
+            session.call_quiet("GetRecordStatus", json!({}), Duration::from_millis(20)).is_none()
+        );
+        assert!(!session.dead);
+        let next =
+            session.call_quiet("GetStreamStatus", json!({}), Duration::from_secs(2)).unwrap();
+        assert_eq!(next["index"], 1);
+        server.join().unwrap();
+        assert!(session.poll().is_err());
     }
 
     #[test]
@@ -1566,10 +1619,15 @@ mod tests {
         assert!(matches!(lock(&state).save, Save::Confirmed(_)));
         worker.set_meters(false);
         let deadline = Instant::now() + Duration::from_secs(1);
-        while !lock(&state).levels.is_empty() && Instant::now() < deadline {
+        while Instant::now() < deadline {
+            let snapshot = lock(&state).clone();
+            if snapshot.levels.is_empty() && snapshot.scene_items.contains_key("Overlay") {
+                break;
+            }
             thread::sleep(Duration::from_millis(10));
         }
         assert!(lock(&state).levels.is_empty());
+        assert_eq!(lock(&state).scene_items.get("Overlay"), Some(&true));
         worker.stop();
         drop(worker);
     }

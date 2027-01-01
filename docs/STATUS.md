@@ -210,6 +210,9 @@ Checked against the owner's requests on 2027-01-01:
   - Both USB readers discard queued input on open. The runtime also bounds asynchronous reads
     to five seconds. Check unplug during a turn and reconnect on both models.
   - macOS `Zoom`/`History` dial shortcuts use Command (undo `Command+Z`, redo `Command+Shift+Z`).
+  - Discord input and output turns use the last sent target for up to 800 ms while waiting
+    for an echo. External changes in that interval may be superseded. OBS WebSocket refreshes
+    scene items after add/remove/reorder and rename events. Verify both on live clients.
   - Discord reload/disconnect requests that do not confirm now reset the worker so an old session
     cannot keep publishing or survive Disconnect.
   - Imported payloads with odd shapes are skipped instead of crashing the import, and errors are
