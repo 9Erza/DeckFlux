@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Optional DeckFlux OBS Bridge for OBS 33.1 on Windows x64. Install, update or remove
+  from Settings. Local named pipes work without a WebSocket server or password.
+  Automatic and WebSocket-only modes are also available. Replay saves wait for an OBS
+  event on either transport. Hidden dial modes no longer keep meters active.
+
 - OBS Studio is followed live while an OBS key is shown: one connection per session with events,
   so keys show mute, scene, recording, streaming, replay buffer and virtual camera states changed in
   OBS itself. A replay can be started, stopped and saved, with a confirmation on the key. A level

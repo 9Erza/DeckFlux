@@ -18,8 +18,7 @@ real device or the real application), or listed in STATUS.md as not yet checked 
 ## 0. Foundations the integrations need
 
 - A live connection per integration, on its own thread: connects only while some key uses it,
-  reconnects with back-off, pushes state to the deck loop, and never blocks it. Today OBS opens one
-  short connection per press and nothing listens for events.
+  reconnects with back-off and pushes state to the deck loop. OBS now uses a persistent session.
 - One way for an action to declare live state (on/off, value, picture), so keys, side screens,
   strip zones and the window treat every integration alike.
 - A smooth redraw path for meters and speaking rings: send only changed screens, cap the rate
@@ -61,16 +60,9 @@ timeline shows no invented one.
 
 ## 3. OBS Studio
 
-obs-websocket 5 (built into OBS, off by default; the user enables it and gives DeckFlux the
-password).
-
-- Microphone mute with its state, and a live level meter (`InputVolumeMeters`, a high-rate event:
-  subscribe only while a meter is shown), with a speaking ring.
-- Replay buffer: start, stop, **save**, with the state and a confirmation on the key.
-- Scenes with a picture, sources, recording and streaming with their time, virtual camera, studio
-  mode, input volumes on dials, dropped frames and CPU.
-
-Acceptance: mute and replay state follow changes made in OBS itself.
+[OBS Bridge](OBS.md) and optional obs-websocket 5 now share live keys and dials.
+Check the installed module, physical controls and actual replay files as listed in
+[STATUS.md](STATUS.md). Scene thumbnails, CPU and dropped-frame tiles remain open.
 
 ## 4. Spotify
 

@@ -141,7 +141,11 @@ mod tests {
 
     fn with_secrets() -> Config {
         Config {
-            obs: Some(ObsServer { port: 4455, password: "p".into() }),
+            obs: Some(ObsServer {
+                mode: deckflux_core::ObsMode::Websocket,
+                port: 4455,
+                password: "p".into(),
+            }),
             home_assistant: Some(HomeAssistantServer { url: "u".into(), token: "t".into() }),
             ..Config::default()
         }

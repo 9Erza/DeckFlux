@@ -409,6 +409,11 @@ fn claude_integration() -> agents::ClaudeState {
     }
 }
 
+#[tauri::command(async)]
+fn obs_bridge(task: String) -> Result<serde_json::Value, &'static str> {
+    deckflux_platform::obs_bridge(&task, include_bytes!(concat!(env!("OUT_DIR"), "/bridge.bin")))
+}
+
 /// OBS scene and audio source names, to fill the editor's lists.
 #[tauri::command(async)]
 fn obs_lists(app: State<'_, App>) -> Result<(Vec<String>, Vec<String>), String> {
@@ -584,6 +589,7 @@ fn main() {
             remove_claude_statusline,
             claude_integration,
             obs_lists,
+            obs_bridge,
             export_config,
             read_export,
             check_update,

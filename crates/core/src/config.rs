@@ -75,10 +75,22 @@ pub struct Night {
     pub brightness: u8,
 }
 
-/// The WebSocket server of OBS Studio on this computer.
+/// Existing saved server settings predate the optional local bridge.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ObsMode {
+    Auto,
+    Native,
+    #[default]
+    Websocket,
+}
+
+/// Local OBS transport and optional WebSocket credentials.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ObsServer {
+    #[serde(default)]
+    pub mode: ObsMode,
     pub port: u16,
     /// Kept as plain text, as OBS itself keeps it.
     pub password: String,
@@ -86,7 +98,7 @@ pub struct ObsServer {
 
 impl Default for ObsServer {
     fn default() -> Self {
-        Self { port: 4455, password: String::new() }
+        Self { mode: ObsMode::Auto, port: 4455, password: String::new() }
     }
 }
 

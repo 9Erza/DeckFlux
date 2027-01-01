@@ -513,7 +513,26 @@
   }
 
   function setObs(patch) {
-    edit((c) => (c.obs = { port: 4455, password: "", ...c.obs, ...patch }));
+    edit((c) => (c.obs = { mode: "auto", port: 4455, password: "", ...c.obs, ...patch }));
+  }
+
+  let bridge = $state.raw(null);
+  let bridgeError = $state("");
+  let bridgeBusy = $state(false);
+  let obsMode = $derived(config?.obs?.mode ?? "auto");
+
+  async function checkBridge(task) {
+    bridgeBusy = true;
+    bridgeError = "";
+    try {
+      bridge = await invoke("obs_bridge", { task });
+      if (task === "probe" && !bridge.detected) bridgeError = "error.obsBridgeOffline";
+    } catch (e) {
+      bridge = null;
+      bridgeError = String(e);
+    } finally {
+      bridgeBusy = false;
+    }
   }
 
   let claude = $state.raw({ hooks: false, statusline: false, error: "" });
@@ -525,7 +544,10 @@
     }
   }
   $effect(() => {
-    if (settings) refreshClaude();
+    if (settings) {
+      refreshClaude();
+      checkBridge("status");
+    }
   });
   function toggleAgents(event) {
     const on = event.target.checked;
@@ -750,23 +772,59 @@
         <section>
           <h3>{t("settings.integrations")}</h3>
           <label>
-            {t("app.obsPort")}
-            <input
-              type="number"
-              min="1"
-              max="65535"
-              value={config.obs?.port ?? 4455}
-              onchange={(e) => setObs({ port: Math.min(65535, Math.max(1, Math.round(Number(e.target.value)) || 4455)) })}
-            />
+            {t("obs.mode")}
+            <select value={obsMode} onchange={(e) => setObs({ mode: e.target.value })}>
+              {#each ["auto", "native", "websocket"] as mode}
+                <option value={mode} disabled={mode === "native" && bridgeError === "error.obsUnsupported"}>{t("obs." + mode)}</option>
+              {/each}
+            </select>
           </label>
-          <label>
-            {t("app.obsPassword")}
-            <input
-              type="password"
-              value={config.obs?.password ?? ""}
-              onchange={(e) => setObs({ password: e.target.value })}
-            />
-          </label>
+          {#if obsMode !== "websocket"}
+            <p class="hint">{t("obs.setup")}</p>
+            {#if bridge}
+              <small aria-live="polite">
+                {t("obs." + bridge.status)} {t(bridge.running ? "obs.running" : "obs.stopped")}
+                {t(bridge.detected ? "obs.ready" : "obs." + bridge.connection + "State")}
+              </small>
+              {#if !bridge.packaged}<small>{t("error.obsPackage")}</small>{/if}
+            {/if}
+            <div class="agents-actions">
+              <button disabled={bridgeBusy} onclick={() => checkBridge("probe")}>{t("obs.check")}</button>
+              {#if bridge?.packaged && bridge.status !== "current"}
+                <button disabled={bridgeBusy || bridge.running} onclick={() => checkBridge("install")}>
+                  {t(bridge.status === "absent" ? "obs.install" : "obs.update")}
+                </button>
+              {/if}
+              {#if bridge && bridge.status !== "absent"}
+                <button disabled={bridgeBusy || bridge.running} onclick={() => checkBridge("remove")}>{t("obs.remove")}</button>
+              {/if}
+            </div>
+            {#if bridgeError}<small role="alert">{errorText(bridgeError)}</small>{/if}
+          {/if}
+          {#if obsMode !== "native"}
+            <details open={obsMode === "websocket"}>
+              <summary>{t("obs.socket")}</summary>
+              <p class="hint">{t("obs.socketHint")}</p>
+              <label>
+                {t("app.obsPort")}
+                <input
+                  type="number"
+                  min="1"
+                  max="65535"
+                  value={config.obs?.port ?? 4455}
+                  onchange={(e) => setObs({ port: Math.min(65535, Math.max(1, Math.round(Number(e.target.value)) || 4455)) })}
+                />
+              </label>
+              <label>
+                {t("app.obsPassword")}
+                <input
+                  type="password"
+                  value={config.obs?.password ?? ""}
+                  onchange={(e) => setObs({ password: e.target.value })}
+                />
+              </label>
+            </details>
+          {/if}
           <label>
             {t("app.homeUrl")}
             <input
