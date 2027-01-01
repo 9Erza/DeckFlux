@@ -8,7 +8,7 @@
 - Discord microphone and headset keys are drawn as Discord's own: blurple while on, red and struck
   through while off, inside a thick green ring while you talk. The speaking mark elsewhere is larger.
   A key given a picture of its own keeps it.
-- Opening the window from the tray no longer flashes white.
+- Opening the window from the tray no longer flashes white: it appears once its first page is drawn.
 - The volume bar choice is also offered at the strip zone the bar shows on, and the bar follows the
   knob without a delay. A message such as "set up Discord" no longer draws over a key's icon.
 - Installed plugins' actions are listed on their own under "Your plugins".

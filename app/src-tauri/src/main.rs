@@ -651,9 +651,23 @@ fn show_window(app: &AppHandle) {
     let Some(config) = app.config().app.windows.first() else {
         return;
     };
-    if let Err(e) = WebviewWindowBuilder::from_config(app, config).and_then(|w| w.build()) {
-        log::line(&format!("cannot open the window: {e}"));
+    match WebviewWindowBuilder::from_config(app, config).and_then(|w| w.build()) {
+        // It starts hidden and shows itself once drawn; this is for a page that never does.
+        Ok(window) => {
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                let _ = window.show();
+            });
+        }
+        Err(e) => log::line(&format!("cannot open the window: {e}")),
     }
+}
+
+/// The window has drawn its first page, so it can be shown without an empty frame.
+#[tauri::command]
+fn ready(window: tauri::WebviewWindow) {
+    let _ = window.show();
+    let _ = window.set_focus();
 }
 
 /// Asks the device threads to turn their screens off and gives them a moment.
@@ -699,6 +713,7 @@ fn main() {
             Some(vec!["--hidden"]),
         ))
         .invoke_handler(tauri::generate_handler![
+            ready,
             get_state,
             select_deck,
             live,
