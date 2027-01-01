@@ -29,7 +29,13 @@ AKP05E and the computer:
    roughly, and their captions are readable on both decks.
 7. The reworked editor looks and feels right.
 
-Added 2026-12-31 in the cloud, never run on Windows:
+Added 2026-12-31 in the cloud. On 2027-01-01 the readings behind them answered on the owner's
+Windows 11 computer (weather, website status, JSON value, command output, now playing, memory,
+drive, uptime, graphics card), but nobody has looked at the tiles on a deck. On its AMD card the
+driver reports no power, and CPU temperature shows "-" without LibreHardwareMonitor. The first
+graphics usage reading takes about 0.4 s.
+
+Still to check:
 
 1. The new statistics (graphics memory, power, fan, uptime, battery on a laptop) match Task
    Manager; the ready-made "Computer monitor" page reads well on both decks, as graph, ring and bar.

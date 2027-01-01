@@ -98,19 +98,28 @@ fn draw_chart(image: &mut RgbaImage, chart: &Chart, color: [u8; 3]) {
             let step = (right - left) / HISTORY as f32;
             // A short history grows from the right.
             let start = right - step * values.len() as f32;
+            // The line reaches back to the previous reading, so a jump has no gap.
+            let mut before = None;
             for x in start.max(left) as i32..right as i32 {
                 let i = ((x as f32 - start) / step) as usize;
                 let Some(value) = values.get(i) else { continue };
                 let line = bottom - (bottom - top) * f32::from((*value).min(100)) / 100.0;
-                for y in line as i32..bottom as i32 {
-                    let cover = if y < line as i32 + 2 { 1.0 } else { 0.35 };
+                let (line, last) = (line as i32, before.replace(line as i32));
+                let (from, to) = (line.min(last.unwrap_or(line)), line.max(last.unwrap_or(line)));
+                for y in from..(bottom as i32).max(to + 2) {
+                    let cover = match y {
+                        y if y < to + 2 => 1.0,
+                        y if y >= line => 0.35,
+                        _ => continue,
+                    };
                     blend(image, x, y, color, cover);
                 }
             }
         }
         Chart::Ring(percent) => {
-            let (cx, cy) = (width / 2.0, height * 0.44);
-            let outer = height.min(width) * 0.38;
+            // High enough to leave the caption under it free.
+            let (cx, cy) = (width / 2.0, height * 0.39);
+            let outer = height.min(width) * 0.33;
             let inner = outer - height * 0.07;
             let filled = f32::from((*percent).min(100)) / 100.0;
             for y in (cy - outer) as i32..=(cy + outer) as i32 {
@@ -183,11 +192,11 @@ fn write(image: &mut RgbaImage, font: &FontVec, text: &str, color: [u8; 3], char
     };
     let (largest, middle) = match chart {
         None => (0.42, 0.5),
-        Some(Chart::Ring(_)) => (0.22, 0.44),
+        Some(Chart::Ring(_)) => (0.2, 0.39),
         Some(Chart::Graph(_)) => (0.3, 0.42),
         Some(Chart::Bar(_)) => (0.36, 0.5),
     };
-    let room = if matches!(chart, Some(Chart::Ring(_))) { width * 0.46 } else { room };
+    let room = if matches!(chart, Some(Chart::Ring(_))) { width * 0.4 } else { room };
     let mut size = height * largest;
     let one = !text.contains('\n') && size * (room / measure(text, size)) >= height * 0.2;
     let lines = if one {
