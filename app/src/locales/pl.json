@@ -801,5 +801,10 @@
   "page.discord": "Discord",
   "page.streaming": "Streaming",
   "fields.pluginsNone": "Nie masz jeszcze wtyczek. Włóż folder wtyczki do folderu poniżej. Obsługa wtyczek pisanych dla Elgato, Mirabox i AJAZZ jest w planach i jeszcze nie działa.",
-  "fields.pluginsMore": "Po dodaniu wtyczki otwórz listę ponownie."
+  "fields.pluginsMore": "Po dodaniu wtyczki otwórz listę ponownie.",
+  "summary.playing": "To, co gra",
+  "fields.programChoose": "Wybierz program…",
+  "fields.programPlaying": "To, co gra w „Teraz gra”",
+  "fields.programClosed": "{name} (teraz wyłączony)",
+  "fields.knobForSource": "Chcesz ściszać tylko {name}? Kliknij pokrętło, wybierz „Głośność programu” i wskaż {name}."
 }

@@ -165,6 +165,13 @@ pub fn source_name(source: &str) -> String {
     }
 }
 
+/// The program file behind an application id, as the volume mixer names it.
+pub fn program_of_source(source: &str) -> String {
+    let tail = source.rsplit('!').next().unwrap_or(source);
+    let file = tail.rsplit(['\\', '/']).next().unwrap_or(tail).to_lowercase();
+    if file.ends_with(".exe") { file } else { format!("{file}.exe") }
+}
+
 pub fn state() -> MediaState {
     imp::state()
 }
@@ -820,4 +827,12 @@ mod tests {
         assert!(!state.pick("b.exe").unwrap().has_timeline());
         assert_eq!(state.position_now(), 1000);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn an_application_id_names_its_program() {
+    assert_eq!(program_of_source("Spotify.exe"), "spotify.exe");
+    assert_eq!(program_of_source("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"), "spotify.exe");
+    assert_eq!(program_of_source("MSEdge"), "msedge.exe");
 }

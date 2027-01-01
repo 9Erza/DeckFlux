@@ -394,6 +394,8 @@
   p {
     margin: 0.15rem 0 0;
     color: var(--muted);
+  }
+  header p {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

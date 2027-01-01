@@ -78,7 +78,7 @@ use std::{process::Command, thread, time::Duration};
 
 #[cfg(windows)]
 use deckflux_core::Volume;
-use deckflux_core::{ACTIVE_PROGRAM, Action, Media, Mouse, System};
+use deckflux_core::{ACTIVE_PROGRAM, Action, Media, Mouse, PLAYING_PROGRAM, System};
 use enigo::{Axis, Button, Direction, Enigo, Key, Keyboard, Mouse as _, Settings};
 
 pub type ExecuteError = Box<dyn std::error::Error + Send + Sync>;
@@ -297,12 +297,19 @@ impl Network {
     }
 }
 
-/// The program an action means, looking up the one in front if asked for.
+/// The program an action means, looking up the one in front or the one playing if asked for.
 fn named(program: &str) -> Result<String, ExecuteError> {
-    if program != ACTIVE_PROGRAM {
-        return Ok(program.into());
+    match program {
+        ACTIVE_PROGRAM => Ok(foreground_program().ok_or("error.noProgram")?),
+        PLAYING_PROGRAM => {
+            let source = media::state().pick("").map(|s| s.source).unwrap_or_default();
+            if source.is_empty() {
+                return Err("error.noProgram".into());
+            }
+            Ok(media::program_of_source(&source))
+        }
+        _ => Ok(program.into()),
     }
-    Ok(foreground_program().ok_or("error.noProgram")?)
 }
 
 /// Brings the AI tool's own window forward, when it has one.

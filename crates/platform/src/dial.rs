@@ -6,13 +6,14 @@ use std::{
     sync::{Arc, Mutex, MutexGuard, OnceLock},
 };
 
-use deckflux_core::{ACTIVE_PROGRAM, Action, DialFunction, DialMode, Media, Volume};
+use deckflux_core::{Action, DialFunction, DialMode, Media, Volume};
 use enigo::{Axis, Direction, Key, Keyboard, Mouse as _};
 
 use crate::{
     ExecuteError,
     live::Picture,
     media::{self, MediaCommand},
+    named,
 };
 
 /// What a dial shows on its strip zone.
@@ -147,14 +148,6 @@ fn repeat_hotkey(keys: &[String], times: i32) -> Result<(), ExecuteError> {
         crate::hotkey(keys)?;
     }
     Ok(())
-}
-
-/// A mode's program, resolving the one in front when asked for.
-fn named(program: &str) -> Result<String, ExecuteError> {
-    if program != ACTIVE_PROGRAM {
-        return Ok(program.to_string());
-    }
-    crate::foreground_program().ok_or_else(|| "error.noProgram".into())
 }
 
 /// A program with a sound session, as the mixer sees it.

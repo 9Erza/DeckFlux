@@ -17,6 +17,8 @@ pub struct ActionRef {
 
 /// Stands for whichever program is in front.
 pub const ACTIVE_PROGRAM: &str = "@active";
+/// In place of a program name: the one whose music or video Now playing shows.
+pub const PLAYING_PROGRAM: &str = "@playing";
 
 /// The built-in actions, all at version 1.
 #[derive(Clone, Debug, PartialEq, Deserialize)]

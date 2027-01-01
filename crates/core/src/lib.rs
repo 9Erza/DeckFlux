@@ -8,7 +8,7 @@ mod engine;
 
 pub use action::{
     ACTIVE_PROGRAM, Action, ActionRef, DialFunction, DialMode, DiscordCmd, Gauge, Media,
-    Microphone, Mouse, Obs, Stat, System, Volume,
+    Microphone, Mouse, Obs, PLAYING_PROGRAM, Stat, System, Volume,
 };
 pub use config::{
     AgentsSettings, Binding, Config, ConfigError, Controls, DiscordSettings, HomeAssistantServer,

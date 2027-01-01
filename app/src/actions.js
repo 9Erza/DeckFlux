@@ -152,6 +152,11 @@ export const ASSIGN = "application/x-deckflux";
 
 /** Stands for whichever program is in front; mirrors crates/core. */
 export const ACTIVE_PROGRAM = "@active";
+export const PLAYING_PROGRAM = "@playing";
+
+/** "spotify.exe" as people know it: "Spotify". */
+export const programTitle = (program) =>
+  program.replace(/\.exe$/i, "").replace(/^./, (c) => c.toUpperCase());
 
 /** A live tile shows a changing value, which the deck writes over the image. */
 export const isTile = (action) => TILES.includes(action?.id);
@@ -260,7 +265,7 @@ export function summary(action, profiles = {}) {
     case "microphone":
       return t("summary.mic", { command: commandTitle("microphone", p.command) });
     case "app_volume":
-      return `${p.program === ACTIVE_PROGRAM ? t("summary.active") : program || fallback}: ${commandTitle("app_volume", p.command)}`;
+      return `${p.program === ACTIVE_PROGRAM ? t("summary.active") : p.program === PLAYING_PROGRAM ? t("summary.playing") : program || fallback}: ${commandTitle("app_volume", p.command)}`;
     case "audio_output":
     case "audio_input":
       return p.devices?.join(" / ") || fallback;

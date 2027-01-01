@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The program for a volume knob or key is picked from a list of those playing sound, stays after it
+  closes, and can be "whatever Now playing shows".
 - The Discord channel member tile is now "Who's talking": the speaker's avatar and name in a green
   ring, and while nobody talks, the people in the channel. Pressing it does nothing; a knob still
   sets a member's volume.
