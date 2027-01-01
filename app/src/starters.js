@@ -61,7 +61,9 @@ export const STARTERS = {
 
 const tile = (id, params) => ({ action: action(id, params) });
 const stat = (source) => tile("monitor", { source, gauge: "ring", warn: 80, alarm: 95 });
-const playing = (command) => tile("app_volume", { program: "@playing", command, step: 1 });
+// The bar would cover the tile above the knob, so it shows only while the volume moves.
+const barOnChange = { level: "change" };
+const playing = (command) => ({ ...tile("app_volume", { program: "@playing", command, step: 1 }), style: barOnChange });
 const media = (command) => tile("media", { command });
 
 /**
@@ -117,7 +119,7 @@ export function applyStarters(controls, chosen, keys, title, mac = false) {
       put(control, { ...look, action: copy });
     }
     for (const [kind, turn] of Object.entries(knob ?? {}))
-      if (!controls[`${kind}:0`]) put(`${kind}:0`, { action: structuredClone(turn) });
+      if (!controls[`${kind}:0`]) put(`${kind}:0`, { action: structuredClone(turn), style: { ...barOnChange } });
   }
   if (chosen.length)
     for (const [control, binding] of Object.entries(hardware(chosen)))
