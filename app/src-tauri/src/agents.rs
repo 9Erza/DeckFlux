@@ -56,7 +56,10 @@ struct Shared {
 }
 
 struct Running {
+    port: u16,
     stop: Arc<AtomicBool>,
+    token: Arc<Mutex<String>>,
+    handle: Option<thread::JoinHandle<()>>,
 }
 
 fn shared() -> &'static Shared {
@@ -76,20 +79,36 @@ pub fn state(tool: &str) -> AgentState {
 pub fn configure(port: u16, token: String, enabled: bool) {
     let shared = shared();
     let mut server = lock(&shared.server);
-    if let Some(running) = server.take() {
+    let mut close = false;
+    if let Some(running) = server.as_mut() {
+        if enabled && !token.is_empty() && running.port == port {
+            *lock(&running.token) = token;
+            return;
+        }
         running.stop.store(true, Ordering::Relaxed);
+        close = true;
+    }
+    if close
+        && let Some(running) = server.take()
+        && let Some(handle) = running.handle
+    {
+        let _ = handle.join();
     }
     if !enabled || token.is_empty() {
         return;
     }
     let stop = Arc::new(AtomicBool::new(false));
-    *server = Some(Running { stop: stop.clone() });
-    let _ = thread::Builder::new()
+    let shared_token = Arc::new(Mutex::new(token));
+    let thread_stop = stop.clone();
+    let thread_token = shared_token.clone();
+    let handle = thread::Builder::new()
         .name("deckflux-agents".into())
-        .spawn(move || serve(stop, port, token));
+        .spawn(move || serve(thread_stop, port, thread_token))
+        .ok();
+    *server = Some(Running { port, stop, token: shared_token, handle });
 }
 
-fn serve(stop: Arc<AtomicBool>, port: u16, token: String) {
+fn serve(stop: Arc<AtomicBool>, port: u16, token: Arc<Mutex<String>>) {
     let listener = match TcpListener::bind(("127.0.0.1", port)) {
         Ok(listener) => listener,
         Err(e) => {
@@ -103,6 +122,7 @@ fn serve(stop: Arc<AtomicBool>, port: u16, token: String) {
     while !stop.load(Ordering::Relaxed) {
         match listener.accept() {
             Ok((stream, _)) => {
+                let token = lock(&token).clone();
                 let _ = handle(stream, &token);
             }
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
@@ -595,6 +615,14 @@ mod tests {
         let _ = send(&json!({"tool":"test_http","phase":"working"}).to_string(), "wrong");
         thread::sleep(Duration::from_millis(80));
         assert_eq!(state("test_http").phase, Phase::Done);
+        // Saving settings with the same port keeps the listener and takes the new token.
+        configure(port, "token-two".into(), true);
+        assert!(send(&json!({"tool":"test_http","phase":"waiting"}).to_string(), "token-two"));
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while state("test_http").phase != Phase::Waiting && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(state("test_http").phase, Phase::Waiting);
         configure(port, String::new(), false);
     }
 }
