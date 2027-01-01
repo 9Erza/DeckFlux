@@ -880,6 +880,7 @@ fn agent_face(
     let title = word(&tool_key);
     let title = if title == tool_key { tool.to_string() } else { title };
     let phase_key = match state.phase {
+        crate::agents::Phase::NoData => "agent.noData",
         crate::agents::Phase::Idle => "agent.idle",
         crate::agents::Phase::Working => "agent.working",
         crate::agents::Phase::Waiting => "agent.waiting",
@@ -894,7 +895,7 @@ fn agent_face(
         .map(|d| d.as_millis() / 500 % 2 == 0)
         .unwrap_or(true);
     let alert = match state.phase {
-        crate::agents::Phase::Idle => None,
+        crate::agents::Phase::NoData | crate::agents::Phase::Idle => None,
         crate::agents::Phase::Working => Some(tile::ACCENT),
         crate::agents::Phase::Waiting => pulse.then_some(tile::WARN),
         crate::agents::Phase::Done => Some(tile::GOOD),

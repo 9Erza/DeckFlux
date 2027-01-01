@@ -21,7 +21,11 @@ pub fn run(args: &[String]) -> i32 {
         "hook" => {
             let stdin = read_stdin();
             if let Some(phase) = hook_phase(&stdin) {
-                let body = json!({ "tool": tool, "phase": phase });
+                let body = if phase == "clear" {
+                    json!({ "tool": tool, "clear": true })
+                } else {
+                    json!({ "tool": tool, "phase": phase })
+                };
                 let _ = post(port, token, &body);
             }
         }
@@ -48,10 +52,11 @@ fn read_stdin() -> String {
 fn hook_phase(stdin: &str) -> Option<&'static str> {
     let value: Value = serde_json::from_str(stdin).ok()?;
     match value["hook_event_name"].as_str()? {
-        "UserPromptSubmit" => Some("working"),
+        "SessionStart" => Some("idle"),
+        "UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure" => Some("working"),
         "PermissionRequest" => Some("waiting"),
         "Stop" => Some("done"),
-        "SessionStart" | "SessionEnd" => Some("idle"),
+        "SessionEnd" => Some("clear"),
         "Notification" => match value["notification_type"].as_str() {
             Some("permission_prompt") => Some("waiting"),
             Some("idle_prompt") => Some("done"),
@@ -141,9 +146,13 @@ mod tests {
 
     #[test]
     fn maps_claude_code_hook_events_to_phases() {
+        assert_eq!(hook_phase(r#"{"hook_event_name":"SessionStart"}"#), Some("idle"));
         assert_eq!(hook_phase(r#"{"hook_event_name":"UserPromptSubmit"}"#), Some("working"));
         assert_eq!(hook_phase(r#"{"hook_event_name":"PermissionRequest"}"#), Some("waiting"));
+        assert_eq!(hook_phase(r#"{"hook_event_name":"PostToolUse"}"#), Some("working"));
+        assert_eq!(hook_phase(r#"{"hook_event_name":"PostToolUseFailure"}"#), Some("working"));
         assert_eq!(hook_phase(r#"{"hook_event_name":"Stop"}"#), Some("done"));
+        assert_eq!(hook_phase(r#"{"hook_event_name":"SessionEnd"}"#), Some("clear"));
         assert_eq!(
             hook_phase(
                 r#"{"hook_event_name":"Notification","notification_type":"permission_prompt"}"#

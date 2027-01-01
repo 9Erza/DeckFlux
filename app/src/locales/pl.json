@@ -625,6 +625,7 @@
   "agent.tool.antigravity": "Antigravity",
   "agent.tool.claude_app": "Claude",
   "agent.tool.chatgpt": "ChatGPT",
+  "agent.noData": "Brak danych",
   "agent.idle": "Gotowe",
   "agent.working": "Pracuje…",
   "agent.waiting": "Czeka na Ciebie",

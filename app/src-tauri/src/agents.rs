@@ -24,6 +24,7 @@ use crate::log;
 #[serde(rename_all = "lowercase")]
 pub enum Phase {
     #[default]
+    NoData,
     Idle,
     Working,
     Waiting,
@@ -225,6 +226,14 @@ pub fn apply(value: &Value) {
         return;
     }
     let mut states = lock(&shared().states);
+    if value["clear"].as_bool() == Some(true) {
+        let changed = states.remove(tool).is_some();
+        drop(states);
+        if changed {
+            deckflux_platform::live().touch();
+        }
+        return;
+    }
     let entry = states.entry(tool.to_string()).or_default();
     let mut changed = false;
     if let Some(phase) = value["phase"].as_str() {
@@ -280,7 +289,16 @@ pub fn claude_settings_path() -> Option<PathBuf> {
     Some(PathBuf::from(home?).join(".claude").join("settings.json"))
 }
 
-const HOOK_EVENTS: [&str; 4] = ["UserPromptSubmit", "PermissionRequest", "Notification", "Stop"];
+const HOOK_EVENTS: [&str; 8] = [
+    "SessionStart",
+    "UserPromptSubmit",
+    "PermissionRequest",
+    "PostToolUse",
+    "PostToolUseFailure",
+    "Notification",
+    "Stop",
+    "SessionEnd",
+];
 
 fn is_ours(command: &str, kind: &str) -> bool {
     command.contains("--agent ") && command.contains(&format!(" {kind} claude"))
@@ -497,6 +515,7 @@ mod tests {
 
     #[test]
     fn applies_phases_and_limits() {
+        assert_eq!(state("test_phase").phase, Phase::NoData);
         apply(&json!({ "tool": "test_phase", "phase": "working" }));
         assert_eq!(state("test_phase").phase, Phase::Working);
         apply(&json!({
@@ -510,11 +529,17 @@ mod tests {
             waiting.limits,
             [Limit { label: "5h".into(), percent: 23 }, Limit { label: "7d".into(), percent: 41 },]
         );
+        apply(&json!({ "tool": "test_phase", "phase": "working" }));
+        assert_eq!(state("test_phase").phase, Phase::Working);
+        // Closing the session clears the phase and the limits.
+        apply(&json!({ "tool": "test_phase", "clear": true }));
+        assert_eq!(state("test_phase"), AgentState::default());
+        assert_eq!(state("test_phase").phase, Phase::NoData);
         // Unknown tools, phases and malformed labels change nothing.
         apply(&json!({ "tool": "bad tool!", "phase": "working" }));
-        assert_eq!(state("bad tool!").phase, Phase::Idle);
+        assert_eq!(state("bad tool!").phase, Phase::NoData);
         apply(&json!({ "tool": "test_phase", "phase": "nonsense" }));
-        assert_eq!(state("test_phase").phase, Phase::Waiting);
+        assert_eq!(state("test_phase").phase, Phase::NoData);
     }
 
     #[test]
