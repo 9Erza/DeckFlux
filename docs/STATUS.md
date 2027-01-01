@@ -196,3 +196,25 @@ Checked against the owner's requests on 2027-01-01:
   5 MB / 0.1%, live case 20 MB / 1.2% of one core (ten keys, a dial, OBS off). The window, on-screen
   deck and editor rows still come from before those changes; measure them again.
 - Measure resource use on a slower computer (see [ARCHITECTURE.md](ARCHITECTURE.md#resource-use)).
+- Open decisions from the stabilization review (2027-01-01):
+  - Discord privacy defaults: `DiscordSettings::default()` currently enables `show_members` and
+    `show_avatars` when a member tile/dial is visible (matching the UI checkboxes), whereas earlier
+    notes described them as off by default. Decide whether to keep on-by-default or switch to
+    off-by-default.
+  - Night brightness vs manual brightness changes on a deck (`#27`): decide whether turning
+    brightness while night dimming is active should adjust night brightness, temporarily override it,
+    or keep changing daytime brightness with a UI hint.
+  - Favicon network policy (`#29`): decide whether `favicon` should keep following `<link>` icon
+    URLs and redirects across hosts or restrict to the page's own origin.
+  - Credential store refusal fallback (`#30`): decide whether to keep silently leaving secrets in
+    `config.json` when the OS credential store refuses, or show a warning / refuse saving secrets in
+    plain text.
+  - Blank/duplicated page opener keys (`#10`): decide whether `New page` / `Duplicate page` should
+    also add an opener key on the home page like ready-made pages do.
+  - Sequence/Wait and nested `toggle`/`counter` semantics (`#26`): decide whether `Wait` steps add
+    on top of `delay_ms` and whether imported nested toggles/counters need engine support.
+  - OpenCode `form.*` event payload schema (`#38`) and macOS `Zoom`/`History` dial shortcuts
+    (`ctrl` vs `meta`) still need verification against real targets.
+  - Hardware & runtime checks still owed after stabilization fixes: panel CPU/memory re-measurement
+    with delta updates, OBS Bridge/WebSocket behavior under delays and scene-item changes, real
+    Discord reconnect/disconnect and rapid member-volume turns, and physical AKP05E / FHOU checks.
