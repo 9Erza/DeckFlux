@@ -31,7 +31,7 @@ use crate::{
     i18n,
     panel::{self, ScreenDeck},
     readings::{Load, face_of_feed},
-    tile::{self, Chart, Overlay, Typeface},
+    tile::{self, Chart, Overlay, Typeface, Voice},
 };
 
 pub fn start(handle: AppHandle, app: App) {
@@ -1214,6 +1214,19 @@ fn face(slot: &ScreenSlot, language: Option<&str>, lit: &[Control], load: &mut L
     });
     let color = tile::color(Some(part("text_color")).filter(|c| !c.is_empty()));
     let picture = live.as_ref().and_then(|l| l.picture.clone());
+    // A Discord switch is drawn as Discord's own, unless the key was given a picture of its own.
+    if let (Some(Action::Discord { command, .. }), Some(live), Some(off)) =
+        (&action, &live, live.as_ref().and_then(|l| l.on))
+    {
+        let icon = binding.and_then(|b| b.icon.as_deref()).unwrap_or_default();
+        let stock = icon.is_empty() || icon.starts_with("lucide:");
+        if matches!(command, DiscordCmd::Mute | DiscordCmd::Deafen) && stock {
+            let headset = *command == DiscordCmd::Deafen;
+            overlay.voice = Some(Voice { headset, off, speaking: live.speaking });
+            overlay.speaking = None;
+        }
+    }
+    let image = image.filter(|_| overlay.voice.is_none());
     // A message such as "set up Discord" is unreadable across the key's own icon and label.
     let image = image.filter(|_| live.as_ref().is_none_or(|l| l.note.is_none()));
     Face {

@@ -137,8 +137,19 @@ pub struct MediaOverlay {
 }
 
 /// What a live screen has on top of its image.
+/// A Discord microphone or headset switch, drawn in Discord's own manner over the whole screen.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Voice {
+    pub headset: bool,
+    /// Muted, or deafened.
+    pub off: bool,
+    /// Whether the microphone is heard right now; `None` leaves the ring out.
+    pub speaking: Option<bool>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Overlay {
+    pub voice: Option<Voice>,
     pub text: Option<String>,
     pub chart: Option<Chart>,
     /// Colours the chart and frames the screen.
@@ -194,6 +205,7 @@ impl Overlay {
             && self.alert.is_none()
             && !self.dot
             && self.art.is_none()
+            && self.voice.is_none()
             && self.speaking.is_none()
             && self.header.is_none()
             && self.icon.is_none()
@@ -223,6 +235,9 @@ pub fn draw(image: DynamicImage, overlay: &Overlay, color: [u8; 3]) -> DynamicIm
             frame(&mut image, alert);
         }
         return image.into();
+    }
+    if let Some(voice) = overlay.voice {
+        draw_voice(&mut image, voice);
     }
     if let (Some(art), Some(font)) = (&overlay.art, font) {
         art::draw(&mut image, art, font, overlay.typeface, color, accent, overlay.caption);
@@ -515,13 +530,73 @@ fn disc(image: &mut RgbaImage, color: [u8; 3]) {
     }
 }
 
-/// The speaking indicator in the top right corner, as Discord's own: a filled
-/// green dot while talking, a hollow ring while silent.
+/// The distance from a point to the line between `a` and `b`.
+fn to_segment((x, y): (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let along = (((x - a.0) * dx + (y - a.1) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+    (x - a.0 - along * dx).hypot(y - a.1 - along * dy)
+}
+
+/// A round badge with a microphone or headphones: blurple while on, red and struck through while
+/// off, inside a thick green ring while talking.
+fn draw_voice(image: &mut RgbaImage, voice: Voice) {
+    const PAGE: [u8; 3] = [30, 31, 34];
+    const BLURPLE: [u8; 3] = [88, 101, 242];
+    const DIMMED: [u8; 3] = [74, 38, 42];
+    const RED: [u8; 3] = [242, 63, 67];
+    const TALKING: [u8; 3] = [35, 165, 90];
+    const SILENT: [u8; 3] = [78, 80, 88];
+    let (width, height) = (image.width(), image.height());
+    let size = width.min(height) as f32;
+    let (cx, cy, radius) = (width as f32 / 2.0, height as f32 / 2.0, size * 0.36);
+    let (badge, ink) = if voice.off { (DIMMED, RED) } else { (BLURPLE, [255; 3]) };
+    for py in 0..height as i32 {
+        for px in 0..width as i32 {
+            blend(image, px, py, PAGE, 1.0);
+            let (x, y) = (px as f32 + 0.5 - cx, py as f32 + 0.5 - cy);
+            let out = x.hypot(y);
+            blend(image, px, py, badge, radius - out + 0.5);
+            if let Some(speaking) = voice.speaking {
+                let (color, half) = if speaking { (TALKING, 0.045) } else { (SILENT, 0.018) };
+                blend(image, px, py, color, size * half - (out - size * 0.43).abs() + 0.5);
+            }
+            // The drawing is laid out in units of the badge's radius.
+            let p = (x / radius, y / radius);
+            let stroke = |from, to, half: f32| half - to_segment(p, from, to);
+            let mut inside = if voice.headset {
+                let band =
+                    if p.1 <= 0.05 { 0.065 - (p.0.hypot(p.1 - 0.05) - 0.47).abs() } else { -1.0 };
+                let left = stroke((-0.42, 0.12), (-0.42, 0.34), 0.15);
+                let right = stroke((0.42, 0.12), (0.42, 0.34), 0.15);
+                band.max(left).max(right)
+            } else {
+                let cradle =
+                    if p.1 >= -0.02 { 0.06 - (p.0.hypot(p.1 + 0.02) - 0.37).abs() } else { -1.0 };
+                let capsule = stroke((0.0, -0.36), (0.0, -0.02), 0.21);
+                let stem = stroke((0.0, 0.36), (0.0, 0.53), 0.06);
+                let foot = stroke((-0.2, 0.55), (0.2, 0.55), 0.06);
+                capsule.max(cradle).max(stem).max(foot)
+            };
+            if voice.off {
+                let slash = to_segment(p, (0.56, -0.56), (-0.56, 0.56));
+                // The badge shows around the line, so that it reads across the drawing.
+                inside = inside.min(slash - 0.17).max(0.075 - slash);
+            }
+            blend(image, px, py, ink, inside * radius + 0.5);
+        }
+    }
+}
+
+/// The speaking indicator of other tiles, in the top right corner: a filled green dot and a green
+/// frame while talking, a hollow ring while silent.
 fn speaking_mark(image: &mut RgbaImage, speaking: bool) {
+    if speaking {
+        frame(image, GOOD);
+    }
     let size = image.width().min(image.height()) as f32;
-    let radius = size * 0.085;
-    let thickness = size * 0.032;
-    let (cx, cy) = (image.width() as f32 - size * 0.16, size * 0.16);
+    let radius = size * 0.13;
+    let thickness = size * 0.045;
+    let (cx, cy) = (image.width() as f32 - size * 0.2, size * 0.2);
     let reach = radius + 1.5;
     for y in (cy - reach) as i32..=(cy + reach) as i32 {
         for x in (cx - reach) as i32..=(cx + reach) as i32 {
@@ -1316,4 +1391,44 @@ fn agent_clip() {
         let delay = image::Delay::from_numer_denom_ms(40, 1);
         gif.encode_frame(image::Frame::from_parts(sheet, 0, 0, delay)).unwrap();
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_discord_switch_shows_muted_and_talking() {
+    let has = |headset, off, speaking, color: [u8; 3]| {
+        let voice = Some(Voice { headset, off, speaking });
+        let overlay = Overlay { voice, ..Overlay::default() };
+        let image = draw(DynamicImage::new_rgb8(112, 112), &overlay, [255; 3]).into_rgba8();
+        image.pixels().any(|p| p.0[..3] == color)
+    };
+    for headset in [false, true] {
+        assert!(has(headset, true, None, [242, 63, 67]));
+        assert!(!has(headset, false, None, [242, 63, 67]));
+        assert!(has(headset, false, Some(true), [35, 165, 90]));
+        assert!(!has(headset, false, Some(false), [35, 165, 90]));
+    }
+}
+
+/// Writes the Discord switches to look at: `cargo test -p deckflux voice_samples -- --ignored`.
+#[cfg(test)]
+#[test]
+#[ignore = "only draws pictures"]
+fn voice_samples() {
+    let mut sheet = RgbaImage::new(112 * 4 + 30, 112 * 2 + 10);
+    let states = [(false, Some(false)), (false, Some(true)), (true, None), (false, None)];
+    for (row, headset) in [false, true].into_iter().enumerate() {
+        for (i, (off, speaking)) in states.into_iter().enumerate() {
+            let voice = Some(Voice { headset, off, speaking });
+            let overlay = Overlay { voice, ..Overlay::default() };
+            let tile = draw(DynamicImage::new_rgb8(112, 112), &overlay, [255; 3]);
+            image::imageops::replace(
+                &mut sheet,
+                &tile.into_rgba8(),
+                i as i64 * 122,
+                row as i64 * 122,
+            );
+        }
+    }
+    sheet.save(std::env::temp_dir().join("deckflux-voice.png")).unwrap();
 }
