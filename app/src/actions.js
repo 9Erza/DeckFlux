@@ -99,6 +99,9 @@ export function newAction(id) {
   return { id, version: 1, params: ACTIONS[id].params() };
 }
 
+/** The type of a drag that carries an action from the list to a control. */
+export const ASSIGN = "application/x-deckflux";
+
 /** Stands for whichever program is in front; mirrors crates/core. */
 export const ACTIVE_PROGRAM = "@active";
 

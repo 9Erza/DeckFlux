@@ -2,8 +2,9 @@
   import Icon from "./Icon.svelte";
   import { controlName, defaultIcon, isTile, sample, summary } from "./actions.js";
   import { t } from "./i18n.svelte.js";
+  import { ASSIGN } from "./actions.js";
 
-  let { layout, name, controls, profiles, selected, pressed, values, onselect, onmove, onmenu } = $props();
+  let { layout, name, controls, profiles, selected, pressed, values, onselect, onmove, onassign, onmenu } = $props();
 
   const range = (n) => Array.from({ length: n }, (_, i) => i);
   let over = $state("");
@@ -30,7 +31,9 @@
       ondrop: (e) => {
         e.preventDefault();
         over = "";
-        onmove(e.dataTransfer.getData("text/plain"), control);
+        const ready = e.dataTransfer.getData(ASSIGN);
+        if (ready) onassign(control, JSON.parse(ready));
+        else onmove(e.dataTransfer.getData("text/plain"), control);
       },
     };
   }

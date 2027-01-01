@@ -5,7 +5,7 @@
   import Deck from "./Deck.svelte";
   import Icon from "./Icon.svelte";
   import Inspector from "./Inspector.svelte";
-  import { actionTitle, newAction, onLook } from "./actions.js";
+  import { actionTitle, newAction, onLook, isTile } from "./actions.js";
   import { open, save as saveDialog } from "@tauri-apps/plugin-dialog";
   import { addProfiles, effects } from "./profiles.js";
   import { createHistory } from "./history.js";
@@ -196,6 +196,16 @@
 
   function update(patch) {
     return put(selected, { ...controls[selected], ...patch }).catch((e) => (error = e.message));
+  }
+
+  /** An action dragged from the list; the control keeps its own look. */
+  function assign(control, { action, icon, title }) {
+    // A side screen can only show something.
+    if (control.startsWith("side:") && !isTile(action)) return;
+    const current = controls[control] ?? {};
+    const label = current.label || (screenSize(control) && title) || undefined;
+    selected = control;
+    return put(control, { ...current, action, icon: current.icon ?? icon, label }).catch((e) => (error = e.message));
   }
 
   /** Swaps two controls, so nothing is lost by dropping onto a used one. */
@@ -837,6 +847,7 @@
         values={shown}
         onselect={(control) => (selected = control)}
         onmove={move}
+        onassign={assign}
         onmenu={openMenu}
       />
       <p class="hint">{t("app.hint")}</p>

@@ -52,6 +52,8 @@ New on 2027-01-01, to check:
 2. Quit from the tray turns both decks dark; starting again draws them.
 3. A profile set to follow a program on one deck leaves the other alone.
 4. "Icon sets folder" in the icon picker opens the folder; pictures put there show up after Refresh.
+5. Dragging an action from the list onto a key or a knob assigns it (tried only with a simulated
+   drag).
 
 ## Known limits
 

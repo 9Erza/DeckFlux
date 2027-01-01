@@ -24,7 +24,7 @@
   "app.renameFolder": "Rename this folder",
   "app.deleteFolder": "Delete folder",
   "app.folderNumber": "Folder {n}",
-  "app.hint": "Drag to move or swap, right-click to copy or delete.",
+  "app.hint": "Drag an action from the list onto a key. Drag keys to move or swap them, right-click to copy or delete.",
   "app.selectedControl": "Selected control",
   "app.nothingSelected": "Click a key, a knob or the strip to edit it.",
   "common.copy": "Copy",

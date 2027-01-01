@@ -24,7 +24,7 @@
   "app.renameFolder": "Zmień nazwę folderu",
   "app.deleteFolder": "Usuń folder",
   "app.folderNumber": "Folder {n}",
-  "app.hint": "Przeciągnij, aby przenieść lub zamienić. Prawy przycisk: kopiowanie i usuwanie.",
+  "app.hint": "Przeciągnij akcję z listy na klawisz. Klawisze przeciągaj, żeby je przenieść lub zamienić, a prawym przyciskiem skopiujesz lub usuniesz.",
   "app.selectedControl": "Wybrany element",
   "app.nothingSelected": "Kliknij klawisz, pokrętło lub pasek, aby go edytować.",
   "common.copy": "Kopiuj",

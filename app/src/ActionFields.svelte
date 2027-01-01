@@ -1,7 +1,7 @@
 <script>
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { ACTIONS, ACTIVE_PROGRAM, COMMANDS, MEDIA, STATS, actionTitle, commandTitle, hotkeyFrom, isTile, newAction } from "./actions.js";
+  import { ACTIONS, ACTIVE_PROGRAM, COMMANDS, MEDIA, STATS, actionTitle, commandTitle, hotkeyFrom, isTile, newAction, ASSIGN } from "./actions.js";
   import { errorText, t } from "./i18n.svelte.js";
   import { PRESETS, presetAction } from "./presets.js";
   import ActionFields from "./ActionFields.svelte";
@@ -105,6 +105,12 @@
     if (id !== action?.id) onchange(id ? newAction(id) : undefined);
   }
 
+  /** Lets an entry of the list be dropped straight onto a control. */
+  const carry = (data) => ({
+    draggable: !nested,
+    ondragstart: (e) => e.dataTransfer.setData(ASSIGN, JSON.stringify(data())),
+  });
+
   function capture(event) {
     if (event.key === "Tab" && !event.ctrlKey && !event.altKey && !event.metaKey) return;
     event.preventDefault();
@@ -136,7 +142,7 @@
         <h4>{t(`group.${group}`)}</h4>
         <div class="tiles" role="group" aria-label={t(`group.${group}`)}>
           {#each shown as id (id)}
-            <button class:on={action?.id === id} aria-pressed={action?.id === id} onclick={() => pick(id)}>
+            <button {...carry(() => ({ action: newAction(id) }))} class:on={action?.id === id} aria-pressed={action?.id === id} onclick={() => pick(id)}>
               <Icon name={ACTIONS[id].icon} />{actionTitle(id)}
             </button>
           {/each}
@@ -153,6 +159,7 @@
             <div class="tiles">
               {#each shown as preset (preset[0])}
                 <button
+                  {...carry(() => ({ action: presetAction(preset), icon: `lucide:${preset[1]}`, title: t(`preset.${preset[0]}`) }))}
                   onclick={() => {
                     query = "";
                     onpreset({ title: t(`preset.${preset[0]}`), icon: `lucide:${preset[1]}`, action: presetAction(preset) });
