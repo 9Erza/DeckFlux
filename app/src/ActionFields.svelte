@@ -11,6 +11,10 @@
 
   const ZONES = Intl.supportedValuesOf("timeZone");
 
+  /** What a sequence spends waiting, not counting what its steps take to run. */
+  const sequenceSeconds = ({ steps, delay_ms }) =>
+    (delay_ms * Math.max(0, steps.length - 1) + steps.reduce((sum, s) => sum + (s.id === "wait" ? s.params.ms : 0), 0)) / 1000;
+
   // What belongs together, the everyday first.
   const GROUPS = {
     basics: ["hotkey", "text", "run", "open", "close_program", "mouse", "system"],
@@ -1035,6 +1039,7 @@
       onchange={(e) => set("delay_ms", Math.max(0, Math.round(Number(e.target.value) || 0)))}
     />
   </label>
+  <p>{t("fields.sequenceTime", { s: sequenceSeconds(action.params) })}</p>
   {#each action.params.steps as step, i (i)}
     <fieldset>
       <legend>{t("fields.step", { n: i + 1 })}</legend>

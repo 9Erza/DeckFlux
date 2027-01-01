@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- New and duplicated pages get an opening key on the first page, if a key is free.
+- During the night hours a brightness knob or key changes the night level, and the knob says so.
+- A password or token the system refuses to store is no longer written to `config.json` unless
+  Settings allows it. A file that already holds one keeps it until that option is turned off.
+- A sequence shows how long its pauses and waits take.
+
 - A Discord status tile alone no longer requests member details or avatars.
 
 - Keep toggles valid after deleting a folder, isolate program volume assignments and reject

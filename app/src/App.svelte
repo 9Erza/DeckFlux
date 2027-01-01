@@ -24,7 +24,7 @@
   let deck = $state.raw(null);
   let decks = $state.raw([]);
   let loadError = $state("");
-  let secretsInFile = $state(false);
+  let secretRefused = $state(false);
   let error = $state("");
   let folder = $state("root");
   let selected = $state("key:0");
@@ -112,7 +112,7 @@
     deck = state.deck;
     decks = state.decks ?? [];
     loadError = state.load_error ?? "";
-    secretsInFile = state.secrets_in_file ?? false;
+    secretRefused = state.secret_refused ?? false;
     deckError = state.deck_error ?? "";
     firstRun = state.first_run;
     version = state.version;
@@ -182,7 +182,7 @@
 
   async function save(next, record = true) {
     try {
-      secretsInFile = await invoke("save_config", { config: next });
+      secretRefused = await invoke("save_config", { config: next });
       if (record) {
         history.record(config, next);
         undoable = history.size;
@@ -437,27 +437,39 @@
     for (let i = 2; profile.folders[name]; i++) name = `${t(`page.${id}`)} ${i}`;
     const mac = navigator.userAgent.includes("Mac");
     const made = pageControls(id, layout.keys, t, mac);
-    const opener = { label: name, icon: "lucide:layers", action: { ...newAction("open_folder"), params: { folder: name } } };
+    const opener = await pageOpener(name);
     for (const [control, binding] of Object.entries(made)) await draw(binding, screenSize(control));
-    await draw(opener, screenSize("key:0"));
     const ok = await edit((_, p) => {
       p.folders[name] = made;
       p.pages = [...(p.pages ?? []), name];
-      // A key on the first page that leads there, for a deck without swipes.
-      const root = p.folders.root;
-      const free = Array.from({ length: layout.keys }, (_, i) => `key:${i}`).find((k) => !root[k]);
-      if (free) root[free] = opener;
+      addOpener(p, opener);
     });
     if (ok) openFolder(name);
   }
 
-  function newPage() {
+  /** The key that leads to a page, for a deck without swipes. */
+  async function pageOpener(name) {
+    const opener = { label: name, icon: "lucide:layers", action: { ...newAction("open_folder"), params: { folder: name } } };
+    await draw(opener, screenSize("key:0"));
+    return opener;
+  }
+
+  /** Puts it on the first free key of the first page; a full page stays as it is. */
+  function addOpener(p, opener) {
+    const root = p.folders.root;
+    const free = Array.from({ length: layout.keys }, (_, i) => `key:${i}`).find((k) => !root[k]);
+    if (free) root[free] = opener;
+  }
+
+  async function newPage() {
     let i = 2;
     while (profile.folders[t("app.pageNumber", { n: i })]) i++;
     const name = t("app.pageNumber", { n: i });
+    const opener = await pageOpener(name);
     edit((_, p) => {
       p.folders[name] = {};
       p.pages = [...(p.pages ?? []), name];
+      addOpener(p, opener);
     }).then((ok) => ok && openFolder(name));
   }
 
@@ -468,14 +480,16 @@
   }
 
   /** A copy of the open page, right after it. */
-  function copyPage() {
+  async function copyPage() {
     const source = folder;
     let i = 2;
     while (profile.folders[`${source} (${i})`]) i++;
     const name = `${source} (${i})`;
+    const opener = await pageOpener(name);
     edit((_, p) => {
       p.folders[name] = structuredClone(p.folders[source]);
       p.pages.splice(p.pages.indexOf(source) + 1, 0, name);
+      addOpener(p, opener);
     }).then((ok) => ok && openFolder(name));
   }
 
@@ -863,8 +877,12 @@
           {loadError ? t("error.config", { detail: loadError }) : errorText(error)}
         </p>
       {/if}
-      {#if secretsInFile}
-        <p class="hint" role="status">{t("settings.secretsPlain")}</p>
+      {#if secretRefused}
+        <p class="hint" role="status">{t(config.plain_secrets ? "settings.secretsPlain" : "settings.secretsRefused")}</p>
+        <label class="check">
+          <input type="checkbox" checked={!!config.plain_secrets} onchange={(e) => edit((c) => (c.plain_secrets = e.target.checked))} />
+          {t("settings.allowPlain")}
+        </label>
       {/if}
       <div class="columns">
         <section>
@@ -941,6 +959,7 @@
             {t("app.night")}
           </label>
           {#if config.night}
+            <p class="hint">{t("app.nightHint")}</p>
             <div class="hours">
               {#each ["from", "to"] as end (end)}
                 <label>

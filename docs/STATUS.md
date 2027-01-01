@@ -202,8 +202,8 @@ Checked against the owner's requests on 2027-01-01:
   - Discord member list and avatars stay on when a member tile/dial is visible (matching
     `DiscordSettings::default()`, the wizard and the changelog); Settings can switch them off.
   - Favicons and their redirects stay on the page's own origin; cross-host icon links are ignored.
-  - When the credential store refuses a secret, it stays in `config.json` and Settings shows a
-    warning; on Unix `config.json` is written with mode `0600`.
+  - When the credential store refuses a secret, it reaches `config.json` only with consent
+    (`plain_secrets`; a file that already held one counts as consent). On Unix the file is `0600`.
   - A background thread checks every 400 ms for deck changes idle for at least 400 ms, even
     after unplug. Disk failures retry after about 11 seconds and on exit. Writes still hold the
     shared lock and can delay shutdown. Daily copies omit OBS, Home Assistant and AI credentials.
@@ -217,14 +217,13 @@ Checked against the owner's requests on 2027-01-01:
     cannot keep publishing or survive Disconnect.
   - Imported payloads with odd shapes are skipped instead of crashing the import, and errors are
     shown inside the welcome/tour dialogs too.
-- Open decisions from the stabilization review (2027-01-01):
-  - Night brightness vs manual brightness changes on a deck (`#27`): decide whether turning
-    brightness while night dimming is active should adjust night brightness, temporarily override it,
-    or keep changing daytime brightness with a UI hint.
-  - Blank/duplicated page opener keys (`#10`): decide whether `New page` / `Duplicate page` should
-    also add an opener key on the home page like ready-made pages do.
-  - Sequence/Wait and nested `toggle`/`counter` semantics (`#26`): decide whether `Wait` steps add
-    on top of `delay_ms` and whether imported nested toggles/counters need engine support.
+- Owner decisions from the stabilization review (2027-01-01), all in place:
+  - A brightness turn at night changes the night level.
+  - New and duplicated pages get an opener key on the first free key of the first page.
+  - The editor shows a sequence's pauses plus waits. Nested sequences, toggles, dials and live
+    tiles stay unavailable in the editor.
+  - OBS volume stays capped at 100%.
+- Still open from the stabilization review (2027-01-01):
   - OpenCode `form.*` event payload schema (`#38`) still needs verification against a real target.
   - Hardware & runtime checks still owed after stabilization fixes: OBS Bridge/WebSocket behavior
     under delays and scene-item changes, real Discord reconnect/disconnect and rapid member-volume

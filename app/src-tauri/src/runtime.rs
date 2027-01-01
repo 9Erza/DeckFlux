@@ -868,7 +868,9 @@ fn dial_face(
     reading: Option<deckflux_platform::DialReading>,
 ) -> Face {
     let word = |key: &str| i18n::text(language, &i18n::system_language(), key);
-    let title = word(&format!("dial.{}", dial.mode.function.key()));
+    let night = dial.night && dial.mode.function == DialFunction::Brightness;
+    let key = if night { "brightnessNight" } else { dial.mode.function.key() };
+    let title = word(&format!("dial.{key}"));
     let header =
         if dial.count > 1 { format!("{title} {}/{}", dial.index + 1, dial.count) } else { title };
     let mut overlay = Overlay { header: Some(header), ..Overlay::default() };
@@ -1476,15 +1478,17 @@ fn act(
             return;
         }
         let before = shared.engine.config().clone();
+        shared.engine.set_hour(chrono::Timelike::hour(&chrono::Local::now()) as u8);
         let (batch, changed, save, button) = shared.engine.on_deck(deck, |engine| {
             // Named before the action, which may leave the folder it is in.
             let button = control.map(|c| engine.button(c));
             let profile = engine.config().active_profile.clone();
             let before = engine.visible().cloned();
-            let brightness = engine.config().brightness;
+            let levels = |c: &Config| (c.brightness, c.night);
+            let brightness = levels(engine.config());
             let batch = react(engine);
             let switched = profile != engine.config().active_profile;
-            let dimmed = brightness != engine.config().brightness;
+            let dimmed = brightness != levels(engine.config());
             let changed = switched || dimmed || before.as_ref() != engine.visible();
             (batch, changed, switched || dimmed, button)
         });

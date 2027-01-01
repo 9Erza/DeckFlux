@@ -152,6 +152,10 @@ pub struct Config {
     pub fixed_pages: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub night: Option<Night>,
+    /// The owner lets passwords be written into this file when the system's
+    /// credential store refuses them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub plain_secrets: bool,
     /// Interface language; `None` follows the system.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<String>,
@@ -193,6 +197,7 @@ impl Default for Config {
             sleep_after: 0,
             fixed_pages: false,
             night: None,
+            plain_secrets: false,
             language: None,
             obs: None,
             home_assistant: None,
@@ -259,11 +264,20 @@ impl Config {
     /// The deck brightness at `hour` of the day.
     pub fn brightness_at(&self, hour: u8) -> u8 {
         match self.night {
-            // The night may run over midnight.
-            Some(n) if n.from <= n.to && (n.from..n.to).contains(&hour) => n.brightness,
-            Some(n) if n.from > n.to && (hour >= n.from || hour < n.to) => n.brightness,
+            Some(n) if self.is_night(hour) => n.brightness,
             _ => self.brightness,
         }
+    }
+
+    /// Whether `hour` falls in the night hours, which may run over midnight.
+    pub fn is_night(&self, hour: u8) -> bool {
+        self.night.is_some_and(|n| {
+            if n.from <= n.to {
+                (n.from..n.to).contains(&hour)
+            } else {
+                hour >= n.from || hour < n.to
+            }
+        })
     }
 
     /// A missing file gives the default configuration. Any other problem is an

@@ -1,7 +1,7 @@
 //! Keeps the OBS password and the Home Assistant token in the system's credential
 //! store, so the configuration file does not hold them in plain text. In memory
-//! the configuration has them as before. Where the store refuses, they stay in
-//! the file, so nothing is ever lost.
+//! the configuration has them as before. Where the store refuses, they reach the
+//! file only if the owner allowed it; otherwise they last until the program ends.
 
 use deckflux_core::{Config, HomeAssistantServer, ObsServer};
 
@@ -97,16 +97,13 @@ pub fn restore(config: &mut Config, vault: &impl Vault) -> bool {
 /// Pending secret store changes so disk write failures never drop or desync secrets.
 pub struct Staged {
     pub disk: Config,
+    /// The store refused a secret.
+    pub refused: bool,
     rollback: Vec<(&'static str, String)>,
     deletes: Vec<&'static str>,
 }
 
 impl Staged {
-    /// Whether `disk` still carries a secret because the store refused it.
-    pub fn keeps_plain(&self) -> bool {
-        !secret(&self.disk, OBS).is_empty() || !secret(&self.disk, HOME).is_empty()
-    }
-
     pub fn finish(self, saved: bool, vault: &impl Vault) {
         if saved {
             for name in self.deletes {
@@ -124,8 +121,8 @@ impl Staged {
     }
 }
 
-/// Whether a configuration holds a secret in plain text.
-pub fn holds_plain(config: &Config) -> bool {
+#[cfg(test)]
+fn holds_plain(config: &Config) -> bool {
     !secret(config, OBS).is_empty() || !secret(config, HOME).is_empty()
 }
 
@@ -135,6 +132,7 @@ pub fn prepare(config: &Config, before: &Config, vault: &impl Vault) -> Staged {
     let mut disk = config.clone();
     let mut rollback = Vec::new();
     let mut deletes = Vec::new();
+    let mut refused = false;
     for name in [OBS, HOME] {
         let value = secret(config, name);
         let prev = secret(before, name);
@@ -146,23 +144,27 @@ pub fn prepare(config: &Config, before: &Config, vault: &impl Vault) -> Staged {
         }
         let stored = vault.read(name);
         if stored.as_deref() != Some(value) {
-            if !vault.write(name, value) {
-                // The store refused, so the secret stays in the file.
-                continue;
+            if vault.write(name, value) {
+                rollback.push((name, stored.unwrap_or_default()));
+            } else {
+                refused = true;
+                if config.plain_secrets {
+                    continue;
+                }
             }
-            rollback.push((name, stored.unwrap_or_default()));
         }
         match name {
             OBS => disk.obs.iter_mut().for_each(|s| s.password.clear()),
             _ => disk.home_assistant.iter_mut().for_each(|s| s.token.clear()),
         }
     }
-    Staged { disk, rollback, deletes }
+    Staged { disk, refused, rollback, deletes }
 }
 
 /// The configuration as it goes to disk. `before` is the one it replaces: a
 /// secret is removed from the store only when the user has cleared it.
-pub fn stash(config: &Config, before: &Config, vault: &impl Vault) -> Config {
+#[cfg(test)]
+fn stash(config: &Config, before: &Config, vault: &impl Vault) -> Config {
     let staged = prepare(config, before, vault);
     let disk = staged.disk.clone();
     staged.finish(true, vault);
@@ -248,9 +250,11 @@ mod tests {
     }
 
     #[test]
-    fn leaves_them_in_the_file_when_the_store_refuses() {
+    fn a_refusing_store_leaves_them_out_of_the_file_unless_allowed() {
         let vault = Memory { broken: true, ..Memory::default() };
-        let config = with_secrets();
+        let mut config = with_secrets();
+        assert!(!holds_plain(&stash(&config, &config, &vault)));
+        config.plain_secrets = true;
         assert_eq!(stash(&config, &config, &vault), config);
     }
 
@@ -314,13 +318,13 @@ mod tests {
         assert_eq!(vault.writes.get(), 2);
         let staged = prepare(&config, &config, &vault);
         assert_eq!(vault.writes.get(), 2);
-        assert!(!staged.keeps_plain());
+        assert!(!staged.refused);
         assert!(!holds_plain(&staged.disk));
         staged.finish(true, &vault);
 
         let broken = Memory { broken: true, ..Memory::default() };
         let staged = prepare(&config, &Config::default(), &broken);
-        assert!(staged.keeps_plain());
-        assert!(holds_plain(&staged.disk));
+        assert!(staged.refused);
+        assert!(!holds_plain(&staged.disk));
     }
 }
