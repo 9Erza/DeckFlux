@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- When OBS is on the computer, the window offers to add the OBS Bridge in one click.
 - Album art sits in a rounded card. A program's volume moves by 1% a notch (2, 5 or 10 to choose),
   and changing the program on a knob changes left, right and press together.
 - "Who's talking" shows avatars (now on unless switched off), centred on black, with an icon beside

@@ -7,6 +7,9 @@ does not change OBS.
 
 ## Connect or roll back
 
+When OBS is on the computer and the bridge is missing or outdated, the DeckFlux window offers it
+at the top: close OBS and press **Install Bridge**. The same steps by hand:
+
 1. Close OBS yourself. In DeckFlux open Settings → Integrations → OBS Studio connection.
    Choose Automatic or OBS Bridge only, then Check Bridge and Install Bridge. Start OBS
    normally and check again. No server, port or password is required for the bridge.

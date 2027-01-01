@@ -109,8 +109,11 @@ pub(super) fn setup(task: &str, image: &[u8]) -> Result<Value, &'static str> {
         None => "offline",
     };
     let detected = connection == "native" || (task == "probe" && native::Bridge::open().is_ok());
+    // OBS keeps its settings here from its first start.
+    let installed = running
+        || std::env::var_os("APPDATA").is_some_and(|p| Path::new(&p).join("obs-studio").is_dir());
     Ok(
-        json!({"status":status,"packaged":!image.is_empty(),"running":running,"connection":connection,"detected":detected}),
+        json!({"installed":installed,"status":status,"packaged":!image.is_empty(),"running":running,"connection":connection,"detected":detected}),
     )
 }
 

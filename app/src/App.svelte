@@ -134,7 +134,7 @@
   $effect(() => {
     const first = refresh();
     // The window is hidden until the first page is in it.
-    first.finally(() => tick().then(() => invoke("ready")));
+    first.finally(() => tick().then(() => invoke("ready")).then(() => checkBridge("status")));
     first
       // On a first start this waits for the welcome screen: saving ends it.
       .then(() => loadError || firstRun || redrawAll())
@@ -628,6 +628,29 @@
   let bridgeError = $state("");
   let bridgeBusy = $state(false);
   let obsMode = $derived(config?.obs?.mode ?? "auto");
+  // The one-click offer on the main page, until it is turned down.
+  let obsDeclined = $state(localStorage.getItem("obs-offer") === "no");
+  let obsAdded = $state(false);
+  let obsOffer = $derived(
+    !obsDeclined && obsMode !== "websocket" && bridge?.installed && bridge.packaged &&
+      (bridge.status !== "current" || obsAdded),
+  );
+
+  function declineObs() {
+    localStorage.setItem("obs-offer", "no");
+    obsDeclined = true;
+  }
+
+  async function installOffered() {
+    await checkBridge("install");
+    obsAdded = bridge?.status === "current";
+    // A refusal leaves the offer in place, to try again.
+    if (!bridge) {
+      const why = bridgeError;
+      await checkBridge("status");
+      bridgeError = why;
+    }
+  }
 
   async function checkBridge(task) {
     bridgeBusy = true;
@@ -1121,6 +1144,22 @@
           {loadError ? t("error.config", { detail: loadError }) : errorText(error)}
         </p>
       {/if}
+      {#if obsOffer}
+        <div class="offer" aria-live="polite">
+          <span>
+            {t(obsAdded ? "obs.added" : bridge.status === "absent" ? "obs.offer" : "obs.offerUpdate")}
+            {#if bridgeError}<small role="alert">{errorText(bridgeError)}</small>{/if}
+          </span>
+          {#if !obsAdded}
+            <button class="primary" disabled={bridgeBusy} onclick={installOffered}>
+              {t(bridge.status === "absent" ? "obs.install" : "obs.update")}
+            </button>
+          {/if}
+          <button onclick={obsAdded ? () => (obsAdded = false) : declineObs}>
+            {t(obsAdded ? "common.close" : "welcome.later")}
+          </button>
+        </div>
+      {/if}
       <nav aria-label={t("app.folders")}>
         <button class:on={folder === "root"} onclick={() => openFolder("root")}>
           <Icon name="house" size={15} />{t("app.home")}
@@ -1482,6 +1521,23 @@
   .error {
     color: #fca5a5;
     margin: 0;
+  }
+  .offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.7rem 0.9rem;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 0.7rem;
+  }
+  .offer span {
+    flex: 1 1 18rem;
+  }
+  .offer small {
+    display: block;
+    color: #fca5a5;
   }
   aside {
     grid-area: aside;

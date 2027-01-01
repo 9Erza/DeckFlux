@@ -807,5 +807,8 @@
   "fields.programPlaying": "To, co gra w „Teraz gra”",
   "fields.programClosed": "{name} (teraz wyłączony)",
   "fields.knobForSource": "Chcesz ściszać tylko {name}? Kliknij pokrętło, wybierz „Głośność programu” i wskaż {name}.",
-  "fields.volumeStep": "Krok głośności"
+  "fields.volumeStep": "Krok głośności",
+  "obs.offer": "Wykryto OBS Studio. Dodaj wtyczkę DeckFlux, żeby sterować mikrofonem, scenami i powtórkami bez haseł. OBS musi być na ten czas zamknięty.",
+  "obs.offerUpdate": "Wtyczka DeckFlux w OBS jest w innej wersji. Zamknij OBS i zaktualizuj ją.",
+  "obs.added": "Gotowe. Uruchom OBS. Do powtórek włącz w nim jeszcze „Bufor powtórek” (Ustawienia, Wyjście)."
 }
