@@ -51,6 +51,18 @@ impl MediaSession {
     }
 }
 
+/// Picks the best media session index using consistent priority for display and controls:
+/// playing current > any playing > paused current > any active session.
+fn choose_session_index(items: &[(String, bool, bool)], current_source: &str) -> Option<usize> {
+    let is_current = |src: &str| !current_source.is_empty() && src.eq_ignore_ascii_case(current_source);
+    items
+        .iter()
+        .position(|(src, playing, _)| *playing && is_current(src))
+        .or_else(|| items.iter().position(|(_, playing, has)| *playing && *has))
+        .or_else(|| items.iter().position(|(src, _, has)| *has && is_current(src)))
+        .or_else(|| items.iter().position(|(_, _, has)| *has))
+}
+
 /// What the media sessions show right now: the default session at the top and
 /// every session a key can follow in `sessions`.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -232,6 +244,7 @@ mod imp {
     struct Global {
         state: Mutex<MediaState>,
         worker: Mutex<Option<Worker>>,
+        generation: AtomicU64,
         icons: Mutex<HashMap<String, Option<Arc<Picture>>>>,
     }
 
@@ -240,6 +253,7 @@ mod imp {
         GLOBAL.get_or_init(|| Global {
             state: Mutex::new(MediaState::default()),
             worker: Mutex::new(None),
+            generation: AtomicU64::new(0),
             icons: Mutex::new(HashMap::new()),
         })
     }
@@ -255,20 +269,24 @@ mod imp {
             if worker.is_some() {
                 return;
             }
+            let generation = shared.generation.fetch_add(1, Ordering::SeqCst) + 1;
             let stop = Arc::new(AtomicBool::new(false));
             let (tx, rx) = std::sync::mpsc::channel();
             *worker = Some(Worker { stop: stop.clone(), tx });
             drop(worker);
             let _ = thread::Builder::new()
                 .name("deckflux-media".into())
-                .spawn(move || worker_loop(stop, changed, global(), rx));
-        } else if let Some(worker) = worker.take() {
-            worker.stop.store(true, Ordering::Relaxed);
-            let empty = MediaState::default();
-            let mut guard = lock(&shared.state);
-            if *guard != empty {
-                *guard = empty;
-                changed.fetch_add(1, Ordering::Relaxed);
+                .spawn(move || worker_loop(stop, generation, changed, global(), rx));
+        } else {
+            shared.generation.fetch_add(1, Ordering::SeqCst);
+            if let Some(worker) = worker.take() {
+                worker.stop.store(true, Ordering::Relaxed);
+                let empty = MediaState::default();
+                let mut guard = lock(&shared.state);
+                if *guard != empty {
+                    *guard = empty;
+                    changed.fetch_add(1, Ordering::Relaxed);
+                }
             }
         }
     }
@@ -342,7 +360,11 @@ mod imp {
                 break;
             }
         }
-        lock(&shared.icons).insert(source.to_string(), picture.clone());
+        let mut icons = lock(&shared.icons);
+        if icons.len() >= 64 {
+            icons.clear();
+        }
+        icons.insert(source.to_string(), picture.clone());
         picture
     }
 
@@ -393,12 +415,24 @@ mod imp {
         fn session_for(&self, source: &str) -> Option<Session> {
             let sessions = self.sessions();
             if source.is_empty() {
-                if let Ok(current) = self.manager.GetCurrentSession()
-                    && playing(&current)
-                {
-                    return Some(current);
+                let current = self.current_source();
+                let meta: Vec<(String, bool, bool)> = sessions
+                    .iter()
+                    .map(|s| {
+                        let is_playing = playing(s);
+                        let has = is_playing
+                            || s.TryGetMediaPropertiesAsync()
+                                .ok()
+                                .and_then(|op| op.get().ok())
+                                .and_then(|p| p.Title().ok())
+                                .is_some_and(|t| !t.is_empty());
+                        (Self::source_of(s), is_playing, has)
+                    })
+                    .collect();
+                if let Some(idx) = super::choose_session_index(&meta, &current) {
+                    return sessions.into_iter().nth(idx);
                 }
-                self.sessions().into_iter().find(playing).or_else(|| sessions.into_iter().next())
+                self.manager.GetCurrentSession().ok().or_else(|| sessions.into_iter().next())
             } else {
                 sessions.into_iter().find(|s| Self::source_of(s).eq_ignore_ascii_case(source))
             }
@@ -417,19 +451,13 @@ mod imp {
                 }
                 sessions.push(found);
             }
-            // The program Windows shows now wins while it is playing; otherwise
-            // the first one playing has the stage, then the current one.
             let current = self.current_source();
-            let chosen = sessions
+            let meta: Vec<(String, bool, bool)> = sessions
                 .iter()
-                .find(|s| s.playing && s.source.eq_ignore_ascii_case(&current))
-                .or_else(|| sessions.iter().find(|s| s.playing && s.has_session()))
-                .or_else(|| {
-                    sessions
-                        .iter()
-                        .find(|s| s.source.eq_ignore_ascii_case(&current) && s.has_session())
-                })
-                .or_else(|| sessions.iter().find(|s| s.has_session()))
+                .map(|s| (s.source.clone(), s.playing, s.has_session()))
+                .collect();
+            let chosen = super::choose_session_index(&meta, &current)
+                .and_then(|idx| sessions.get(idx))
                 .cloned();
             match chosen {
                 Some(session) => MediaState::from_current(session, sessions),
@@ -491,16 +519,11 @@ mod imp {
         }
 
         fn run(&self, command: MediaCommand, state: &Mutex<MediaState>) -> Result<(), String> {
-            let source = match &command {
-                MediaCommand::Toggle { source }
-                | MediaCommand::Next { source }
-                | MediaCommand::Previous { source }
-                | MediaCommand::SeekBy { source, .. } => source.clone(),
-            };
-            let session =
-                self.session_for(&source).ok_or_else(|| "error.notPlaying".to_string())?;
             match command {
-                MediaCommand::Toggle { .. } => {
+                MediaCommand::Toggle { source } => {
+                    let session = self
+                        .session_for(&source)
+                        .ok_or_else(|| "error.notPlaying".to_string())?;
                     let ok = session
                         .TryTogglePlayPauseAsync()
                         .map_err(media_error)?
@@ -508,7 +531,10 @@ mod imp {
                         .map_err(media_error)?;
                     if ok { Ok(()) } else { Err("error.mediaUnavailable".into()) }
                 }
-                MediaCommand::Next { .. } => {
+                MediaCommand::Next { source } => {
+                    let session = self
+                        .session_for(&source)
+                        .ok_or_else(|| "error.notPlaying".to_string())?;
                     let ok = session
                         .TrySkipNextAsync()
                         .map_err(media_error)?
@@ -516,7 +542,10 @@ mod imp {
                         .map_err(media_error)?;
                     if ok { Ok(()) } else { Err("error.mediaUnavailable".into()) }
                 }
-                MediaCommand::Previous { .. } => {
+                MediaCommand::Previous { source } => {
+                    let session = self
+                        .session_for(&source)
+                        .ok_or_else(|| "error.notPlaying".to_string())?;
                     let ok = session
                         .TrySkipPreviousAsync()
                         .map_err(media_error)?
@@ -529,6 +558,9 @@ mod imp {
                     let current =
                         guard.pick(&source).ok_or_else(|| "error.notPlaying".to_string())?;
                     drop(guard);
+                    let session = self
+                        .session_for(&current.source)
+                        .ok_or_else(|| "error.notPlaying".to_string())?;
                     let target = (current.position_now() as i64 + delta_ms).max(0);
                     let target = if current.duration_ms > 0 {
                         target.min(current.duration_ms as i64)
@@ -630,6 +662,7 @@ mod imp {
 
     fn worker_loop(
         stop: Arc<AtomicBool>,
+        generation: u64,
         changed: Arc<AtomicU64>,
         global: &'static Global,
         rx: std::sync::mpsc::Receiver<Operation>,
@@ -671,7 +704,7 @@ mod imp {
                                         now + Duration::from_millis(900),
                                     ));
                                 }
-                                refresh(m, &global.state, &changed, &mut hold);
+                                refresh(m, &stop, generation, global, &changed, &mut hold);
                             }
                             result
                         }
@@ -683,6 +716,9 @@ mod imp {
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => break,
             }
+            if stop.load(Ordering::Relaxed) {
+                break;
+            }
             let now = Instant::now();
             if media.is_none() && now >= next_open {
                 media = WindowsMedia::open();
@@ -693,7 +729,7 @@ mod imp {
             if let Some(m) = &mut media
                 && now >= next_poll
             {
-                refresh(m, &global.state, &changed, &mut hold);
+                refresh(m, &stop, generation, global, &changed, &mut hold);
                 next_poll = now + Duration::from_millis(500);
             }
         }
@@ -701,7 +737,9 @@ mod imp {
 
     fn refresh(
         media: &mut WindowsMedia,
-        state: &Mutex<MediaState>,
+        stop: &AtomicBool,
+        generation: u64,
+        global: &'static Global,
         changed: &Arc<AtomicU64>,
         hold: &mut Option<Hold>,
     ) {
@@ -731,7 +769,10 @@ mod imp {
                 *hold = None;
             }
         }
-        let mut guard = lock(state);
+        let mut guard = lock(&global.state);
+        if stop.load(Ordering::Relaxed) || global.generation.load(Ordering::SeqCst) != generation {
+            return;
+        }
         let old = guard.clone();
         let meaningful = old.title != fresh.title
             || old.artist != fresh.artist
@@ -826,6 +867,21 @@ mod tests {
         assert!(state.has_timeline());
         assert!(!state.pick("b.exe").unwrap().has_timeline());
         assert_eq!(state.position_now(), 1000);
+    }
+
+    #[test]
+    fn prefers_current_session_consistently_when_paused() {
+        let sessions = vec![
+            ("chrome.exe".into(), false, true),
+            ("spotify.exe".into(), false, true),
+        ];
+        assert_eq!(choose_session_index(&sessions, "spotify.exe"), Some(1));
+        assert_eq!(choose_session_index(&sessions, ""), Some(0));
+        let playing = vec![
+            ("chrome.exe".into(), false, true),
+            ("spotify.exe".into(), true, true),
+        ];
+        assert_eq!(choose_session_index(&playing, "chrome.exe"), Some(1));
     }
 }
 

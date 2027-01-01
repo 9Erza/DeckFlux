@@ -4,6 +4,7 @@
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard, OnceLock},
+    time::{Duration, Instant},
 };
 
 use deckflux_core::{Action, DialFunction, DialMode, Media, Volume};
@@ -31,14 +32,22 @@ struct DialState {
     /// The program chosen on each mixer dial, by the dial's key.
     mixer: HashMap<String, String>,
     icons: HashMap<String, Option<Arc<Picture>>>,
-    /// Last monitor brightness set, while the monitor catches up with a reading.
+    /// Last monitor brightness set or read, so `view` never blocks the device loop on DDC/CI.
     monitor: Option<u8>,
+    monitor_asked: Option<Instant>,
+    monitor_busy: bool,
 }
 
 fn state() -> &'static Mutex<DialState> {
     static STATE: OnceLock<Mutex<DialState>> = OnceLock::new();
     STATE.get_or_init(|| {
-        Mutex::new(DialState { mixer: HashMap::new(), icons: HashMap::new(), monitor: None })
+        Mutex::new(DialState {
+            mixer: HashMap::new(),
+            icons: HashMap::new(),
+            monitor: None,
+            monitor_asked: None,
+            monitor_busy: false,
+        })
     })
 }
 
@@ -306,7 +315,7 @@ pub fn view(dial: &str, mode: &DialMode) -> DialReading {
             )
         }
         DialFunction::MonitorBrightness => {
-            let value = monitor_brightness_percent().or_else(|| lock(state()).monitor);
+            let value = cached_monitor_brightness();
             DialReading {
                 value: value.map_or_else(|| "-".into(), |v| format!("{v}%")),
                 bar: value,
@@ -358,8 +367,44 @@ fn icon_for_cached(path: &str) -> Option<Arc<Picture>> {
     }
     let picture = crate::file_icon(path)
         .map(|(width, height, rgba)| Arc::new(Picture { width, height, rgba }));
-    lock(state()).icons.insert(path.to_string(), picture.clone());
+    let mut s = lock(state());
+    if s.icons.len() >= 64 {
+        s.icons.clear();
+    }
+    s.icons.insert(path.to_string(), picture.clone());
     picture
+}
+
+fn cached_monitor_brightness() -> Option<u8> {
+    let (cached, refresh) = {
+        let mut s = lock(state());
+        let due =
+            !s.monitor_busy && s.monitor_asked.is_none_or(|at| at.elapsed() >= Duration::from_secs(10));
+        if due {
+            s.monitor_busy = true;
+            s.monitor_asked = Some(Instant::now());
+        }
+        (s.monitor, due)
+    };
+    if refresh {
+        std::thread::spawn(|| {
+            let reading = monitor_brightness_percent();
+            let changed = {
+                let mut s = lock(state());
+                s.monitor_busy = false;
+                if reading.is_some() && s.monitor != reading {
+                    s.monitor = reading;
+                    true
+                } else {
+                    false
+                }
+            };
+            if changed {
+                crate::live().touch();
+            }
+        });
+    }
+    cached
 }
 
 // ---------------------------------------------------------------------------
@@ -480,7 +525,13 @@ fn adjust_monitor_brightness(delta: f32) -> Result<(), ExecuteError> {
     });
     match applied {
         Some(percent) => {
-            lock(state()).monitor = Some((percent.min(100)) as u8);
+            let value = (percent.min(100)) as u8;
+            {
+                let mut s = lock(state());
+                s.monitor = Some(value);
+                s.monitor_asked = Some(Instant::now());
+            }
+            crate::live().touch();
             Ok(())
         }
         None => Err("error.monitorBrightness".into()),
@@ -582,6 +633,21 @@ mod tests {
         crate::media::set_wanted(false, changed);
         println!("microphone: {:?}", crate::dial::input_level());
         println!("brightness: {:?}", crate::dial::monitor_brightness_percent());
+    }
+
+    #[test]
+    fn monitor_brightness_view_returns_cached_value_without_blocking() {
+        {
+            let mut s = super::state().lock().unwrap();
+            s.monitor = Some(77);
+            s.monitor_asked = Some(std::time::Instant::now());
+            s.monitor_busy = false;
+        }
+        let mode: deckflux_core::DialMode =
+            serde_json::from_value(json!({ "function": "monitor_brightness" })).unwrap();
+        let reading = super::view("test", &mode);
+        assert_eq!(reading.value, "77%");
+        assert_eq!(reading.bar, Some(77));
     }
 }
 

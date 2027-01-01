@@ -38,13 +38,28 @@ pub fn start(handle: AppHandle, app: App) {
     let feeds = Feeds::default();
     // Actions run on their own thread, so delays never block the deck.
     let (actions, queue) = channel::<(Actions, Servers)>();
+    // Bounded pool for slow/blocking batches so fast knob turns never spawn unbounded threads.
+    let (slow_tx, slow_rx) = std::sync::mpsc::sync_channel::<(Actions, Servers)>(32);
+    let slow_rx = std::sync::Arc::new(std::sync::Mutex::new(slow_rx));
+    for _ in 0..8 {
+        let rx = slow_rx.clone();
+        let window = handle.clone();
+        thread::spawn(move || {
+            while let Ok((batch, servers)) = {
+                let guard = rx.lock().unwrap_or_else(|e| e.into_inner());
+                guard.recv()
+            } {
+                run(batch, &servers, &window);
+            }
+        });
+    }
     let window = handle.clone();
     thread::spawn(move || {
         for (batch, servers) in queue {
             // A batch that waits, or talks to something that may not answer,
-            // gets its own thread, so it holds up no other key. The rest run here, in the order they were pressed.
+            // goes to the slow pool so it holds up no other key. The rest run here, in order.
             let slow = |(delay, action): &(u64, Action)| {
-                use Action::{Discord, HomeAssistant, Obs, Plugin, Webhook};
+                use Action::{Discord, HomeAssistant, NowPlaying, Obs, Plugin, SkipTrack, Webhook};
                 *delay > 0
                     || matches!(
                         action,
@@ -53,6 +68,8 @@ pub fn start(handle: AppHandle, app: App) {
                             | Discord { .. }
                             | HomeAssistant { .. }
                             | Webhook { .. }
+                            | NowPlaying { .. }
+                            | SkipTrack { .. }
                     )
                     || matches!(action, Action::DialTurn { mode, .. } if matches!(
                         mode.function,
@@ -63,11 +80,13 @@ pub fn start(handle: AppHandle, app: App) {
                             | DialFunction::DiscordMemberVolume { .. }
                             | DialFunction::Seek { .. }
                             | DialFunction::Track { .. }
+                            | DialFunction::MonitorBrightness
                     ))
             };
             if batch.iter().any(slow) {
-                let window = window.clone();
-                thread::spawn(move || run(batch, &servers, &window));
+                if slow_tx.try_send((batch, servers)).is_err() {
+                    crate::log::line("slow action queue full, dropping batch");
+                }
             } else {
                 run(batch, &servers, &window);
             }
@@ -430,7 +449,7 @@ async fn serve(
                         (
                             engine.config().obs.clone().unwrap_or_default(),
                             engine.config().discord.clone().unwrap_or_default(),
-                            wanted(engine, d.knobs),
+                            wanted(engine, &d),
                             engine.config().language.clone(),
                             engine.config().brightness_at(hour),
                             slots,
@@ -597,11 +616,64 @@ async fn serve(
     }
 }
 
+fn collect_wanted(action: &Action, primary: bool, visible: bool, wanted: &mut Wanted) {
+    match action {
+        Action::Obs { command, speak, .. } => {
+            wanted.obs = true;
+            wanted.obs_meters |= primary
+                && visible
+                && (*command == Obs::Level || (*command == Obs::Mute && *speak));
+        }
+        Action::Discord { command, speak, .. } => {
+            wanted.discord = true;
+            if primary && visible {
+                wanted.discord_speaking |= *command == DiscordCmd::Member
+                    || (*speak && *command == DiscordCmd::Mute);
+                wanted.discord_members |=
+                    matches!(command, DiscordCmd::Member | DiscordCmd::Status);
+            }
+        }
+        Action::NowPlaying { .. } => wanted.media = true,
+        Action::AppVolume { program, .. } if program == PLAYING_PROGRAM => wanted.media = true,
+        Action::Agent { .. } => wanted.agents = true,
+        Action::Sequence { steps, .. } => {
+            for step in steps {
+                if let Some(inner) = step.resolve() {
+                    collect_wanted(&inner, false, visible, wanted);
+                }
+            }
+        }
+        Action::Toggle { first, second } => {
+            for branch in [first, second] {
+                if let Some(inner) = branch.resolve() {
+                    collect_wanted(&inner, false, visible, wanted);
+                }
+            }
+        }
+        Action::Dial { press: Some(press), .. } => {
+            if let Some(inner) = press.resolve() {
+                collect_wanted(&inner, false, visible, wanted);
+            }
+        }
+        _ => {}
+    }
+}
+
 /// What the visible controls ask live integrations for.
-fn wanted(engine: &Engine, knobs: u8) -> Wanted {
+fn wanted(engine: &Engine, d: &deckflux_devices::Descriptor) -> Wanted {
     let mut wanted = Wanted::default();
     let Some(controls) = engine.visible() else { return wanted };
     for (control, binding) in controls {
+        let on_deck = match control {
+            Control::Key(i) => *i < d.keys,
+            Control::Side(i) => *i < d.side,
+            Control::StripTap(i) => d.strip_image.is_some() && *i < d.knobs,
+            Control::KnobLeft(i) | Control::KnobRight(i) | Control::KnobPress(i) => *i < d.knobs,
+            Control::SwipeLeft | Control::SwipeRight => d.strip_image.is_some(),
+        };
+        if !on_deck {
+            continue;
+        }
         let visible = match control {
             Control::Key(_) | Control::Side(_) => true,
             Control::StripTap(i) => engine.dial(*i, Instant::now()).is_none(),
@@ -612,32 +684,12 @@ fn wanted(engine: &Engine, knobs: u8) -> Wanted {
             (false, &binding.long_action),
             (false, &binding.double_action),
         ] {
-            match action.as_ref().and_then(|a| a.resolve()) {
-                Some(Action::Obs { command, speak, .. }) => {
-                    wanted.obs = true;
-                    wanted.obs_meters |= primary
-                        && visible
-                        && (command == Obs::Level || (command == Obs::Mute && speak));
-                }
-                Some(Action::Discord { command, speak, .. }) => {
-                    wanted.discord = true;
-                    if primary && visible {
-                        wanted.discord_speaking |=
-                            command == DiscordCmd::Member || (speak && command == DiscordCmd::Mute);
-                        wanted.discord_members |=
-                            matches!(command, DiscordCmd::Member | DiscordCmd::Status);
-                    }
-                }
-                Some(Action::NowPlaying { .. }) => wanted.media = true,
-                Some(Action::AppVolume { program, .. }) if program == PLAYING_PROGRAM => {
-                    wanted.media = true;
-                }
-                Some(Action::Agent { .. }) => wanted.agents = true,
-                _ => {}
+            if let Some(resolved) = action.as_ref().and_then(|a| a.resolve()) {
+                collect_wanted(&resolved, primary, visible, &mut wanted);
             }
         }
     }
-    for i in 0..knobs {
+    for i in 0..d.knobs {
         let Some(dial) = engine.dial(i, Instant::now()) else { continue };
         match dial.mode.function {
             DialFunction::ObsVolume { .. } => {
@@ -1483,12 +1535,24 @@ mod tests {
             Control::KnobLeft(0),
             deckflux_core::Binding { action: Some(action), ..Default::default() },
         );
+        let desc = deckflux_devices::Descriptor {
+            id: "test",
+            name: "Test",
+            keys: 10,
+            key_columns: 5,
+            knobs: 1,
+            key_image: (120, 120),
+            strip_image: Some((176, 112)),
+            side: 0,
+            holds: true,
+        };
         let mut engine = Engine::new(config);
-        assert!(wanted(&engine, 1).obs);
-        assert!(!wanted(&engine, 1).obs_meters);
+        assert!(wanted(&engine, &desc).obs);
+        assert!(!wanted(&engine, &desc).obs_meters);
         engine.input(Control::KnobPress(0), true, Instant::now());
-        assert!(wanted(&engine, 1).obs_meters);
-        assert!(!wanted(&engine, 0).obs_meters);
+        assert!(wanted(&engine, &desc).obs_meters);
+        let no_knobs = deckflux_devices::Descriptor { knobs: 0, ..desc };
+        assert!(!wanted(&engine, &no_knobs).obs_meters);
     }
 
     #[test]
@@ -1586,10 +1650,84 @@ mod tests {
                 ..Default::default()
             },
         );
+        let desc = deckflux_devices::Descriptor {
+            id: "test",
+            name: "Test",
+            keys: 10,
+            key_columns: 5,
+            knobs: 0,
+            key_image: (120, 120),
+            strip_image: None,
+            side: 0,
+            holds: true,
+        };
         let engine = Engine::new(config);
-        let w = wanted(&engine, 0);
+        let w = wanted(&engine, &desc);
         assert!(w.discord);
         assert!(w.discord_speaking);
         assert!(!w.discord_members);
+    }
+
+    #[test]
+    fn wanted_walks_nested_actions_and_skips_controls_off_deck() {
+        let mut config = Config::default();
+        let profile = config.profiles.get_mut("default").unwrap();
+        let root = profile.folders.entry("root".into()).or_default();
+        root.insert(
+            Control::Key(0),
+            deckflux_core::Binding {
+                action: Some(deckflux_core::ActionRef {
+                    id: "toggle".into(),
+                    version: 1,
+                    params: serde_json::json!({
+                        "first": { "id": "obs", "version": 1, "params": { "command": "record" } },
+                        "second": { "id": "media", "version": 1, "params": { "command": "mute" } }
+                    }),
+                }),
+                ..Default::default()
+            },
+        );
+        root.insert(
+            Control::KnobPress(0),
+            deckflux_core::Binding {
+                action: Some(deckflux_core::ActionRef {
+                    id: "dial".into(),
+                    version: 1,
+                    params: serde_json::json!({
+                        "modes": [{ "function": "volume" }],
+                        "press": { "id": "discord", "version": 1, "params": { "command": "mute" } }
+                    }),
+                }),
+                ..Default::default()
+            },
+        );
+        // Key 12 does not exist on a 10-key deck.
+        root.insert(
+            Control::Key(12),
+            deckflux_core::Binding {
+                action: Some(deckflux_core::ActionRef {
+                    id: "now_playing".into(),
+                    version: 1,
+                    params: serde_json::json!({}),
+                }),
+                ..Default::default()
+            },
+        );
+        let desc = deckflux_devices::Descriptor {
+            id: "akp05e",
+            name: "Test",
+            keys: 10,
+            key_columns: 5,
+            knobs: 1,
+            key_image: (120, 120),
+            strip_image: Some((176, 112)),
+            side: 0,
+            holds: true,
+        };
+        let engine = Engine::new(config);
+        let w = wanted(&engine, &desc);
+        assert!(w.obs);
+        assert!(w.discord);
+        assert!(!w.media);
     }
 }
