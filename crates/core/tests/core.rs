@@ -468,11 +468,11 @@ fn a_swipe_on_an_enabled_now_playing_tile_skips_its_source() {
     let mut engine = Engine::new(config);
 
     assert_eq!(
-        press(&mut engine, Control::SwipeLeft),
+        press(&mut engine, Control::SwipeRight),
         [(0, Action::SkipTrack { source: "spotify.exe".into(), next: true })]
     );
     assert_eq!(
-        press(&mut engine, Control::SwipeRight),
+        press(&mut engine, Control::SwipeLeft),
         [(0, Action::SkipTrack { source: "spotify.exe".into(), next: false })]
     );
     assert!(engine.visible().unwrap().contains_key(&Control::StripTap(2)));
@@ -511,7 +511,7 @@ fn the_leftmost_visible_enabled_tile_wins_a_swipe() {
     let mut engine = Engine::new(config);
 
     assert_eq!(
-        press(&mut engine, Control::SwipeLeft),
+        press(&mut engine, Control::SwipeRight),
         [(0, Action::SkipTrack { source: "left.exe".into(), next: true })]
     );
     assert!(engine.visible().unwrap().contains_key(&Control::StripTap(1)));

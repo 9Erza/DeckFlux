@@ -11,6 +11,7 @@
   let {
     control, binding, profiles, folders, canPaste,
     onupdate, onnewfolder, oncopy, onpaste, onclear, onfile, onstyleall, holds,
+    knobBar = null, onknobbar,
   } = $props();
 
   const COLORS = [
@@ -276,6 +277,17 @@
 
 {#if !showLook}
 <section>
+  {#if knobBar !== null}
+    <label>
+      {t("inspector.knobBar")}
+      <select value={knobBar} onchange={(e) => onknobbar(e.target.value)}>
+        <option value="">{t("inspector.knobBarAlways")}</option>
+        <option value="change">{t("inspector.knobBarChange")}</option>
+        <option value="never">{t("inspector.knobBarNever")}</option>
+      </select>
+    </label>
+    <p class="hint">{t("inspector.knobBarHint")}</p>
+  {/if}
   {#if isKey}
     <div class="tabs" class:three={holds} role="group" aria-label={t("inspector.when")}>
       {#each [["press", "inspector.onPress"], ["hold", "inspector.onHold"], ["double", "inspector.onDouble"]].filter(([id]) => holds || id !== "hold") as [id, title] (id)}

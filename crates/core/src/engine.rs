@@ -345,9 +345,10 @@ impl Engine {
 
     /// The first left-to-right now-playing tile on the strip that takes swipes.
     fn swipe_media(&self, control: Control) -> Option<(Control, String, bool)> {
+        // The way the finger goes along the track list: rightwards is forwards.
         let next = match control {
-            Control::SwipeLeft => true,
-            Control::SwipeRight => false,
+            Control::SwipeRight => true,
+            Control::SwipeLeft => false,
             _ => return None,
         };
         let controls = self.visible()?;
@@ -582,7 +583,7 @@ impl Engine {
                     Control::SwipeRight => Some(-1),
                     _ => None,
                 };
-                if let (Some(step), None) = (step, &press) {
+                if let (Some(step), None, false) = (step, &press, self.config.fixed_pages) {
                     let params = json!({ "step": step });
                     press = Some(ActionRef { id: "page".into(), version: 1, params });
                 }
