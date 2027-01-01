@@ -129,8 +129,14 @@ export async function readIcon(file) {
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(file);
   });
+  return shrinkIcon(data);
+}
+
+export async function shrinkIcon(data) {
   const image = await load(data);
-  const scale = Math.min(1, 176 / Math.max(image.width, image.height));
+  // A drawing has no size of its own to keep, so it is drawn large.
+  const most = data.startsWith("data:image/svg") ? Infinity : 1;
+  const scale = Math.min(most, 176 / Math.max(image.width, image.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(image.width * scale));
   canvas.height = Math.max(1, Math.round(image.height * scale));

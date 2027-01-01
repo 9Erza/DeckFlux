@@ -388,5 +388,11 @@
   "fields.commandHint": "Uruchamia się sam, gdy klawisz jest widoczny, i pokazuje pierwsze wypisane linie.",
   "fields.rest": "Przerwa po nim (minuty, 0 = brak)",
   "app.profileDeck": "Podążaj za programami na",
-  "app.allDecks": "Wszystkich deckach"
+  "app.allDecks": "Wszystkich deckach",
+  "icons.set": "Zestaw ikon",
+  "icons.loose": "Moje ikony",
+  "icons.search": "Szukaj ikon…",
+  "icons.more": "Widać {shown} z {total}. Wpisz nazwę, żeby zawęzić.",
+  "icons.folder": "Folder z ikonami",
+  "icons.refresh": "Odśwież"
 }

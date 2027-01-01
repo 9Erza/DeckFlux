@@ -2,6 +2,7 @@
 
 mod feeds;
 mod i18n;
+mod icons;
 mod log;
 mod readings;
 mod runtime;
@@ -261,6 +262,28 @@ fn open_plugins(app: State<'_, App>) -> Result<(), String> {
     deckflux_platform::execute(&action).map_err(|e| e.to_string())
 }
 
+#[tauri::command(async)]
+fn list_icons(app: State<'_, App>) -> std::collections::BTreeMap<String, Vec<String>> {
+    let folder = app.lock().path.with_file_name("icons");
+    icons::list(&folder)
+}
+
+#[tauri::command(async)]
+fn read_icon_file(app: State<'_, App>, file: String) -> Option<String> {
+    let folder = app.lock().path.with_file_name("icons");
+    icons::read(&folder, &file)
+}
+
+/// Creates the icons folder if needed and shows it.
+#[tauri::command]
+fn open_icons(app: State<'_, App>) -> Result<(), String> {
+    let folder = app.lock().path.with_file_name("icons");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let target = folder.display().to_string();
+    let action = deckflux_core::Action::Open { target };
+    deckflux_platform::execute(&action).map_err(|e| e.to_string())
+}
+
 fn show_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -308,6 +331,9 @@ fn main() {
             audio_lists,
             open_programs,
             program_icon,
+            list_icons,
+            read_icon_file,
+            open_icons,
             obs_lists,
             export_config,
             read_export,

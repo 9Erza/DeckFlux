@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Your own icon sets: pictures in the `icons` folder, one folder per set.
 - A program key takes the program's own icon.
 - A profile can follow programs on one deck only.
 - The decks go dark when DeckFlux quits; `deckflux --quit` quits the running one.

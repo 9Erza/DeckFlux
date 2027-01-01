@@ -388,5 +388,11 @@
   "fields.commandHint": "Runs by itself while the key is visible and shows the first lines it prints.",
   "fields.rest": "Break after it (minutes, 0 = none)",
   "app.profileDeck": "Follow these programs on",
-  "app.allDecks": "All decks"
+  "app.allDecks": "All decks",
+  "icons.set": "Icon set",
+  "icons.loose": "My icons",
+  "icons.search": "Search icons…",
+  "icons.more": "Showing {shown} of {total}. Search to narrow down.",
+  "icons.folder": "Icon sets folder",
+  "icons.refresh": "Refresh"
 }

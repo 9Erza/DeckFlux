@@ -4,6 +4,8 @@
   import { controlName, defaultIcon, onLook, summary } from "./actions.js";
   import { t } from "./i18n.svelte.js";
   import { ICONS } from "./icons.js";
+  import IconSets from "./IconSets.svelte";
+  import { shrinkIcon } from "./render.js";
 
   let {
     control, binding, profiles, folders, canPaste,
@@ -139,6 +141,7 @@
           </button>
         {/each}
       </div>
+      <IconSets onpick={async (url) => chooseIcon(await shrinkIcon(url))} />
     {/if}
     <div class="swatches" role="group" aria-label={t("inspector.background")}>
       {#each COLORS as color (color)}

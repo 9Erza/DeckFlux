@@ -23,7 +23,7 @@ telemetry and works offline.
   now, website status, a value from a web API and the output of your own command.
 - **Integrations**: OBS Studio and Home Assistant.
 - **Organisation**: profiles that follow the program in front, folders, pages, ready-made pages and
-  buttons, your own icons and colours, undo and redo, export and import.
+  buttons, your own icons, icon sets and colours, undo and redo, export and import.
 - **Quiet**: decks go dark on a locked or idle computer and can be dimmed at night. Readings are
   taken only while a tile that shows them is on a deck.
 - **English and Polish** ([adding a language](docs/TRANSLATING.md) needs no code).

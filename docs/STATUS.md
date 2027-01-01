@@ -51,6 +51,7 @@ New on 2027-01-01, to check:
 1. Choosing a program for a key (Browse) puts its icon on the key.
 2. Quit from the tray turns both decks dark; starting again draws them.
 3. A profile set to follow a program on one deck leaves the other alone.
+4. "Icon sets folder" in the icon picker opens the folder; pictures put there show up after Refresh.
 
 ## Known limits
 
@@ -66,5 +67,5 @@ New on 2027-01-01, to check:
 
 ## Ideas for next time
 
-- Twitch, Spotify and Philips Hue actions; own icon packs; world clock with time zones.
+- Twitch, Spotify and Philips Hue actions; world clock with time zones.
 - Twitch actions (needs an application registered by the owner).
