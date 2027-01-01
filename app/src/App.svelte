@@ -4,6 +4,7 @@
   import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
   import Deck from "./Deck.svelte";
   import DiscordWizard from "./DiscordWizard.svelte";
+  import AiSetup from "./AiSetup.svelte";
   import Icon from "./Icon.svelte";
   import Inspector from "./Inspector.svelte";
   import { actionTitle, newAction, onLook, isTile } from "./actions.js";
@@ -857,38 +858,27 @@
             {t("app.agentsEnabled")}
           </label>
           {#if config.agents?.enabled}
-            <label>
-              {t("app.agentsPort")}
-              <input
-                type="number"
-                min="1"
-                max="65535"
-                value={config.agents.port}
-                onchange={(e) =>
-                  edit((c) => {
-                    c.agents = {
-                      ...c.agents,
-                      port: Math.min(65535, Math.max(1, Math.round(Number(e.target.value)) || 45870)),
-                    };
-                  })}
-              />
-            </label>
-            <p class="hint">{t("app.agentsHint", { port: config.agents.port })}</p>
-            <p class="hint">{t("app.agentsClaudeHint")}</p>
-            {#if claude.error}<p class="hint">{errorText(claude.error)}</p>{/if}
-            <div class="agents-actions">
-              {#each [["claude", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"]] as [tool, name] (tool)}
-                {@const installed = tool === "claude" ? claude.hooks : claude[tool]}
-                <button onclick={() => claudeAction("ai_hooks", { tool, install: !installed })}>
-                  {t(installed ? "app.agentsRemoveHooks" : "app.agentsInstallHooks", { name })}
-                </button>
-              {/each}
-              {#if claude.statusline}
-                <button onclick={() => claudeAction("remove_claude_statusline")}>{t("app.agentsRemoveStatusline")}</button>
-              {:else}
-                <button onclick={() => claudeAction("install_claude_statusline")}>{t("app.agentsInstallStatusline")}</button>
-              {/if}
-            </div>
+            <AiSetup {claude} onaction={claudeAction} />
+            <details>
+              <summary>{t("ai.advanced")}</summary>
+              <label>
+                {t("app.agentsPort")}
+                <input
+                  type="number"
+                  min="1"
+                  max="65535"
+                  value={config.agents.port}
+                  onchange={(e) =>
+                    edit((c) => {
+                      c.agents = {
+                        ...c.agents,
+                        port: Math.min(65535, Math.max(1, Math.round(Number(e.target.value)) || 45870)),
+                      };
+                    })}
+                />
+              </label>
+              <p class="hint">{t("app.agentsHint", { port: config.agents.port })}</p>
+            </details>
           {/if}
         </section>
       </div>

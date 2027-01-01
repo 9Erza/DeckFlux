@@ -1,11 +1,14 @@
 # AI tool tiles
 
-A tile (action "AI tool") for Claude Code, Codex or Antigravity: a mascot that shows whether the
-tool works, waits for you or has finished, and bars with what is **left** of the 5-hour and weekly
-limits. The view "limits, reset times and tokens" has no mascot and adds the time until each window
-starts over. The mascot can be the tool's own, another one, none, or your own image on the key.
-The fox, robot and jellyfish are DeckFlux's own drawings (`scripts/mascots.mjs`), not the makers'
-characters.
+A tile (action "AI tool") for Claude Code, Codex or Antigravity: an animated mascot that shows
+whether the tool works, waits for you or has finished, and bars for the 5-hour and weekly limits,
+counting what is left or what is used. The view "limits, reset times and tokens" has no mascot and
+adds the time until each window starts over.
+
+20 mascots (cats, dogs, capybara, panda, frog, blobs, robots and more), the tool's own default,
+none, or your own image on the key; the movement can be turned off. All are DeckFlux's own models,
+built and rendered by `scripts/mascots.py` with Blender (`scripts/shrink_png.py` shrinks them);
+none copies a maker's character.
 
 ## Where the data comes from
 
@@ -21,6 +24,8 @@ No sign-in file or token is read. The chat apps publish nothing to read.
 
 ## Setting up
 
+Settings → AI tools walks through these steps for each tool and shows which are done.
+
 1. Settings → AI tools: turn the endpoint on and add the hooks of the tools you use. Only
    DeckFlux's entries are added to or removed from each tool's file: `~/.claude/settings.json`,
    `~/.codex/hooks.json`, `~/.gemini/config/hooks.json`.
@@ -34,7 +39,7 @@ No sign-in file or token is read. The chat apps publish nothing to read.
   is no limit data rather than guessing.
 - Sessions of one tool share one state: the last event wins. "Working" with no event for an hour
   becomes "Ready".
-- A mascot does not move, and nothing plays a sound.
+- Nothing plays a sound.
 
 ## Verified
 

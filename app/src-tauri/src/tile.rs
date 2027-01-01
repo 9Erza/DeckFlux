@@ -169,8 +169,8 @@ pub struct AgentOverlay {
     pub status: String,
     pub status_color: [u8; 3],
     pub mascot: Option<std::sync::Arc<deckflux_platform::Picture>>,
-    /// Text of a bar and how full it is: what is left of a limit.
-    pub bars: Vec<(String, u8)>,
+    /// A bar's text, how full it is, and what is left of the limit (its colour).
+    pub bars: Vec<(String, u8, u8)>,
     pub note: Option<String>,
 }
 
@@ -302,14 +302,14 @@ fn draw_agent(image: &mut RgbaImage, agent: &AgentOverlay, font: &FontVec, color
     }
     // Without a mascot the rows sit under the state instead of at the bottom.
     let top = if agent.mascot.is_some() && !wide { below } else { margin + row * 1.5 };
-    for (i, (text, percent)) in bars.iter().enumerate() {
+    for (i, (text, percent, left_over)) in bars.iter().enumerate() {
         let (x, y, long) = if paired {
             let half = (room - 2.0) / 2.0;
             (left + i as f32 * (half + 2.0), top, half)
         } else {
             (left, top + i as f32 * (row + 2.0), room)
         };
-        let fill = match percent {
+        let fill = match left_over {
             41.. => [22, 120, 66],
             15..=40 => [150, 100, 10],
             _ => [160, 40, 40],
@@ -1232,10 +1232,10 @@ fn agent_samples() {
     let folder = std::env::temp_dir().join("deckflux-samples");
     std::fs::create_dir_all(&folder).unwrap();
     let cases = [
-        ("fox", Phase::Working, "Pracuje…", (112, 112), false),
-        ("fox", Phase::Waiting, "Czeka na Ciebie", (176, 112), false),
-        ("robot", Phase::Done, "Gotowe", (112, 112), false),
-        ("jelly", Phase::NoData, "Brak danych", (112, 112), false),
+        ("cat_hacker", Phase::Working, "Pracuje…", (112, 112), false),
+        ("capybara", Phase::Waiting, "Czeka na Ciebie", (176, 112), false),
+        ("shiba", Phase::Done, "Gotowe", (112, 112), false),
+        ("cat_black", Phase::NoData, "Brak danych", (112, 112), false),
         ("fox", Phase::Idle, "Codex · Gotowe", (112, 112), true),
     ];
     for (i, (name, phase, status, (w, h), usage)) in cases.into_iter().enumerate() {
@@ -1243,8 +1243,8 @@ fn agent_samples() {
             agent: Some(AgentOverlay {
                 status: status.into(),
                 status_color: [235; 3],
-                mascot: (!usage).then(|| crate::mascot::picture(name, phase)).flatten(),
-                bars: vec![("5h 83%".into(), 83), ("7d 12% · 5d 2h".into(), 12)],
+                mascot: (!usage).then(|| crate::mascot::picture(name, phase, 0)).flatten(),
+                bars: vec![("5h 83%".into(), 83, 83), ("7d 12% · 5d 2h".into(), 12, 12)],
                 note: usage.then(|| "13.8M tok".into()),
             }),
             ..Overlay::default()

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 20 animated mascots made with Blender, picked from pictures; limits can show what is used; a
+  step-by-step guide for connecting each AI tool.
 - AI tool tiles for Claude Code, Codex and Antigravity: our own mascots for each state, bars with
   what is left of the 5-hour and weekly limits, reset times, token counts, and one-button hooks for
   all three. See [docs/AI-TOOLS.md](docs/AI-TOOLS.md).
