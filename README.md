@@ -68,6 +68,11 @@ Several of the newest features have only automated tests behind them;
 [docs/STATUS.md](docs/STATUS.md) lists what still needs a check by hand. macOS builds in CI but has
 never been run, so no macOS installer is published. Linux is not supported.
 
+## How to use it
+
+The [user guide](docs/GUIDE.md) covers the first start, knobs and screens, Discord, OBS and AI
+tools.
+
 ## Install
 
 1. Download `DeckFlux_…_x64-setup.exe` from the

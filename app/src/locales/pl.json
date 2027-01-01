@@ -290,7 +290,7 @@
   "common.cancel": "Anuluj",
   "error.noFile": "Nie ma takiego pliku.",
   "welcome.title": "Witaj w DeckFlux",
-  "welcome.text": "Wybierz, co ma być na decku na początek. Wszystko można potem zmienić.",
+  "welcome.text": "Wybierz, co ma być na decku na początek. Pokrętła, pasek dotykowy i boczne ekraniki też dostaną coś na start. Wszystko można potem zmienić.",
   "welcome.media": "Muzyka i głośność",
   "welcome.work": "Codzienna praca",
   "welcome.calls": "Rozmowy",
@@ -788,7 +788,7 @@
   "welcome.aiText": "DeckFlux pokaże, czy narzędzie pracuje, czeka na Ciebie lub skończyło, oraz ile zostało limitu. Włącz, a przeprowadzę Cię krok po kroku.",
   "welcome.discordTitle": "Połączyć Discorda?",
   "welcome.discordText": "Potrzebna jest Twoja własna darmowa aplikacja na Discordzie. Poniżej krok po kroku; możesz to też zrobić później w ustawieniach.",
-  "welcome.tipsTitle": "Gotowe. Cztery wskazówki",
+  "welcome.tipsTitle": "Gotowe. Kilka wskazówek",
   "welcome.tipKey": "Kliknij klawisz, aby wybrać, co ma robić i jak wygląda.",
   "welcome.tipDrag": "Akcje z listy możesz przeciągać prosto na klawisze.",
   "welcome.tipPages": "„Dodaj stronę” tworzy kolejny ekran; strony przeciągasz, aby zmienić kolejność.",
@@ -812,5 +812,7 @@
   "obs.offerUpdate": "Wtyczka DeckFlux w OBS jest w innej wersji. Zamknij OBS i zaktualizuj ją.",
   "obs.added": "Gotowe. Uruchom OBS. Do powtórek włącz w nim jeszcze „Bufor powtórek” (Ustawienia, Wyjście).",
   "fields.obsChoose": "Wybierz…",
-  "fields.obsUnset": "Dopóki nic nie wybierzesz, ten przycisk nic nie zrobi."
+  "fields.obsUnset": "Dopóki nic nie wybierzesz, ten przycisk nic nie zrobi.",
+  "preset.replayBuffer": "Bufor powtórek",
+  "welcome.tipKnob": "Pokrętła i ekraniki ustawiasz tak samo jak klawisze. Przytrzymanie i dwa naciśnięcia to osobne zakładki."
 }

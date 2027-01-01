@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Starting sets also fill the knobs, the touch strip and the side screens, and no longer add
+  OBS keys that do nothing. A [user guide](docs/GUIDE.md) was added.
 - "Save replay" has its own icon, a tape running back on itself, with its name under it.
 - OBS scenes and inputs are picked from a list, and a button with none chosen says so.
 - When OBS is on the computer, the window offers to add the OBS Bridge in one click.

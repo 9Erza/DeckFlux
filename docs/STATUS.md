@@ -169,6 +169,7 @@ Spotify Web API (optional) needs each user's own client ID.
 
 Added on 2027-01-01 and not yet tried by hand:
 
+- The first start with the new starting sets on a clean computer, on both decks.
 - Discord: the muted and deafened pictures on the deck, and the talking person's avatar on the
   "Who's talking" tile.
 - A knob set to a chosen program or to what is playing; Discord and OBS on the FHOU side screen.
