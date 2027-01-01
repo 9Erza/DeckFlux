@@ -11,16 +11,20 @@
 
   const ZONES = Intl.supportedValuesOf("timeZone");
 
+  // What belongs together, the everyday first.
   const GROUPS = {
-    knobs: ["dial"],
-    agents: ["agent"],
-    basics: ["hotkey", "text", "media", "run", "open", "close_program"],
-    sound: ["microphone", "audio_input", "app_volume", "audio_output", "system", "mouse"],
-    live: ["monitor", "clock", "timer", "counter", "weather", "now_playing"],
-    online: ["status", "value", "command"],
-    streaming: ["obs", "discord", "sound", "home_assistant"],
+    basics: ["hotkey", "text", "run", "open", "close_program", "mouse", "system"],
+    media: ["media", "now_playing", "app_volume", "audio_output", "audio_input", "microphone", "sound"],
     deck: ["open_folder", "back", "page", "switch_profile", "brightness"],
-    advanced: ["sequence", "toggle", "webhook", "plugin"],
+    knobs: ["dial"],
+    live: ["monitor", "clock", "timer", "counter", "weather"],
+    agents: ["agent"],
+    discord: ["discord"],
+    streaming: ["obs"],
+    home: ["home_assistant"],
+    online: ["status", "value", "command", "webhook"],
+    advanced: ["sequence", "toggle"],
+    plugins: ["plugin"],
   };
 
   // Sequences, toggles and dials cannot be nested in the editor.
@@ -282,6 +286,13 @@
 
 {#if nested || !browsing}
 {#if audio.error && needsAudio}<p>{audio.error}</p>{/if}
+
+{#if action?.id === "media" && !nested}
+  <p class="hint">
+    {t("fields.mediaShows")}
+    <button type="button" onclick={() => pick("now_playing")}>{t("fields.mediaShow")}</button>
+  </p>
+{/if}
 
 {#if action?.id === "hotkey"}
   <label>

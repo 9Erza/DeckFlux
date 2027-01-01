@@ -200,6 +200,41 @@
     return put(selected, { ...controls[selected], ...patch }).catch((e) => (error = e.message));
   }
 
+  // A knob that turns a volume shows it on the screen above; the user says when.
+  const KNOB_CONTROLS = ["knob-left", "knob-right", "knob-press"];
+  const turnsVolume = (a) =>
+    a?.id === "app_volume" || (a?.id === "media" && ["volume_up", "volume_down", "mute"].includes(a.params?.command));
+  let knobOf = $derived(KNOB_CONTROLS.includes(selected.split(":")[0]) ? selected.split(":")[1] : null);
+  let knobBindings = $derived(knobOf === null ? [] : KNOB_CONTROLS.map((k) => `${k}:${knobOf}`));
+  let knobBar = $derived(
+    knobBindings.some((c) => turnsVolume(controls[c]?.action))
+      ? (knobBindings.map((c) => controls[c]?.style?.level).find(Boolean) ?? "")
+      : null,
+  );
+  function setKnobBar(level) {
+    const targets = knobBindings.filter((c) => controls[c]?.action);
+    edit((_, p) => {
+      for (const c of targets) {
+        const binding = p.folders[folder][c];
+        const style = { ...binding.style, level: level || undefined };
+        if (!level) delete style.level;
+        binding.style = Object.keys(style).length ? style : undefined;
+      }
+    });
+  }
+
+  /** Puts the dragged page tab where another one is. */
+  function dropPage(event, target) {
+    const moved = event.dataTransfer.getData("application/x-deckflux-page");
+    if (!moved || moved === target) return;
+    event.preventDefault();
+    edit((_, p) => {
+      const to = p.pages.indexOf(target);
+      p.pages.splice(p.pages.indexOf(moved), 1);
+      p.pages.splice(to, 0, moved);
+    });
+  }
+
   /** An action dragged from the list; the control keeps its own look. */
   function assign(control, { action, icon, title }) {
     // A side screen can only show something.
@@ -774,6 +809,10 @@
               {/each}
             </select>
           </label>
+          <label class="check">
+            <input type="checkbox" checked={!config.fixed_pages} onchange={(e) => edit((c) => (c.fixed_pages = !e.target.checked))} />
+            {t("app.swipePages")}
+          </label>
         </section>
         <section>
           <h3>{t("settings.integrations")}</h3>
@@ -988,7 +1027,15 @@
           <Icon name="house" size={15} />{t("app.home")}
         </button>
         {#each pages as name (name)}
-          <button class:on={folder === name} onclick={() => openFolder(name)}>
+          <button
+            class:on={folder === name}
+            draggable="true"
+            title={t("app.pageDrag")}
+            ondragstart={(e) => e.dataTransfer.setData("application/x-deckflux-page", name)}
+            ondragover={(e) => e.dataTransfer.types.includes("application/x-deckflux-page") && e.preventDefault()}
+            ondrop={(e) => dropPage(e, name)}
+            onclick={() => openFolder(name)}
+          >
             <Icon name="layers" size={15} />{name}
           </button>
         {/each}
@@ -1011,23 +1058,20 @@
           </optgroup>
         </select>
       {#if folder !== "root"}
-        <details class="pagemenu" onfocusout={() => (confirming = "")}>
-          <summary aria-label={t("app.pageOptions")} title={t("app.pageOptions")}>⋯</summary>
-          <div class="tools">
+        <div class="pagebar" role="toolbar" aria-label={t("app.pageOptions")}>
           <input aria-label={t("app.folderName")} title={t("app.renameFolder")} value={folder} onchange={renameFolder} />
           {#if pages.includes(folder)}
-            <button title={t("app.pageEarlier")} aria-label={t("app.pageEarlier")} disabled={pages[0] === folder} onclick={() => movePage(-1)}>‹</button>
-            <button title={t("app.pageLater")} aria-label={t("app.pageLater")} disabled={pages.at(-1) === folder} onclick={() => movePage(1)}>›</button>
+            <button title={t("app.pageEarlier")} aria-label={t("app.pageEarlier")} disabled={pages[0] === folder} onclick={() => movePage(-1)}>← {t("app.pageMoveLeft")}</button>
+            <button title={t("app.pageLater")} aria-label={t("app.pageLater")} disabled={pages.at(-1) === folder} onclick={() => movePage(1)}>{t("app.pageMoveRight")} →</button>
             <button title={t("app.copyPage")} aria-label={t("app.copyPage")} onclick={copyPage}>
-              <Icon name="copy" size={15} />
+              <Icon name="copy" size={15} />{t("app.copyPage")}
             </button>
           {/if}
           <button onclick={deleteFolder} onblur={() => (confirming = "")}>
             <Icon name="trash" size={15} />
             {t(confirming === "folder" ? "app.confirmDelete" : pages.includes(folder) ? "app.deletePage" : "app.deleteFolder")}
           </button>
-          </div>
-        </details>
+        </div>
       {/if}
       </nav>
       <Deck
@@ -1063,6 +1107,8 @@
           oncopy={copy}
           onpaste={paste}
           onclear={() => put(selected, {})}
+          {knobBar}
+          onknobbar={setKnobBar}
           onfile={pickFile}
           onstyleall={styleAll}
           holds={layout.holds}
@@ -1303,31 +1349,18 @@
     gap: 0.35rem;
     width: min(100%, 580px);
   }
-  .tools {
+  .pagebar {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 0.35rem;
-  }
-  .pagemenu {
-    margin-left: auto;
-  }
-  .pagemenu .tools {
-    position: absolute;
-    right: 0;
-    top: calc(100% + 6px);
-    z-index: 2;
-    width: 280px;
-    padding: 0.6rem;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 12px;
-    box-shadow: 0 12px 32px #000a;
-  }
-  .tools input {
     width: 100%;
-    box-sizing: border-box;
   }
-  .tools button {
+  .pagebar input {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+  .pagebar button {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;

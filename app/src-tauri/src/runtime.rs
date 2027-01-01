@@ -242,7 +242,7 @@ async fn serve(
     // The system's mute state costs more to read than the rest, so less often.
     let mut lit: Vec<Control> = Vec::new();
     // The volume each knob changes, shown on the strip above it.
-    let mut levels: Vec<Option<(u8, bool)>> = Vec::new();
+    let mut levels: Vec<KnobLevel> = Vec::new();
     let mut dial_values = BTreeMap::new();
     let mut ask = Instant::now();
     let mut locked = false;
@@ -346,10 +346,19 @@ async fn serve(
                 (checks, knobs)
             });
             checks.retain(deckflux_platform::is_on);
-            levels.clear();
+            let before = std::mem::take(&mut levels);
             dial_values.clear();
             for (i, dial, actions) in knobs {
-                levels.push(actions.iter().flatten().find_map(deckflux_platform::level));
+                let value = actions.iter().flatten().find_map(deckflux_platform::level);
+                let old = before.get(usize::from(i));
+                let changed = match old {
+                    Some(old) if old.value == value => old.changed,
+                    // Opening a page is not a change.
+                    Some(_) => Some(Instant::now()),
+                    None => None,
+                };
+                let when = app.lock().engine.on_deck(d.id, |engine| knob_bar(engine, i));
+                levels.push(KnobLevel { value, changed, when });
                 if let Some(dial) = dial
                     && !matches!(
                         dial.mode.function,
@@ -647,6 +656,46 @@ struct ScreenSlot {
     dial: Option<DialView>,
 }
 
+/// How long a bar shown only on a change stays.
+const LEVEL_SHOWN: Duration = Duration::from_secs(2);
+
+/// The volume a knob turns and when its bar shows.
+struct KnobLevel {
+    value: Option<(u8, bool)>,
+    changed: Option<Instant>,
+    when: LevelBar,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum LevelBar {
+    Always,
+    OnChange,
+    Never,
+}
+
+impl KnobLevel {
+    fn shown(&self) -> Option<(u8, bool)> {
+        let recent = self.changed.is_some_and(|at| at.elapsed() < LEVEL_SHOWN);
+        match self.when {
+            LevelBar::Always => self.value,
+            LevelBar::OnChange if recent => self.value,
+            _ => None,
+        }
+    }
+}
+
+/// The user's choice, kept in the style of any of the knob's bindings.
+fn knob_bar(engine: &Engine, knob: u8) -> LevelBar {
+    let chosen = [Control::KnobLeft(knob), Control::KnobRight(knob), Control::KnobPress(knob)]
+        .into_iter()
+        .find_map(|c| engine.visible()?.get(&c)?.style.as_ref()?["level"].as_str());
+    match chosen {
+        Some("change") => LevelBar::OnChange,
+        Some("never") => LevelBar::Never,
+        _ => LevelBar::Always,
+    }
+}
+
 /// How often this screen's picture moves, if it does.
 fn moves(slot: &ScreenSlot) -> Option<Duration> {
     let action = slot.binding.as_ref()?.action.as_ref()?.resolve()?;
@@ -668,7 +717,7 @@ fn render_screens(
     language: Option<&str>,
     brightness: u8,
     lit: &[Control],
-    levels: &[Option<(u8, bool)>],
+    levels: &[KnobLevel],
     dial_values: &BTreeMap<u8, (DialView, deckflux_platform::DialReading)>,
     failed: &BTreeMap<String, Instant>,
     load: &mut Load,
@@ -691,7 +740,7 @@ fn render_screens(
             if let Control::StripTap(i) = slot.control
                 && face.level.is_none()
             {
-                face.level = levels.get(usize::from(i)).copied().flatten();
+                face.level = levels.get(usize::from(i)).and_then(KnobLevel::shown);
             }
             if failed.contains_key(&face.button) {
                 face.overlay.alert = Some(tile::ALARM);
@@ -1340,6 +1389,16 @@ mod tests {
         engine.input(Control::KnobPress(0), true, Instant::now());
         assert!(wanted(&engine, 1).obs_meters);
         assert!(!wanted(&engine, 0).obs_meters);
+    }
+
+    #[test]
+    fn a_bar_shows_when_the_user_says() {
+        let level = |when, changed| KnobLevel { value: Some((40, false)), changed, when };
+        let now = Some(Instant::now());
+        assert!(level(LevelBar::Always, None).shown().is_some());
+        assert!(level(LevelBar::Never, now).shown().is_none());
+        assert!(level(LevelBar::OnChange, None).shown().is_none());
+        assert!(level(LevelBar::OnChange, now).shown().is_some());
     }
 
     #[test]

@@ -140,6 +140,9 @@ pub struct Config {
     /// Minutes without input after which the decks go dark; 0 is never.
     #[serde(default)]
     pub sleep_after: u32,
+    /// A swipe on the strip leaves the pages alone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fixed_pages: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub night: Option<Night>,
     /// Interface language; `None` follows the system.
@@ -181,6 +184,7 @@ impl Default for Config {
             version: VERSION,
             brightness: 60,
             sleep_after: 0,
+            fixed_pages: false,
             night: None,
             language: None,
             obs: None,

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Actions are grouped by what they are for; Discord, smart home and plugins have groups of their own.
+- Pages can be dragged into order; rename, move, copy and delete are in view.
+- Choose when a knob's volume bar shows: always, only while it changes, or never.
+- A swipe that changes tracks now goes the way the finger does (rightwards is the next one), and
+  swiping between pages can be turned off.
 - Mascots move smoothly; new ones for Claude Code and Codex; your own GIF or PNG mascots from a
   folder. Keys name the tool instead of "No data"; ChatGPT and the Claude app are part of Codex and
   Claude Code.

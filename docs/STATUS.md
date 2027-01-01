@@ -158,7 +158,7 @@ Spotify Web API (optional) needs each user's own client ID.
 - Now playing follows any session Windows publishes; choosing a followed session by its source id
   is supported in the action and editor, and seeking/skipping dials can choose their own source.
 - A swipe on the AKP05E strip can change the track of a Now playing tile on the strip when its
-  opt-in setting is on: left is next, right is previous, routed to that tile's source. An action
+  opt-in setting is on: a swipe to the right is next, to the left previous, routed to that tile's source. An action
   assigned to the swipe wins, then the leftmost visible enabled tile (a tile covered by a dial does
   not count), then pages. Unit tests cover the priority; the setting was checked in the browser at
   900×600 in Polish and English with mocked commands. Not yet checked live on the deck with Spotify;
