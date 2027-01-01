@@ -3,6 +3,7 @@
 #[cfg(windows)]
 mod audio;
 mod dial;
+pub mod discord;
 mod feeds;
 #[cfg(windows)]
 mod gpu;
@@ -134,6 +135,7 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         | Action::Dial { .. }
         // Needs the server settings, so it has its own function.
         | Action::Obs { .. }
+        | Action::Discord { .. }
         | Action::HomeAssistant { .. }
         | Action::Plugin { .. }
         | Action::Sequence { .. } => {}

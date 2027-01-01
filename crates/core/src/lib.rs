@@ -7,12 +7,12 @@ mod control;
 mod engine;
 
 pub use action::{
-    ACTIVE_PROGRAM, Action, ActionRef, DialFunction, DialMode, Gauge, Media, Microphone, Mouse,
-    Obs, Stat, System, Volume,
+    ACTIVE_PROGRAM, Action, ActionRef, DialFunction, DialMode, DiscordCmd, Gauge, Media,
+    Microphone, Mouse, Obs, Stat, System, Volume,
 };
 pub use config::{
-    AgentsSettings, Binding, Config, ConfigError, Controls, HomeAssistantServer, Night, ObsMode,
-    ObsServer, Profile, ROOT_FOLDER,
+    AgentsSettings, Binding, Config, ConfigError, Controls, DiscordSettings, HomeAssistantServer,
+    Night, ObsMode, ObsServer, Profile, ROOT_FOLDER,
 };
 pub use control::Control;
 pub use engine::{Actions, DialTimer, DialView, Engine, Tile};

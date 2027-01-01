@@ -12,8 +12,8 @@ use std::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{Datelike, Timelike};
 use deckflux_core::{
-    Action, Actions, Config, Control, DialFunction, DialView, Engine, HomeAssistantServer, Obs,
-    ObsServer, Stat, Tile,
+    Action, Actions, Config, Control, DialFunction, DialView, DiscordCmd, Engine,
+    HomeAssistantServer, Obs, ObsServer, Stat, Tile,
 };
 use deckflux_devices::{Deck, DeviceError, Screen, akp05e::Akp05e, hsv293s::Hsv293s};
 use deckflux_platform::{Tone, Wanted};
@@ -41,16 +41,23 @@ pub fn start(handle: AppHandle, app: App) {
             // A batch that waits, or talks to something that may not answer,
             // gets its own thread, so it holds up no other key. The rest run here, in the order they were pressed.
             let slow = |(delay, action): &(u64, Action)| {
-                use Action::{HomeAssistant, Obs, Plugin, Webhook};
+                use Action::{Discord, HomeAssistant, Obs, Plugin, Webhook};
                 *delay > 0
                     || matches!(
                         action,
-                        Plugin { .. } | Obs { .. } | HomeAssistant { .. } | Webhook { .. }
+                        Plugin { .. }
+                            | Obs { .. }
+                            | Discord { .. }
+                            | HomeAssistant { .. }
+                            | Webhook { .. }
                     )
                     || matches!(action, Action::DialTurn { mode, .. } if matches!(
                         mode.function,
                         DialFunction::ObsVolume { .. }
                             | DialFunction::ObsScene
+                            | DialFunction::DiscordMic
+                            | DialFunction::DiscordOutput
+                            | DialFunction::DiscordMemberVolume { .. }
                             | DialFunction::Seek
                             | DialFunction::Track
                     ))
@@ -177,6 +184,9 @@ fn run(batch: Actions, servers: &Servers, window: &AppHandle) {
         let result = match &action {
             Action::Obs { command, name, .. } => {
                 deckflux_platform::obs(&servers.obs, *command, name)
+            }
+            Action::Discord { command, slot, .. } => {
+                deckflux_platform::live().discord_action(*command, *slot).map_err(|e| e.into())
             }
             Action::HomeAssistant { service, entity } => {
                 deckflux_platform::home_assistant(&servers.home, service, entity)
@@ -340,6 +350,9 @@ async fn serve(
                         dial.mode.function,
                         DialFunction::ObsVolume { .. }
                             | DialFunction::ObsScene
+                            | DialFunction::DiscordMic
+                            | DialFunction::DiscordOutput
+                            | DialFunction::DiscordMemberVolume { .. }
                             | DialFunction::Timer
                             | DialFunction::Brightness
                     )
@@ -360,55 +373,85 @@ async fn serve(
             shared.failed.retain(|_, until| *until > Instant::now());
             let failed = shared.failed.clone();
             (!dark && (due || dirty || live_due || media_due)).then(|| {
-                shared.engine.on_deck(d.id, |engine| {
-                    live.set_obs(engine.config().obs.clone().unwrap_or_default());
-                    let ask_wanted = wanted(engine, d.knobs);
-                    media_visible = ask_wanted.media || ask_wanted.agents;
-                    live.want(d.id, ask_wanted);
-                    let keys = (0..d.keys).map(|i| (Screen::Key(i), d.key_image, Control::Key(i)));
-                    let strip = d.strip_image.into_iter().flat_map(|size| {
-                        (0..d.knobs).map(move |i| (Screen::Strip(i), size, Control::StripTap(i)))
-                    });
-                    let side =
-                        (0..d.side).map(|i| (Screen::Side(i), d.key_image, Control::Side(i)));
-                    let changed: Vec<_> = keys
-                        .chain(strip)
-                        .chain(side)
-                        .filter_map(|(screen, size, control)| {
-                            let mut face = if let Control::StripTap(i) = control
-                                && let Some(dial) = engine.dial(i, Instant::now())
-                            {
-                                let reading = dial_values
-                                    .get(&i)
-                                    .filter(|(old, _)| old == &dial)
-                                    .map(|(_, value)| value.clone());
-                                dial_face(engine, control, &dial, reading)
-                            } else {
-                                face(engine, control, &lit, &mut load)
-                            };
-                            if let Control::StripTap(i) = control
-                                && face.level.is_none()
-                            {
-                                face.level = levels.get(usize::from(i)).copied().flatten();
-                            }
-                            if failed.contains_key(&face.button) {
-                                face.overlay.alert = Some(tile::ALARM);
-                            }
-                            (shown.get(&control) != Some(&face)).then(|| {
-                                shown.insert(control, face.clone());
-                                (control, screen, size, face)
+                let now = Instant::now();
+                let (obs_server, discord_settings, ask_wanted, language, brightness, slots) =
+                    shared.engine.on_deck(d.id, |engine| {
+                        let visible = engine.visible();
+                        let keys =
+                            (0..d.keys).map(|i| (Screen::Key(i), d.key_image, Control::Key(i)));
+                        let strip = d.strip_image.into_iter().flat_map(|size| {
+                            (0..d.knobs)
+                                .map(move |i| (Screen::Strip(i), size, Control::StripTap(i)))
+                        });
+                        let side =
+                            (0..d.side).map(|i| (Screen::Side(i), d.key_image, Control::Side(i)));
+                        let slots: Vec<ScreenSlot> = keys
+                            .chain(strip)
+                            .chain(side)
+                            .map(|(screen, size, control)| ScreenSlot {
+                                control,
+                                screen,
+                                size,
+                                button: engine.button(control),
+                                binding: visible.and_then(|v| v.get(&control)).cloned(),
+                                tile: engine.tile(control, now),
+                                dial: match control {
+                                    Control::StripTap(i) => engine.dial(i, now),
+                                    _ => None,
+                                },
                             })
-                        })
-                        .collect();
-                    let hour = chrono::Local::now().hour() as u8;
-                    let brightness = engine.config().brightness_at(hour);
-                    (changed, (dirty || lamp != Some(brightness)).then_some(brightness))
-                })
+                            .collect();
+                        let hour = chrono::Local::now().hour() as u8;
+                        (
+                            engine.config().obs.clone().unwrap_or_default(),
+                            engine.config().discord.clone().unwrap_or_default(),
+                            wanted(engine, d.knobs),
+                            engine.config().language.clone(),
+                            engine.config().brightness_at(hour),
+                            slots,
+                        )
+                    });
+                (
+                    obs_server,
+                    discord_settings,
+                    ask_wanted,
+                    language,
+                    brightness,
+                    slots,
+                    failed,
+                    dirty,
+                )
             })
         };
         let redrew = redraw.is_some();
-        if let Some((screens, brightness)) = redraw {
-            if let Some(brightness) = brightness {
+        if let Some((
+            obs_server,
+            discord_settings,
+            ask_wanted,
+            language,
+            brightness,
+            slots,
+            failed,
+            dirty,
+        )) = redraw
+        {
+            // Keep slow readings (GPU, open programs, feeds) and worker updates outside the app lock.
+            live.set_obs(obs_server);
+            live.set_discord(discord_settings);
+            media_visible = ask_wanted.media || ask_wanted.agents;
+            live.want(d.id, ask_wanted);
+            let screens = render_screens(
+                slots,
+                language.as_deref(),
+                brightness,
+                &lit,
+                &levels,
+                &dial_values,
+                &failed,
+                &mut load,
+                &mut shown,
+            );
+            if dirty || lamp != Some(brightness) {
                 within(deck.set_brightness(brightness)).await?;
                 lamp = Some(brightness);
             }
@@ -521,6 +564,15 @@ fn wanted(engine: &Engine, knobs: u8) -> Wanted {
                         && visible
                         && (command == Obs::Level || (command == Obs::Mute && speak));
                 }
+                Some(Action::Discord { command, speak, .. }) => {
+                    wanted.discord = true;
+                    if primary && visible {
+                        wanted.discord_speaking |=
+                            speak && matches!(command, DiscordCmd::Mute | DiscordCmd::Member);
+                        wanted.discord_members |=
+                            matches!(command, DiscordCmd::Member | DiscordCmd::Status);
+                    }
+                }
                 Some(Action::NowPlaying { .. }) => wanted.media = true,
                 Some(Action::Agent { .. }) => wanted.agents = true,
                 _ => {}
@@ -535,6 +587,11 @@ fn wanted(engine: &Engine, knobs: u8) -> Wanted {
                 wanted.obs_meters = true;
             }
             DialFunction::ObsScene => wanted.obs = true,
+            DialFunction::DiscordMic | DialFunction::DiscordOutput => wanted.discord = true,
+            DialFunction::DiscordMemberVolume { .. } => {
+                wanted.discord = true;
+                wanted.discord_members = true;
+            }
             DialFunction::Seek | DialFunction::Track => wanted.media = true,
             _ => {}
         }
@@ -557,14 +614,67 @@ struct Face {
     on: bool,
 }
 
+/// Read-only snapshot of one screen taken under the app lock so rendering runs outside it.
+struct ScreenSlot {
+    control: Control,
+    screen: Screen,
+    size: (u32, u32),
+    button: String,
+    binding: Option<deckflux_core::Binding>,
+    tile: Option<Tile>,
+    dial: Option<DialView>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_screens(
+    slots: Vec<ScreenSlot>,
+    language: Option<&str>,
+    brightness: u8,
+    lit: &[Control],
+    levels: &[Option<(u8, bool)>],
+    dial_values: &BTreeMap<u8, (DialView, deckflux_platform::DialReading)>,
+    failed: &BTreeMap<String, Instant>,
+    load: &mut Load,
+    shown: &mut BTreeMap<Control, Face>,
+) -> Vec<(Control, Screen, (u32, u32), Face)> {
+    slots
+        .into_iter()
+        .filter_map(|slot| {
+            let mut face = if let Control::StripTap(i) = slot.control
+                && let Some(dial) = slot.dial.as_ref()
+            {
+                let reading = dial_values
+                    .get(&i)
+                    .filter(|(old, _)| old == dial)
+                    .map(|(_, value)| value.clone());
+                dial_face(&slot.button, language, brightness, dial, reading)
+            } else {
+                face(&slot, language, lit, load)
+            };
+            if let Control::StripTap(i) = slot.control
+                && face.level.is_none()
+            {
+                face.level = levels.get(usize::from(i)).copied().flatten();
+            }
+            if failed.contains_key(&face.button) {
+                face.overlay.alert = Some(tile::ALARM);
+            }
+            (shown.get(&slot.control) != Some(&face)).then(|| {
+                shown.insert(slot.control, face.clone());
+                (slot.control, slot.screen, slot.size, face)
+            })
+        })
+        .collect()
+}
+
 /// The strip zone of a knob taken by a dial: its mode, its value and a bar.
 fn dial_face(
-    engine: &Engine,
-    control: Control,
+    button: &str,
+    language: Option<&str>,
+    brightness: u8,
     dial: &DialView,
     reading: Option<deckflux_platform::DialReading>,
 ) -> Face {
-    let language = engine.config().language.as_deref();
     let word = |key: &str| i18n::text(language, &i18n::system_language(), key);
     let title = word(&format!("dial.{}", dial.mode.function.key()));
     let header =
@@ -591,14 +701,17 @@ fn dial_face(
             }
         }
         DialFunction::Brightness => {
-            let value = engine.config().brightness;
-            overlay.text = Some(format!("{value}%"));
-            bar = Some(value);
+            overlay.text = Some(format!("{brightness}%"));
+            bar = Some(brightness);
         }
         _ => {
             let reading = if matches!(
                 dial.mode.function,
-                DialFunction::ObsVolume { .. } | DialFunction::ObsScene
+                DialFunction::ObsVolume { .. }
+                    | DialFunction::ObsScene
+                    | DialFunction::DiscordMic
+                    | DialFunction::DiscordOutput
+                    | DialFunction::DiscordMemberVolume { .. }
             ) {
                 deckflux_platform::dial_view(&dial.key, &dial.mode)
             } else {
@@ -612,7 +725,7 @@ fn dial_face(
     }
     overlay.typeface = Typeface::Plain;
     Face {
-        button: engine.button(control),
+        button: button.to_string(),
         image: None,
         overlay,
         color: [255; 3],
@@ -649,12 +762,11 @@ fn fit_picture(picture: &deckflux_platform::Picture, width: u32, height: u32) ->
 
 /// A now-playing screen: album art when chosen, title, artist, time and progress.
 fn now_playing_face(
-    engine: &Engine,
-    control: Control,
+    button: &str,
+    language: Option<&str>,
     binding: Option<&deckflux_core::Binding>,
     source: &str,
 ) -> Face {
-    let language = engine.config().language.as_deref();
     let word = |key: &str| i18n::text(language, &i18n::system_language(), key);
     let media = deckflux_platform::media_state();
     let chosen = media.pick(source);
@@ -741,7 +853,7 @@ fn now_playing_face(
         ..Overlay::default()
     };
     Face {
-        button: engine.button(control),
+        button: button.to_string(),
         image: binding.and_then(|b| b.image.clone()),
         overlay,
         color: tile::color(Some(part("text_color")).filter(|c| !c.is_empty())),
@@ -757,12 +869,11 @@ fn clock_ms(ms: u64) -> String {
 
 /// A tile of an AI tool: its phase, usage limits and a pulse while it waits.
 fn agent_face(
-    engine: &Engine,
-    control: Control,
+    button: &str,
+    language: Option<&str>,
     binding: Option<&deckflux_core::Binding>,
     tool: &str,
 ) -> Face {
-    let language = engine.config().language.as_deref();
     let word = |key: &str| i18n::text(language, &i18n::system_language(), key);
     let state = crate::agents::state(tool);
     let tool_key = format!("agent.tool.{tool}");
@@ -799,7 +910,7 @@ fn agent_face(
         ..Overlay::default()
     };
     Face {
-        button: engine.button(control),
+        button: button.to_string(),
         image: binding.and_then(|b| b.image.clone()),
         overlay,
         color: tile::color(Some(part("text_color")).filter(|c| !c.is_empty())),
@@ -809,22 +920,18 @@ fn agent_face(
     }
 }
 
-fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> Face {
-    let binding = engine.visible().and_then(|v| v.get(&control));
-    if let Some(Action::NowPlaying { source }) =
-        binding.and_then(|b| b.action.as_ref()).and_then(|a| a.resolve())
-    {
-        return now_playing_face(engine, control, binding, &source);
-    }
-    if let Some(Action::Agent { tool }) =
-        binding.and_then(|b| b.action.as_ref()).and_then(|a| a.resolve())
-    {
-        return agent_face(engine, control, binding, &tool);
-    }
-    let tile = engine.tile(control, Instant::now());
+fn face(slot: &ScreenSlot, language: Option<&str>, lit: &[Control], load: &mut Load) -> Face {
+    let binding = slot.binding.as_ref();
     let action = binding.and_then(|b| b.action.as_ref()).and_then(|a| a.resolve());
+    if let Some(Action::NowPlaying { source }) = &action {
+        return now_playing_face(&slot.button, language, binding, source);
+    }
+    if let Some(Action::Agent { tool }) = &action {
+        return agent_face(&slot.button, language, binding, tool);
+    }
+    let tile = slot.tile.clone();
     let live = action.as_ref().and_then(|a| deckflux_platform::live().state(a));
-    let on = lit.contains(&control)
+    let on = lit.contains(&slot.control)
         || matches!(tile, Some(Tile::Timer { done: true, .. }))
         || live.as_ref().is_some_and(|l| l.on == Some(true));
     let image = binding.and_then(|b| {
@@ -833,7 +940,6 @@ fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> 
     let style = binding.and_then(|b| b.style.as_ref());
     let part = |name| style.and_then(|s| s[name].as_str()).unwrap_or_default();
     let shape = part("face");
-    let language = engine.config().language.as_deref();
     let word = |key: &str| i18n::text(language, &i18n::system_language(), key);
     let mut overlay = match tile {
         None => Overlay::default(),
@@ -898,7 +1004,7 @@ fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> 
     let color = tile::color(Some(part("text_color")).filter(|c| !c.is_empty()));
     let picture = live.as_ref().and_then(|l| l.picture.clone());
     Face {
-        button: engine.button(control),
+        button: slot.button.clone(),
         image,
         overlay,
         color,
@@ -1126,5 +1232,76 @@ mod tests {
         assert_eq!(time_in("Asia/Tokyo", noon, "%H:%M"), "21:00");
         assert_eq!(time_in("America/New_York", noon, "%H:%M"), "07:00");
         assert_eq!(time_in("Nowhere/At_all", noon, "%H:%M"), "?");
+    }
+
+    #[test]
+    fn render_screens_tracks_changes_without_engine_lock() {
+        let mut load = Load::new(Feeds::default());
+        let mut shown = BTreeMap::new();
+        let failed = BTreeMap::new();
+        let dials = BTreeMap::new();
+        let slot = || ScreenSlot {
+            control: Control::Key(0),
+            screen: Screen::Key(0),
+            size: (120, 120),
+            button: "default/root/key0".into(),
+            binding: Some(deckflux_core::Binding {
+                action: Some(deckflux_core::ActionRef {
+                    id: "counter".into(),
+                    version: 1,
+                    params: serde_json::json!({}),
+                }),
+                ..Default::default()
+            }),
+            tile: Some(Tile::Counter(7)),
+            dial: None,
+        };
+        let first = render_screens(
+            vec![slot()],
+            Some("en"),
+            60,
+            &[],
+            &[],
+            &dials,
+            &failed,
+            &mut load,
+            &mut shown,
+        );
+        assert_eq!(first.len(), 1);
+        assert_eq!(first[0].3.overlay.text.as_deref(), Some("7"));
+        let second = render_screens(
+            vec![slot()],
+            Some("en"),
+            60,
+            &[],
+            &[],
+            &dials,
+            &failed,
+            &mut load,
+            &mut shown,
+        );
+        assert!(second.is_empty());
+    }
+
+    #[test]
+    fn wanted_tracks_discord_speaking_and_members() {
+        let mut config = Config::default();
+        let profile = config.profiles.get_mut("default").unwrap();
+        profile.folders.entry("root".into()).or_default().insert(
+            Control::Key(0),
+            deckflux_core::Binding {
+                action: Some(deckflux_core::ActionRef {
+                    id: "discord".into(),
+                    version: 1,
+                    params: serde_json::json!({ "command": "mute", "speak": true }),
+                }),
+                ..Default::default()
+            },
+        );
+        let engine = Engine::new(config);
+        let w = wanted(&engine, 0);
+        assert!(w.discord);
+        assert!(w.discord_speaking);
+        assert!(!w.discord_members);
     }
 }

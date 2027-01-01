@@ -18,7 +18,7 @@
     sound: ["microphone", "audio_input", "app_volume", "audio_output", "system", "mouse"],
     live: ["monitor", "clock", "timer", "counter", "weather", "now_playing"],
     online: ["status", "value", "command"],
-    streaming: ["obs", "sound", "home_assistant"],
+    streaming: ["obs", "discord", "sound", "home_assistant"],
     deck: ["open_folder", "back", "page", "switch_profile", "brightness"],
     advanced: ["sequence", "toggle", "webhook", "plugin"],
   };
@@ -438,6 +438,36 @@
   {/if}
   {#if obs.error}<p>{obs.error}</p>{/if}
   <p>{t("fields.obsHint")}</p>
+{:else if action?.id === "discord"}
+  {@const command = action.params.command}
+  <label>
+    {t("fields.command")}
+    <select value={command} onchange={(e) => set("command", e.target.value)}>
+      {#each Object.keys(COMMANDS.discord) as id (id)}
+        <option value={id}>{commandTitle("discord", id)}</option>
+      {/each}
+    </select>
+  </label>
+  {#if command === "mute" || command === "member"}
+    <label class="check">
+      <input type="checkbox" checked={!!action.params.speak} onchange={(e) => set("speak", e.target.checked)} />
+      {t("fields.discordSpeak")}
+    </label>
+  {/if}
+  {#if command === "member"}
+    <label>
+      {t("fields.discordSlot")}
+      <input
+        type="number"
+        min="1"
+        max="16"
+        value={(action.params.slot ?? 0) + 1}
+        onchange={(e) => set("slot", whole(e, 1, 16) - 1)}
+      />
+    </label>
+    <p>{t("fields.discordMemberHint")}</p>
+  {/if}
+  <p>{t("fields.discordHint")}</p>
 {:else if action?.id === "sound"}
   <label>
     {t("fields.soundFile")}
@@ -729,6 +759,17 @@
             <option value={name}></option>
           {/each}
         </datalist>
+      {:else if mode.function === "discord_member_volume"}
+        <label>
+          {t("fields.discordSlot")}
+          <input
+            type="number"
+            min="1"
+            max="16"
+            value={(mode.slot ?? 0) + 1}
+            onchange={(e) => setMode(i, { ...mode, slot: whole(e, 1, 16) - 1 })}
+          />
+        </label>
       {:else if mode.function === "shortcuts"}
         <div class="pair">
           <label>

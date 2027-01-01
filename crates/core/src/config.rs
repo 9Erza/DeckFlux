@@ -118,6 +118,21 @@ impl Default for AgentsSettings {
     }
 }
 
+/// Settings for the optional Discord IPC integration. Tokens live only in the
+/// system's credential store, never in this file.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DiscordSettings {
+    /// Public application Client ID from the Discord Developer Portal.
+    pub client_id: String,
+    /// Opt-in: subscribe to voice channel members and speaking states.
+    pub show_members: bool,
+    /// Opt-in: fetch member avatars (128 px, RAM only, never saved to disk).
+    pub show_avatars: bool,
+    /// Hide member names and avatars in the editor UI.
+    pub hide_names: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Config {
     pub version: u32,
@@ -137,6 +152,8 @@ pub struct Config {
     pub home_assistant: Option<HomeAssistantServer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agents: Option<AgentsSettings>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discord: Option<DiscordSettings>,
     pub active_profile: String,
     /// The deck that `active_profile` is on, once one has been connected.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -169,6 +186,7 @@ impl Default for Config {
             obs: None,
             home_assistant: None,
             agents: None,
+            discord: None,
             active_profile: "default".into(),
             deck: None,
             decks: BTreeMap::new(),

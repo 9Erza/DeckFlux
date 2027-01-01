@@ -65,10 +65,16 @@ The core imports no Tauri, operating system or HID library.
   sound, so nothing is loaded while idle. **Home Assistant** is called over its REST API; its
   token is never exported and never follows a redirect.
 - **Ready-made buttons are data** (`app/src/presets.js`), built from the ordinary actions.
-- **The OBS password and the Home Assistant token live in the system's credential store**
-  (Credential Manager, Keychain; crate `keyring`, MIT/Apache), not in `config.json`. A file
-  from an earlier version is moved over at start and its backups are cleaned. Where the store
-  refuses, they stay in the file.
+- **The OBS password, the Home Assistant token and the Discord OAuth2 tokens live in the system's
+  credential store** (Credential Manager, Keychain; crate `keyring`, MIT/Apache), not in
+  `config.json`. A file from an earlier version is moved over at start and its backups are cleaned.
+  Where the store refuses, they stay in the file.
+- **Discord Desktop** ([DISCORD.md](DISCORD.md)) connects over local IPC (`\\?\pipe\discord-ipc-*`
+  on Windows, Unix sockets elsewhere) using OAuth2 Authorization Code + PKCE (`S256`) as a public
+  client (no client secret, no backend). Its worker follows the OBS pattern: it runs only while a
+  visible key or dial needs it, subscribes to channel state/speaking only when requested, sends
+  per-user `mute` and `volume` in separate frames with target locking and coalescing, and keeps
+  member names and avatars strictly in RAM (opt-in, never logged or exported).
 - **A log file** (`deckflux.log` in Tauri's log directory, at most two of 256 KB) records
   starts, deck errors, failed actions and panics. Settings has a button that opens it.
 - **Closing the window destroys the webview.** The device loop keeps running in the tray.
