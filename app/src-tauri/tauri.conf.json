@@ -10,7 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "label": "main", "title": "DeckFlux", "width": 1180, "height": 760, "minWidth": 900, "minHeight": 600, "dragDropEnabled": false, "create": false }],
+    "windows": [{ "label": "main", "title": "DeckFlux", "width": 1180, "height": 760, "minWidth": 900, "minHeight": 600, "dragDropEnabled": false, "create": false, "backgroundColor": "#0d1015", "theme": "Dark" }],
     "security": {
       "csp": "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost"
     }
