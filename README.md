@@ -71,8 +71,7 @@ them. You choose what each key, knob and screen does, and it runs from the tray.
 
 Keys that show whether Claude Code, Codex, Antigravity or OpenCode is working, waiting for you or
 done, and how much of your limits is left or used. A guide in the settings takes you through
-connecting your own accounts ([details](docs/AI-TOOLS.md)). The numbers in the screenshot are sample
-values.
+connecting your own accounts ([details](docs/AI-TOOLS.md)).
 
 <a href="docs/images/en/ai-tiles.png"><img src="docs/images/en/ai-tiles.png" alt="AI tool tiles on a deck and the mascot picker in the editor" width="100%"></a>
 
@@ -87,8 +86,11 @@ There are 22 animated mascots of DeckFlux's own, or you can use your own GIF:
 | AJAZZ AKP05E | Screens and input checked on Windows 11. |
 | FHOU 15-key deck (Mirabox 293S hardware) | Key images and the screen beside the keys checked. Key presses are not yet confirmed by hand. |
 
-Other devices, including Elgato's, are not supported yet. A product name does not guarantee
-compatibility, because revisions can differ; [docs/DEVICES.md](docs/DEVICES.md) has the USB ids.
+Only these two have been tested, because they are the only ones the author owns. Other Stream Deck-style
+devices, especially clones and other revisions of these two, could work in theory, but DeckFlux
+recognises only the USB ids in [docs/DEVICES.md](docs/DEVICES.md), so a new one has to be added first.
+Have another deck? [Open an issue](https://github.com/9Erza/DeckFlux/issues) with its name and USB id
+and support can follow. Elgato devices are not supported, and it is hard to say how much work they need.
 Several features have only automated tests behind them; [docs/STATUS.md](docs/STATUS.md) lists what
 still needs a check by hand. macOS builds in CI but has never been run, so there is no macOS
 installer. Linux is not supported.
@@ -145,10 +147,10 @@ The core is written in Rust, the window with Tauri 2 and Svelte 5.
 
 ## Built with AI assistance
 
-Several AI tools, agents and models helped build DeckFlux, among other things with writing code,
-finding and fixing bugs, testing and benchmarks: Claude Code with Sonnet 5.6 and Opus 5.6, Codex
-with Astra 6.3, Antigravity with Helium, Hydrogen and Carbon, and OpenCode with DeepSeek V4.1 Flash
-1214.
+- Claude Code: Sonnet 5.6, Opus 5.6
+- Codex: Astra 6.3
+- Antigravity: Helium, Hydrogen, Carbon
+- OpenCode: DeepSeek V4.1 Flash 1214
 
 ## Contributing
 

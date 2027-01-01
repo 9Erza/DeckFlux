@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A short window now shrinks the deck in the editor instead of cutting off the knobs.
+
 ## 0.2.0
 
 The first release that is not a pre-release.

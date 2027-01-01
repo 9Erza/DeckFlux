@@ -71,8 +71,7 @@ zasobniku.
 
 Klawisze pokazują, czy Claude Code, Codex, Antigravity albo OpenCode pracuje, czeka na Ciebie czy
 skończył, oraz ile limitu zostało lub zostało zużyte. Przewodnik w ustawieniach prowadzi przez
-podłączenie własnych kont ([szczegóły, po angielsku](docs/AI-TOOLS.md)). Liczby na zrzucie są
-przykładowe.
+podłączenie własnych kont ([szczegóły, po angielsku](docs/AI-TOOLS.md)).
 
 <a href="docs/images/pl/ai-tiles.png"><img src="docs/images/pl/ai-tiles.png" alt="Kafelki AI na decku i wybór maskotki w edytorze" width="100%"></a>
 
@@ -87,8 +86,11 @@ DeckFlux ma 22 własne animowane maskotki, a można też dodać własny GIF:
 | AJAZZ AKP05E | Ekrany i wejścia sprawdzone na Windows 11. |
 | 15-klawiszowy deck FHOU (sprzęt Mirabox 293S) | Obrazy na klawiszach i boczny ekran sprawdzone. Naciśnięcia klawiszy nie są jeszcze potwierdzone ręcznie. |
 
-Inne urządzenia, w tym Elgato, nie są jeszcze obsługiwane. Sama nazwa produktu nie gwarantuje
-zgodności, bo rewizje się różnią; identyfikatory USB są w [docs/DEVICES.md](docs/DEVICES.md).
+Przetestowane są tylko te dwa, bo tylko takie ma autor. Inne urządzenia typu Stream Deck, zwłaszcza
+klony i inne rewizje tych dwóch, w teorii mogą działać, ale DeckFlux rozpoznaje tylko identyfikatory
+USB z [docs/DEVICES.md](docs/DEVICES.md), więc nowe trzeba najpierw dodać. Masz inny deck?
+[Zgłoś go](https://github.com/9Erza/DeckFlux/issues) z nazwą i identyfikatorem USB, a wsparcie można
+dopisać. Urządzenia Elgato nie są obsługiwane i trudno powiedzieć, ile by to wymagało.
 Część funkcji ma tylko testy automatyczne; [docs/STATUS.md](docs/STATUS.md) wymienia to, co czeka na
 ręczne sprawdzenie. Wersja na macOS buduje się w CI, ale nikt jej nie uruchamiał, więc nie ma
 instalatora. Linux nie jest obsługiwany.
@@ -114,10 +116,10 @@ oraz pytanie narzędzi AI o limity, gdy ich kafelek jest widoczny.
 
 ## Pomoc AI przy tworzeniu
 
-Przy budowie DeckFlux pomagało kilka narzędzi, agentów i modeli AI, między innymi w pracy przy
-kodzie, szukaniu i naprawianiu błędów, testowaniu i benchmarkach: Claude Code z Sonnet 5.6 i
-Opus 5.6, Codex z Astra 6.3, Antigravity z Helium, Hydrogen i Carbon oraz OpenCode z DeepSeek V4.1
-Flash 1214.
+- Claude Code: Sonnet 5.6, Opus 5.6
+- Codex: Astra 6.3
+- Antigravity: Helium, Hydrogen, Carbon
+- OpenCode: DeepSeek V4.1 Flash 1214
 
 ## Wsparcie
 
