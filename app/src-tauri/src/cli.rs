@@ -28,7 +28,7 @@ pub fn run(args: &[String]) -> i32 {
         "statusline" => {
             let stdin = read_stdin();
             let (line, limits) = statusline(&stdin, tool);
-            println!("{line}");
+            let _ = writeln!(std::io::stdout(), "{line}");
             let _ = std::io::stdout().flush();
             let body = json!({ "tool": tool, "limits": limits });
             let _ = post(port, token, &body);
