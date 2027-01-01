@@ -114,7 +114,7 @@ on a physical deck, and the editor screen for the new style options.
 
 AI tool tiles (2027-01-01): see [AI-TOOLS.md](AI-TOOLS.md) for sources and what was verified. Hand
 checks owed: add the hooks in Settings -> AI tools and watch the tile while each tool works and
-waits; `claude auth login`, then see whether the Claude limits appear; the tiles on the deck.
+waits; the tiles on the deck.
 
 Spotify Web API (optional) needs each user's own client ID.
 

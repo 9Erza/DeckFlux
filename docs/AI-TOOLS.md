@@ -38,6 +38,7 @@ No sign-in file or token is read. The chat apps publish nothing to read.
 
 ## Verified
 
-On Windows 11 on 2027-01-01: the Codex and Antigravity limits and Codex tokens were read from the
-installed programs; the hook command ran from `cmd` and Git Bash. Not checked: hooks firing inside
-the real tools, the `/usage` text with a signed-in `claude`, and the tiles on a physical deck.
+On Windows 11 on 2027-01-01: the Claude Code, Codex and Antigravity limits and the Claude Code and
+Codex tokens were read with the installed programs; the hook command ran from `cmd` and Git Bash.
+Not checked: hooks firing inside the real tools, and the tiles on a physical deck. Claude Code
+limits carry no reset time.
