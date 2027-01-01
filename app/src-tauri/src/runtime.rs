@@ -250,7 +250,7 @@ async fn serve(
     // The live state revision and time of the last redraw, to cap the redraw rate.
     let mut last_live = 0;
     let mut last_redraw = Instant::now();
-    // Whether a now-playing key or dial is visible, to move its time on.
+    // Whether a tile that moves by itself (now playing, a waiting agent) is visible.
     let mut media_visible = false;
     // What each screen shows, so only changes are sent.
     let mut shown: BTreeMap<Control, Face> = BTreeMap::new();
@@ -317,7 +317,7 @@ async fn serve(
                 shared.engine.on_deck(d.id, |engine| {
                     live.set_obs(engine.config().obs.clone().unwrap_or_default());
                     let ask_wanted = wanted(engine);
-                    media_visible = ask_wanted.media;
+                    media_visible = ask_wanted.media || ask_wanted.agents;
                     live.want(d.id, ask_wanted);
                     let keys = (0..d.keys).map(|i| (Screen::Key(i), d.key_image, Control::Key(i)));
                     let strip = d.strip_image.into_iter().flat_map(|size| {
@@ -477,6 +477,7 @@ fn wanted(engine: &Engine) -> Wanted {
                 }
             }
             Action::NowPlaying { .. } => wanted.media = true,
+            Action::Agent { .. } => wanted.agents = true,
             _ => {}
         }
     };
@@ -697,6 +698,60 @@ fn clock_ms(ms: u64) -> String {
     duration(Duration::from_millis(ms))
 }
 
+/// A tile of an AI tool: its phase, usage limits and a pulse while it waits.
+fn agent_face(
+    engine: &Engine,
+    control: Control,
+    binding: Option<&deckflux_core::Binding>,
+    tool: &str,
+) -> Face {
+    let language = engine.config().language.as_deref();
+    let word = |key: &str| i18n::text(language, &i18n::system_language(), key);
+    let state = crate::agents::state(tool);
+    let tool_key = format!("agent.tool.{tool}");
+    let title = word(&tool_key);
+    let title = if title == tool_key { tool.to_string() } else { title };
+    let phase_key = match state.phase {
+        crate::agents::Phase::Idle => "agent.idle",
+        crate::agents::Phase::Working => "agent.working",
+        crate::agents::Phase::Waiting => "agent.waiting",
+        crate::agents::Phase::Done => "agent.done",
+    };
+    let mut lines = vec![word(phase_key)];
+    for limit in &state.limits {
+        lines.push(format!("{} {}%", limit.label, limit.percent));
+    }
+    let pulse = SystemTime::now()
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map(|d| d.as_millis() / 500 % 2 == 0)
+        .unwrap_or(true);
+    let alert = match state.phase {
+        crate::agents::Phase::Idle => None,
+        crate::agents::Phase::Working => Some(tile::ACCENT),
+        crate::agents::Phase::Waiting => pulse.then_some(tile::WARN),
+        crate::agents::Phase::Done => Some(tile::GOOD),
+    };
+    let style = binding.and_then(|b| b.style.as_ref());
+    let part = |name: &str| style.and_then(|s| s[name].as_str()).unwrap_or_default();
+    let overlay = Overlay {
+        text: Some(lines.join("\n")),
+        header: Some(title),
+        alert,
+        typeface: Typeface::named(Some(part("font"))),
+        accent: Some(part("accent")).filter(|a| !a.is_empty()).map(|a| tile::color(Some(a))),
+        ..Overlay::default()
+    };
+    Face {
+        button: engine.button(control),
+        image: binding.and_then(|b| b.image.clone()),
+        overlay,
+        color: tile::color(Some(part("text_color")).filter(|c| !c.is_empty())),
+        level: None,
+        picture: None,
+        on: false,
+    }
+}
+
 fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> Face {
     let binding = engine.visible().and_then(|v| v.get(&control));
     if let Control::StripTap(knob) = control
@@ -708,6 +763,11 @@ fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> 
         binding.and_then(|b| b.action.as_ref()).and_then(|a| a.resolve())
     {
         return now_playing_face(engine, control, binding, &source);
+    }
+    if let Some(Action::Agent { tool }) =
+        binding.and_then(|b| b.action.as_ref()).and_then(|a| a.resolve())
+    {
+        return agent_face(engine, control, binding, &tool);
     }
     let tile = engine.tile(control, Instant::now());
     let action = binding.and_then(|b| b.action.as_ref()).and_then(|a| a.resolve());

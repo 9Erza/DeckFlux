@@ -159,6 +159,11 @@ pub enum Action {
         #[serde(default)]
         source: String,
     },
+    /// A live tile: what an AI coding tool is doing, and the limits it reports.
+    /// Pressing brings its window to the front.
+    Agent {
+        tool: String,
+    },
     /// Controls OBS Studio through its WebSocket server. `name` is the scene or
     /// audio source for the commands that need one.
     Obs {

@@ -63,6 +63,8 @@ pub struct Wanted {
     pub obs: bool,
     pub obs_meters: bool,
     pub media: bool,
+    /// An AI tool tile is visible and wants the faster attention pulse.
+    pub agents: bool,
 }
 
 struct Inner {
@@ -101,6 +103,11 @@ impl Live {
     /// Bumped whenever any live state changes, so the deck redraws soon.
     pub fn revision(&self) -> u64 {
         self.changed.load(Ordering::Relaxed)
+    }
+
+    /// Lets state kept outside the platform ask for a redraw.
+    pub fn touch(&self) {
+        self.bump();
     }
 
     fn bump(&self) {

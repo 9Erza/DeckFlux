@@ -90,6 +90,22 @@ impl Default for ObsServer {
     }
 }
 
+/// Receiving hooks from AI tools on this computer's loopback address.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AgentsSettings {
+    pub enabled: bool,
+    pub port: u16,
+    /// Generated for this computer and checked on every hook request.
+    pub token: String,
+}
+
+impl Default for AgentsSettings {
+    fn default() -> Self {
+        Self { enabled: false, port: 45870, token: String::new() }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Config {
     pub version: u32,
@@ -107,6 +123,8 @@ pub struct Config {
     pub obs: Option<ObsServer>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home_assistant: Option<HomeAssistantServer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agents: Option<AgentsSettings>,
     pub active_profile: String,
     /// The deck that `active_profile` is on, once one has been connected.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -138,6 +156,7 @@ impl Default for Config {
             language: None,
             obs: None,
             home_assistant: None,
+            agents: None,
             active_profile: "default".into(),
             deck: None,
             decks: BTreeMap::new(),

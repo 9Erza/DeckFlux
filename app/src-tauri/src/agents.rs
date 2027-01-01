@@ -1,0 +1,600 @@
+//! Live state of AI coding tools, fed by their hooks through a loopback endpoint,
+//! and the Claude Code hook/status-line installation helpers.
+
+use std::{
+    collections::HashMap,
+    fs,
+    io::{Read, Write},
+    net::{TcpListener, TcpStream},
+    path::{Path, PathBuf},
+    sync::{
+        Arc, Mutex, MutexGuard, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::Duration,
+};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::log;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Phase {
+    #[default]
+    Idle,
+    Working,
+    Waiting,
+    Done,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Limit {
+    pub label: String,
+    pub percent: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct AgentState {
+    pub phase: Phase,
+    pub limits: Vec<Limit>,
+}
+
+/// What Claude Code's settings currently hold of ours.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct ClaudeState {
+    pub hooks: bool,
+    pub statusline: bool,
+    pub error: Option<String>,
+}
+
+struct Shared {
+    states: Mutex<HashMap<String, AgentState>>,
+    server: Mutex<Option<Running>>,
+}
+
+struct Running {
+    stop: Arc<AtomicBool>,
+}
+
+fn shared() -> &'static Shared {
+    static SHARED: OnceLock<Shared> = OnceLock::new();
+    SHARED.get_or_init(|| Shared { states: Mutex::new(HashMap::new()), server: Mutex::new(None) })
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+pub fn state(tool: &str) -> AgentState {
+    lock(&shared().states).get(tool).cloned().unwrap_or_default()
+}
+
+/// Starts, stops or moves the loopback endpoint that receives hooks.
+pub fn configure(port: u16, token: String, enabled: bool) {
+    let shared = shared();
+    let mut server = lock(&shared.server);
+    if let Some(running) = server.take() {
+        running.stop.store(true, Ordering::Relaxed);
+    }
+    if !enabled || token.is_empty() {
+        return;
+    }
+    let stop = Arc::new(AtomicBool::new(false));
+    *server = Some(Running { stop: stop.clone() });
+    let _ = thread::Builder::new()
+        .name("deckflux-agents".into())
+        .spawn(move || serve(stop, port, token));
+}
+
+fn serve(stop: Arc<AtomicBool>, port: u16, token: String) {
+    let listener = match TcpListener::bind(("127.0.0.1", port)) {
+        Ok(listener) => listener,
+        Err(e) => {
+            log::line(&format!("AI hooks endpoint cannot listen on port {port}: {e}"));
+            return;
+        }
+    };
+    if listener.set_nonblocking(true).is_err() {
+        return;
+    }
+    while !stop.load(Ordering::Relaxed) {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                let _ = handle(stream, &token);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(40));
+            }
+            Err(_) => thread::sleep(Duration::from_millis(100)),
+        }
+    }
+}
+
+fn find_double_newline(bytes: &[u8]) -> Option<usize> {
+    bytes.windows(4).position(|w| w == b"\r\n\r\n")
+}
+
+fn respond(mut stream: TcpStream, status: u16) {
+    let reason = match status {
+        204 => "No Content",
+        400 => "Bad Request",
+        403 => "Forbidden",
+        413 => "Payload Too Large",
+        _ => "OK",
+    };
+    let text =
+        format!("HTTP/1.1 {status} {reason}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
+    let _ = stream.write_all(text.as_bytes());
+}
+
+fn handle(mut stream: TcpStream, token: &str) -> Result<(), ()> {
+    let _ = stream.set_nonblocking(false);
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(800)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
+    let mut head = Vec::new();
+    let mut buffer = [0u8; 1024];
+    let mut split = None;
+    while head.len() < 8192 {
+        let read = stream.read(&mut buffer).map_err(|_| ())?;
+        if read == 0 {
+            break;
+        }
+        head.extend_from_slice(&buffer[..read]);
+        if let Some(pos) = find_double_newline(&head) {
+            split = Some(pos + 4);
+            break;
+        }
+    }
+    let Some(split) = split else {
+        respond(stream, 400);
+        return Ok(());
+    };
+    let header_text = String::from_utf8_lossy(&head[..split]).to_string();
+    let mut lines = header_text.split("\r\n");
+    let request_line = lines.next().unwrap_or_default();
+    let mut parts = request_line.split_whitespace();
+    let method = parts.next().unwrap_or_default();
+    let path = parts.next().unwrap_or_default();
+    let mut content_length = 0usize;
+    let mut provided_token = "";
+    for line in lines {
+        if let Some((name, value)) = line.split_once(':') {
+            let name = name.trim().to_ascii_lowercase();
+            let value = value.trim();
+            if name == "content-length" {
+                content_length = value.parse().unwrap_or(0);
+            }
+            if name == "x-deckflux-token" {
+                provided_token = value;
+            }
+        }
+    }
+    let mut body = head[split..].to_vec();
+    if content_length > 32768 {
+        respond(stream, 413);
+        return Ok(());
+    }
+    if body.len() < content_length {
+        let mut rest = vec![0u8; content_length - body.len()];
+        stream.read_exact(&mut rest).map_err(|_| ())?;
+        body.extend_from_slice(&rest);
+    }
+    if method != "POST" || !path.starts_with("/event") || provided_token != token {
+        respond(stream, 403);
+        return Ok(());
+    }
+    let Ok(value) = serde_json::from_slice::<Value>(&body) else {
+        respond(stream, 400);
+        return Ok(());
+    };
+    apply(&value);
+    respond(stream, 204);
+    Ok(())
+}
+
+/// Updates a tool's state from one event; anything malformed is ignored.
+pub fn apply(value: &Value) {
+    let Some(tool) = value["tool"].as_str() else { return };
+    if tool.is_empty()
+        || tool.len() > 32
+        || !tool.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+    {
+        return;
+    }
+    let mut states = lock(&shared().states);
+    let entry = states.entry(tool.to_string()).or_default();
+    let mut changed = false;
+    if let Some(phase) = value["phase"].as_str() {
+        let next = match phase {
+            "working" => Some(Phase::Working),
+            "waiting" => Some(Phase::Waiting),
+            "done" => Some(Phase::Done),
+            "idle" => Some(Phase::Idle),
+            _ => None,
+        };
+        if let Some(next) = next
+            && entry.phase != next
+        {
+            entry.phase = next;
+            changed = true;
+        }
+    }
+    if let Some(limits) = value["limits"].as_array() {
+        let parsed: Vec<Limit> = limits
+            .iter()
+            .filter_map(|item| {
+                let label: String = item["label"]
+                    .as_str()?
+                    .chars()
+                    .filter(|c| c.is_ascii_graphic())
+                    .take(8)
+                    .collect();
+                if label.is_empty() {
+                    return None;
+                }
+                let percent = item["percent"].as_f64()?.round().clamp(0.0, 999.0) as u32;
+                Some(Limit { label, percent })
+            })
+            .collect();
+        if entry.limits != parsed {
+            entry.limits = parsed;
+            changed = true;
+        }
+    }
+    drop(states);
+    if changed {
+        deckflux_platform::live().touch();
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Claude Code hooks and status line.
+
+/// Claude Code's user settings file.
+pub fn claude_settings_path() -> Option<PathBuf> {
+    let home =
+        if cfg!(windows) { std::env::var_os("USERPROFILE") } else { std::env::var_os("HOME") };
+    Some(PathBuf::from(home?).join(".claude").join("settings.json"))
+}
+
+const HOOK_EVENTS: [&str; 4] = ["UserPromptSubmit", "PermissionRequest", "Notification", "Stop"];
+
+fn is_ours(command: &str, kind: &str) -> bool {
+    command.contains("--agent ") && command.contains(&format!(" {kind} claude"))
+}
+
+fn read_settings(path: &Path) -> Result<Value, String> {
+    match fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str(&text).map_err(|e| format!("error.claudeSettings|{e}")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(json!({})),
+        Err(e) => Err(format!("error.claudeSettings|{e}")),
+    }
+}
+
+fn write_settings(path: &Path, value: &Value) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("error.claudeSettings|{e}"))?;
+    }
+    let mut text =
+        serde_json::to_string_pretty(value).map_err(|e| format!("error.claudeSettings|{e}"))?;
+    text.push('\n');
+    fs::write(path, text).map_err(|e| format!("error.claudeSettings|{e}"))
+}
+
+fn strip_hooks(settings: &mut Value, kind: &str) {
+    let empty = {
+        let Some(hooks) = settings.get_mut("hooks").and_then(Value::as_object_mut) else {
+            return;
+        };
+        let events: Vec<String> = hooks.keys().cloned().collect();
+        for event in events {
+            let Some(groups) = hooks.get_mut(&event).and_then(Value::as_array_mut) else {
+                continue;
+            };
+            for group in groups.iter_mut() {
+                if let Some(list) = group.get_mut("hooks").and_then(Value::as_array_mut) {
+                    list.retain(|hook| {
+                        !hook
+                            .get("command")
+                            .and_then(Value::as_str)
+                            .is_some_and(|command| is_ours(command, kind))
+                    });
+                }
+            }
+            groups.retain(|group| {
+                group.get("hooks").and_then(Value::as_array).is_none_or(|list| !list.is_empty())
+            });
+            hooks.retain(|_, value| value.as_array().is_none_or(|list| !list.is_empty()));
+        }
+        hooks.is_empty()
+    };
+    if empty && let Some(object) = settings.as_object_mut() {
+        object.remove("hooks");
+    }
+}
+
+/// Adds our hooks to Claude Code's settings, keeping everything else there.
+pub fn install_claude_hooks(path: &Path, command: &str) -> Result<(), String> {
+    let mut settings = read_settings(path)?;
+    if !settings.is_object() {
+        return Err("error.claudeSettings|settings are not a JSON object".into());
+    }
+    strip_hooks(&mut settings, "hook");
+    let Some(object) = settings.as_object_mut() else {
+        return Err("error.claudeSettings|settings are not a JSON object".into());
+    };
+    let hooks = object.entry("hooks").or_insert_with(|| json!({}));
+    let Some(hooks) = hooks.as_object_mut() else {
+        return Err("error.claudeSettings|hooks is not a JSON object".into());
+    };
+    for event in HOOK_EVENTS {
+        let list = hooks.entry(event).or_insert_with(|| json!([]));
+        let Some(list) = list.as_array_mut() else {
+            return Err(format!("error.claudeSettings|{event} is not an array"));
+        };
+        list.push(json!({ "hooks": [ { "type": "command", "command": command } ] }));
+    }
+    write_settings(path, &settings)
+}
+
+/// Removes only our hooks from Claude Code's settings.
+pub fn remove_claude_hooks(path: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Ok(());
+    }
+    let mut settings = read_settings(path)?;
+    if !settings.is_object() {
+        return Ok(());
+    }
+    strip_hooks(&mut settings, "hook");
+    write_settings(path, &settings)
+}
+
+/// Sets Claude Code's status line to our command, remembering what was there.
+pub fn install_claude_statusline(path: &Path, backup: &Path, command: &str) -> Result<(), String> {
+    let mut settings = read_settings(path)?;
+    if !settings.is_object() {
+        return Err("error.claudeSettings|settings are not a JSON object".into());
+    }
+    let ours = settings
+        .get("statusLine")
+        .and_then(|line| line.get("command"))
+        .and_then(Value::as_str)
+        .is_some_and(|line| is_ours(line, "statusline"));
+    if !ours {
+        let previous = settings.get("statusLine").cloned().unwrap_or(Value::Null);
+        if let Some(parent) = backup.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let text =
+            serde_json::to_string(&previous).map_err(|e| format!("error.claudeSettings|{e}"))?;
+        fs::write(backup, text).map_err(|e| format!("error.claudeSettings|{e}"))?;
+    }
+    settings["statusLine"] = json!({ "type": "command", "command": command });
+    write_settings(path, &settings)
+}
+
+/// Restores the status line that was there before ours, or removes it.
+pub fn remove_claude_statusline(path: &Path, backup: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Ok(());
+    }
+    let mut settings = read_settings(path)?;
+    if !settings.is_object() {
+        return Ok(());
+    }
+    let ours = settings
+        .get("statusLine")
+        .and_then(|line| line.get("command"))
+        .and_then(Value::as_str)
+        .is_some_and(|line| is_ours(line, "statusline"));
+    if ours {
+        let previous = fs::read_to_string(backup)
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+        match previous {
+            Some(Value::Null) | None => {
+                if let Some(object) = settings.as_object_mut() {
+                    object.remove("statusLine");
+                }
+            }
+            Some(value) => settings["statusLine"] = value,
+        }
+    }
+    write_settings(path, &settings)?;
+    let _ = fs::remove_file(backup);
+    Ok(())
+}
+
+/// Whether our hooks and status line are present in Claude Code's settings.
+pub fn claude_state(path: &Path) -> ClaudeState {
+    let settings = match read_settings(path) {
+        Ok(settings) => settings,
+        Err(error) => return ClaudeState { error: Some(error), ..Default::default() },
+    };
+    let hooks = settings.get("hooks").and_then(Value::as_object).is_some_and(|hooks| {
+        hooks.values().any(|list| {
+            list.as_array().is_some_and(|groups| {
+                groups.iter().any(|group| {
+                    group.get("hooks").and_then(Value::as_array).is_some_and(|hooks| {
+                        hooks.iter().any(|hook| {
+                            hook.get("command")
+                                .and_then(Value::as_str)
+                                .is_some_and(|command| is_ours(command, "hook"))
+                        })
+                    })
+                })
+            })
+        })
+    });
+    let statusline = settings
+        .get("statusLine")
+        .and_then(|line| line.get("command"))
+        .and_then(Value::as_str)
+        .is_some_and(|command| is_ours(command, "statusline"));
+    ClaudeState { hooks, statusline, error: None }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("deckflux-agents-{tag}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn applies_phases_and_limits() {
+        apply(&json!({ "tool": "test_phase", "phase": "working" }));
+        assert_eq!(state("test_phase").phase, Phase::Working);
+        apply(&json!({
+            "tool": "test_phase",
+            "phase": "waiting",
+            "limits": [ { "label": "5h", "percent": 23.4 }, { "label": "7d", "percent": 41 } ]
+        }));
+        let waiting = state("test_phase");
+        assert_eq!(waiting.phase, Phase::Waiting);
+        assert_eq!(
+            waiting.limits,
+            [Limit { label: "5h".into(), percent: 23 }, Limit { label: "7d".into(), percent: 41 },]
+        );
+        // Unknown tools, phases and malformed labels change nothing.
+        apply(&json!({ "tool": "bad tool!", "phase": "working" }));
+        assert_eq!(state("bad tool!").phase, Phase::Idle);
+        apply(&json!({ "tool": "test_phase", "phase": "nonsense" }));
+        assert_eq!(state("test_phase").phase, Phase::Waiting);
+    }
+
+    #[test]
+    fn installs_and_removes_claude_hooks_and_statusline() {
+        let dir = temp_dir("claude");
+        let path = dir.join(".claude").join("settings.json");
+        let backup = dir.join("backup.json");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(
+            &path,
+            r#"{
+              "theme": "dark",
+              "hooks": {
+                "UserPromptSubmit": [
+                  { "hooks": [ { "type": "command", "command": "other-tool" } ] }
+                ],
+                "PreToolUse": [
+                  { "matcher": "Bash", "hooks": [ { "type": "command", "command": "guard" } ] }
+                ]
+              },
+              "statusLine": { "type": "command", "command": "old-line" }
+            }"#,
+        )
+        .unwrap();
+        let hooks_command = "\"C:\\DeckFlux\\deckflux.exe\" --agent 45870 tok hook claude";
+        let status_command = "\"C:\\DeckFlux\\deckflux.exe\" --agent 45870 tok statusline claude";
+        assert!(!claude_state(&path).hooks);
+        install_claude_hooks(&path, hooks_command).unwrap();
+        let settings: Value = read_settings(&path).unwrap();
+        assert_eq!(settings["theme"], "dark");
+        assert_eq!(settings["hooks"]["PreToolUse"][0]["matcher"], "Bash");
+        let submit = settings["hooks"]["UserPromptSubmit"].as_array().unwrap();
+        assert_eq!(submit.len(), 2);
+        assert_eq!(submit[0]["hooks"][0]["command"], "other-tool");
+        for event in HOOK_EVENTS {
+            assert!(
+                settings["hooks"][event]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|group| group["hooks"][0]["command"] == hooks_command),
+                "{event}"
+            );
+        }
+        // Installing twice does not duplicate our hooks.
+        install_claude_hooks(&path, hooks_command).unwrap();
+        let settings: Value = read_settings(&path).unwrap();
+        assert_eq!(settings["hooks"]["UserPromptSubmit"].as_array().unwrap().len(), 2);
+        assert!(claude_state(&path).hooks);
+        assert!(!claude_state(&path).statusline);
+
+        install_claude_statusline(&path, &backup, status_command).unwrap();
+        assert!(claude_state(&path).statusline);
+        assert_eq!(read_settings(&path).unwrap()["statusLine"]["command"], status_command);
+        // Installing again keeps the original backup.
+        install_claude_statusline(&path, &backup, status_command).unwrap();
+        remove_claude_statusline(&path, &backup).unwrap();
+        assert_eq!(read_settings(&path).unwrap()["statusLine"]["command"], "old-line");
+
+        remove_claude_hooks(&path).unwrap();
+        let settings: Value = read_settings(&path).unwrap();
+        let submit = settings["hooks"]["UserPromptSubmit"].as_array().unwrap();
+        assert_eq!(submit.len(), 1);
+        assert_eq!(submit[0]["hooks"][0]["command"], "other-tool");
+        assert!(settings["hooks"].get("PermissionRequest").is_none());
+        assert_eq!(settings["hooks"]["PreToolUse"][0]["hooks"][0]["command"], "guard");
+        assert_eq!(settings["theme"], "dark");
+
+        // On settings that held only our hooks, removing leaves no empty hooks object.
+        fs::write(&path, "{}").unwrap();
+        install_claude_hooks(&path, hooks_command).unwrap();
+        remove_claude_hooks(&path).unwrap();
+        assert!(read_settings(&path).unwrap().get("hooks").is_none());
+
+        // A status line with no earlier one is removed without a trace.
+        fs::write(&path, "{}").unwrap();
+        install_claude_statusline(&path, &backup, status_command).unwrap();
+        remove_claude_statusline(&path, &backup).unwrap();
+        assert!(read_settings(&path).unwrap().get("statusLine").is_none());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn receives_an_authenticated_event_over_loopback() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        drop(listener);
+        let token = "test-token-123";
+        configure(port, token.into(), true);
+        let send = |body: &str, token: &str| -> bool {
+            let Ok(mut stream) = TcpStream::connect_timeout(
+                &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+                Duration::from_millis(300),
+            ) else {
+                return false;
+            };
+            let request = format!(
+                "POST /event HTTP/1.1\r\nhost: 127.0.0.1\r\nx-deckflux-token: {token}\r\ncontent-length: {}\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.write_all(request.as_bytes());
+            let mut reply = [0u8; 64];
+            let _ = stream.read(&mut reply);
+            true
+        };
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let mut sent = false;
+        while Instant::now() < deadline {
+            if send(&json!({"tool":"test_http","phase":"done"}).to_string(), token) {
+                sent = true;
+                break;
+            }
+            thread::sleep(Duration::from_millis(20));
+        }
+        assert!(sent, "server did not start");
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while state("test_http").phase != Phase::Done && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(state("test_http").phase, Phase::Done);
+        // A wrong token is refused.
+        let _ = send(&json!({"tool":"test_http","phase":"working"}).to_string(), "wrong");
+        thread::sleep(Duration::from_millis(80));
+        assert_eq!(state("test_http").phase, Phase::Done);
+        configure(port, String::new(), false);
+    }
+}

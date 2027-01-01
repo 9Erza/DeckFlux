@@ -1,7 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod agents;
 mod art;
 mod calendar;
+mod cli;
 mod feeds;
 mod i18n;
 mod icons;
@@ -150,6 +152,8 @@ fn save_config(
     let before = shared.engine.config().clone();
     shared.engine.set_config(config);
     shared.save(&before)?;
+    let agents = shared.engine.config().agents.clone().unwrap_or_default();
+    agents::configure(agents.port, agents.token.clone(), agents.enabled);
     shared.first_run = false;
     shared.revision += 1;
     Ok(())
@@ -353,6 +357,58 @@ fn media_sources() -> Vec<deckflux_platform::MediaSource> {
     deckflux_platform::media_sources()
 }
 
+/// The command line of the hook or status line helper for a tool.
+fn agent_command(app: &App, kind: &str, tool: &str) -> Result<String, String> {
+    let settings = {
+        let shared = app.lock();
+        shared.engine.config().agents.clone().unwrap_or_default()
+    };
+    if !settings.enabled || settings.token.is_empty() {
+        return Err("error.agentsOff".into());
+    }
+    let exe = std::env::current_exe().map_err(|e| format!("error.claudeSettings|{e}"))?;
+    Ok(format!("\"{}\" --agent {} {} {kind} {tool}", exe.display(), settings.port, settings.token))
+}
+
+#[tauri::command]
+fn install_claude_hooks(app: State<'_, App>) -> Result<(), String> {
+    let path = agents::claude_settings_path().ok_or("error.claudeSettings|no home folder")?;
+    let command = agent_command(app.inner(), "hook", "claude")?;
+    agents::install_claude_hooks(&path, &command)
+}
+
+#[tauri::command]
+fn remove_claude_hooks() -> Result<(), String> {
+    let path = agents::claude_settings_path().ok_or("error.claudeSettings|no home folder")?;
+    agents::remove_claude_hooks(&path)
+}
+
+#[tauri::command]
+fn install_claude_statusline(app: State<'_, App>) -> Result<(), String> {
+    let path = agents::claude_settings_path().ok_or("error.claudeSettings|no home folder")?;
+    let backup = app.lock().path.with_file_name("claude-statusline.json");
+    let command = agent_command(app.inner(), "statusline", "claude")?;
+    agents::install_claude_statusline(&path, &backup, &command)
+}
+
+#[tauri::command]
+fn remove_claude_statusline(app: State<'_, App>) -> Result<(), String> {
+    let path = agents::claude_settings_path().ok_or("error.claudeSettings|no home folder")?;
+    let backup = app.lock().path.with_file_name("claude-statusline.json");
+    agents::remove_claude_statusline(&path, &backup)
+}
+
+#[tauri::command]
+fn claude_integration() -> agents::ClaudeState {
+    match agents::claude_settings_path() {
+        Some(path) => agents::claude_state(&path),
+        None => agents::ClaudeState {
+            error: Some("error.claudeSettings|no home folder".into()),
+            ..Default::default()
+        },
+    }
+}
+
 /// OBS scene and audio source names, to fill the editor's lists.
 #[tauri::command(async)]
 fn obs_lists(app: State<'_, App>) -> Result<(Vec<String>, Vec<String>), String> {
@@ -367,6 +423,7 @@ fn export_config(app: State<'_, App>, path: PathBuf) -> Result<(), String> {
     // Passwords and preferences of this computer stay here.
     config.obs = None;
     config.home_assistant = None;
+    config.agents = None;
     config.language = None;
     config.deck = None;
     config.deck_names.clear();
@@ -484,6 +541,10 @@ fn darken(handle: &AppHandle) {
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|arg| arg == "--agent") {
+        std::process::exit(cli::run(&args[2..]));
+    }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             // `deckflux --quit` ends the running one, for installers and scripts.
@@ -517,6 +578,11 @@ fn main() {
             find_places,
             previews,
             media_sources,
+            install_claude_hooks,
+            remove_claude_hooks,
+            install_claude_statusline,
+            remove_claude_statusline,
+            claude_integration,
             obs_lists,
             export_config,
             read_export,
@@ -560,6 +626,7 @@ fn main() {
                 }
             };
             let language = config.language.clone();
+            let agents_config = config.agents.clone().unwrap_or_default();
             let first_run = !path.exists();
             let engine = Engine::new(config);
             let shared = Shared {
@@ -578,6 +645,7 @@ fn main() {
             let state = App(Arc::new(Mutex::new(shared)));
             app.manage(state.clone());
             runtime::start(app.handle().clone(), state);
+            agents::configure(agents_config.port, agents_config.token, agents_config.enabled);
 
             let open = MenuItem::with_id(app, "open", "", true, None::<&str>)?;
             let screen = MenuItem::with_id(app, "panel", "", true, None::<&str>)?;
