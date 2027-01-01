@@ -91,8 +91,8 @@ Checked by tests and on this computer, not yet by hand on the decks:
 - The dial strip display, acceleration and timer logic are covered by core tests and generated
   pictures; nobody has turned a physical knob on the AJAZZ yet. Turn slowly and fast, press to
   change modes, check the zone above each knob reads the mode, value and bar.
-- No OBS level meter subscription is active while no OBS meter/speaking key is visible; the CPU and
-  memory figures with live keys still need measuring after this change.
+- No OBS level meter subscription is active while no OBS meter/speaking key is visible; the tray
+  figures with live keys were measured after this change (see ARCHITECTURE.md).
 
 Now playing, checked on 2027-01-01 against the owner's paused Spotify through Windows media
 sessions: program name "Spotify" and its 128 px icon, title, artist, position and length (101963 of
@@ -147,5 +147,7 @@ spike) before its integration can be built.
 ## Also open
 
 - The editor is checked in a browser with a stand-in deck, not by clicking the program's own window.
-- The resource figures were taken before the tile styles; measure again.
+- The tray resource figures were measured again after integrations and dials on 2027-01-01: static
+  5 MB / 0.1%, live case 20 MB / 1.2% of one core (ten keys, a dial, OBS off). The window, on-screen
+  deck and editor rows still come from before those changes; measure them again.
 - Measure resource use on a slower computer (see [ARCHITECTURE.md](ARCHITECTURE.md#resource-use)).

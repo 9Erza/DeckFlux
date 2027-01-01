@@ -118,21 +118,30 @@ The core imports no Tauri, operating system or HID library.
 
 Measured on 2027-01-01 on Windows 11 with an AMD Ryzen 7 9800X3D (16 threads), both owned decks
 connected. Memory is the private working set of the application and its WebView2 processes; CPU is
-a share of **one core**, over 30 to 60 seconds after start-up had settled. The live case had ten
-tiles: two clocks and eight readings.
+a share of **one core**, over 30 seconds in the tray after start-up had settled.
+
+The tray rows were measured again after live integrations and dials landed. The static case had no
+keys configured. The live case had ten keys (clock with seconds, three monitor tiles, now playing
+for a paused Spotify session, two AI tool tiles, an OBS mute key with OBS off, timer, counter), one
+dial mode on the strip and a side-screen reading. The window, on-screen deck and editor rows were
+measured earlier the same day before those changes and were not repeated.
 
 | State | Memory | CPU |
 |-------|--------|-----|
-| In the tray, static keys | 3 MB | 0.2% |
-| In the tray, live tiles | 12 MB | 0.7% |
-| Window opened and closed again, live tiles | 15 MB | 0.5% |
-| On-screen deck, static keys | 84 MB | 0.7% |
-| On-screen deck, live tiles | 107 MB | 1.9% |
-| Editor open, static keys | 120 MB | 0.3 to 1.9% |
-| Editor open, live tiles | 140 MB | 2.0 to 2.9% |
+| In the tray, static keys | 5 MB | 0.1% |
+| In the tray, live tiles (ten keys, a dial, OBS off) | 20 MB | 1.2% |
+| Window opened and closed again, live tiles (earlier) | 15 MB | 0.5% |
+| On-screen deck, static keys (earlier) | 84 MB | 0.7% |
+| On-screen deck, live tiles (earlier) | 107 MB | 1.9% |
+| Editor open, static keys (earlier) | 120 MB | 0.3 to 1.9% |
+| Editor open, live tiles (earlier) | 140 MB | 2.0 to 2.9% |
 
 Almost all memory with a window open belongs to WebView2, which is why closing a window destroys
 it. The numbers have not been taken on a slower computer, where the same work costs a larger share.
+Live handling adds threads only while a key asks for it (OBS, media) and caps live redraws at ten a
+second, so the tray with the live case stays under the 2% target on this computer; an OBS session
+with a high-rate meter shown and a scrolling title on several keys has not been measured on a slow
+machine.
 
 ## Where things are
 
