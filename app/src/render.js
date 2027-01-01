@@ -14,6 +14,8 @@ export async function renderImage(binding, [width, height]) {
     source ? t(`short.${source}`)
     : action?.id === "weather" ? action.params.city
     : action?.id === "status" ? action.params.url.replace(/^https?:\/\/(www\.)?/, "").split("/")[0]
+    // The tape alone does not say what the key does.
+    : action?.id === "obs" && action.params.command === "save_replay" ? t("command.obs.save_replay")
     : undefined;
   const label = binding.label ?? (about || undefined);
   const style = binding.style ?? {};
@@ -42,7 +44,7 @@ export async function renderImage(binding, [width, height]) {
   const scaleText = { small: 0.8, large: 1.3 }[style.size] ?? 1;
   // Under a live value the caption stays small and on one line.
   const caption = !icon && isTile(action);
-  let font = Math.round(height * (caption ? 0.15 : icon ? 0.17 : 0.24) * scaleText);
+  let font = Math.round(height * (caption ? 0.15 : icon === "lucide:replay" ? 0.14 : icon ? 0.17 : 0.24) * scaleText);
   const family = { heavy: "Impact", mono: "Consolas, Menlo", serif: "Times New Roman" }[style.font] ?? "system-ui";
   const setFont = () => (g.font = `600 ${font}px ${family}, sans-serif`);
   setFont();
@@ -67,7 +69,7 @@ export async function renderImage(binding, [width, height]) {
     } else {
       const space = lines.length && position !== "middle" ? height - textHeight - (position === "bottom" ? foot : margin) : height;
       // Our own full-colour drawings may be bigger than a line icon.
-      const fraction = icon === "lucide:cup" || icon === "lucide:replay" ? 0.8 : builtIn ? 0.62 : 0.86;
+      const fraction = icon === "lucide:cup" ? 0.8 : icon === "lucide:replay" ? 0.95 : builtIn ? 0.62 : 0.86;
       const box = Math.min(width, space) * fraction;
       const scale = box / Math.max(image.width, image.height);
       const w = image.width * scale;
