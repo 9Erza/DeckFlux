@@ -75,12 +75,43 @@ After alpha.2, to check:
    never happened; only the time limit behind it is tested.
 5. A countdown with a sound file plays it when the time is up, also from another page.
 
+## Live integrations and dials, 2027-01-01
+
+Checked by tests and on this computer, not yet by hand on the decks:
+
+- The OBS session was tested against a stand-in server (events, mute, meters, no blocking). The real
+  OBS on this computer has its WebSocket server off (port 4455 not listening), so nothing has been
+  checked against OBS itself. To check: in OBS open Tools -> WebSocket Server Settings, enable it
+  (port 4455), copy the password into DeckFlux settings (Integrations -> OBS server password), then
+  put an OBS key and an OBS level key on a page and change mute/scene/recording in OBS.
+- Dial functions checked on this computer with a momentary change that was put back: system volume
+  (one step up or down and restored), monitor brightness on the primary monitor through DDC/CI
+  (50% -> 55% -> 50%), and seeking paused Spotify (one step forward and back). The microphone gain
+  and the other sound/OBS/media functions compile and share those paths but were not tried live.
+- The dial strip display, acceleration and timer logic are covered by core tests and generated
+  pictures; nobody has turned a physical knob on the AJAZZ yet. Turn slowly and fast, press to
+  change modes, check the zone above each knob reads the mode, value and bar.
+- No OBS level meter subscription is active while no OBS meter/speaking key is visible; the CPU and
+  memory figures with live keys still need measuring after this change.
+
+OBS setup still needed from the owner: enable the WebSocket server in OBS and enter its password in
+DeckFlux settings. Discord still needs an application created in the Discord Developer Portal (and
+the `rpc`/voice scopes verified with a spike) before its integration can be built. Spotify Web API
+needs each user's own client ID (Premium, development mode); now playing without an account works
+through Windows media sessions.
+
 ## Known limits
 
 - Long text is pasted through the clipboard, which comes back as plain text.
 - The FHOU deck cannot be held.
 - One deck of each model at a time.
 - Sound, program following, locking and idle detection are Windows only (see [MACOS.md](MACOS.md)).
+- Dial functions for Spotify (volume, seek) and Discord (input/output volumes) are not built yet.
+- Monitor brightness uses the primary monitor only and works only where DDC/CI does.
+- The OBS meter subscription sends high-rate events while a meter or speaking ring is shown; CPU
+  with such a key on a deck has not been measured yet.
+- Dials are displayed on the strip zones of the deck that has four knobs; the strip-wide widgets
+  (now playing bar, VU meter, status) are not built yet.
 
 ## Also check
 

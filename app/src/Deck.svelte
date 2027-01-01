@@ -9,6 +9,13 @@
   const range = (n) => Array.from({ length: n }, (_, i) => i);
   let over = $state("");
 
+  /** A knob with a dial on any of its three controls is one unit. */
+  function dialControl(i) {
+    return [`knob-press:${i}`, `knob-left:${i}`, `knob-right:${i}`].find(
+      (c) => controls[c]?.action?.id === "dial",
+    );
+  }
+
   function describe(control) {
     const b = controls[control];
     return b?.label || summary(b?.action, profiles) || t("deck.empty");
@@ -121,17 +128,22 @@
   {#if layout.knobs}
     <div class="knobs">
       {#each range(layout.knobs) as i (i)}
+        {@const dial = dialControl(i)}
         <div class="knob">
           <button
             class="dial"
-            class:selected={selected.startsWith("knob-") && selected.endsWith(`:${i}`)}
+            class:selected={dial ? selected === dial : selected.startsWith("knob-") && selected.endsWith(`:${i}`)}
             class:pressed={["left", "press", "right"].some((k) => pressed.includes(`knob-${k}:${i}`))}
             aria-label={t("deck.knob", { n: i + 1 })}
-            onclick={() => onselect(`knob-press:${i}`)}
+            onclick={() => onselect(dial ?? `knob-press:${i}`)}
           ></button>
-          {@render chip(`knob-left:${i}`, "↺")}
-          {@render chip(`knob-press:${i}`, "⤓")}
-          {@render chip(`knob-right:${i}`, "↻")}
+          {#if dial}
+            {@render chip(dial, "◉")}
+          {:else}
+            {@render chip(`knob-left:${i}`, "↺")}
+            {@render chip(`knob-press:${i}`, "⤓")}
+            {@render chip(`knob-right:${i}`, "↻")}
+          {/if}
         </div>
       {/each}
     </div>

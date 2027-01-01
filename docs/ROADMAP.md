@@ -4,6 +4,10 @@ What the owner asked for on 2027-01-01, in the order to build it. Each stage end
 passing CI. Update this file as stages land; move finished items to [STATUS.md](STATUS.md) or the
 [changelog](../CHANGELOG.md).
 
+Landed on 2027-01-01: the live-state foundation and OBS session (stage 0), and dials with modes
+(stage 1). Still open in stage 1: strip widgets across several zones and pages of widgets, and the
+Spotify and Discord dial functions which wait for stages 4 and 5.
+
 A stage is done when its acceptance points are checked for real (on the running program, the
 real device or the real application), or listed in STATUS.md as not yet checked and why.
 

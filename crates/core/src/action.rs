@@ -161,6 +161,28 @@ pub enum Action {
         command: Obs,
         #[serde(default)]
         name: String,
+        /// Show a speaking ring while `name` is heard (microphone keys).
+        #[serde(default)]
+        speak: bool,
+    },
+    /// A knob used as one unit: turning changes the current mode, pressing runs
+    /// `press` or steps to the next mode. Its strip zone shows the mode.
+    Dial {
+        modes: Vec<DialMode>,
+        /// An action run on press; without one, pressing steps to the next mode.
+        #[serde(default)]
+        press: Option<ActionRef>,
+    },
+    /// A turn of a dial, made by the engine; never stored in the configuration.
+    DialTurn {
+        dial: String,
+        mode: DialMode,
+        /// Signed number of steps, with acceleration already applied.
+        steps: i32,
+    },
+    /// Moves a mixer dial to the next program playing sound.
+    DialMixerNext {
+        dial: String,
     },
     /// Plays a sound file, on the named output or the default one. With no
     /// file it stops every sound.
@@ -279,10 +301,114 @@ pub enum Obs {
     Mute,
     VirtualCamera,
     SaveReplay,
+    /// Starts or stops the replay buffer.
+    Replay,
+    /// A live level meter of the input `name`.
+    Level,
     PauseRecording,
     StudioTransition,
     /// Shows or hides the source `name` in the current scene.
     Source,
+}
+
+/// One function a dial can do. `None` in a sentence stands for no acceleration.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct DialMode {
+    #[serde(flatten)]
+    pub function: DialFunction,
+    /// How much one turn moves: percent, seconds, minutes or lines; zero picks the default.
+    #[serde(default)]
+    pub step: u32,
+    /// Turn faster to move further.
+    #[serde(default = "default_true")]
+    pub accel: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl DialMode {
+    /// The amount one turn changes, in the function's own unit.
+    pub fn step(&self) -> u32 {
+        if self.step > 0 {
+            return self.step;
+        }
+        match self.function {
+            DialFunction::Volume => 2,
+            DialFunction::AppVolume { .. }
+            | DialFunction::ActiveVolume
+            | DialFunction::Mixer
+            | DialFunction::MicGain
+            | DialFunction::ObsVolume { .. } => 5,
+            DialFunction::Seek => 5,
+            DialFunction::Scroll => 3,
+            DialFunction::Brightness | DialFunction::MonitorBrightness => 5,
+            _ => 1,
+        }
+    }
+}
+
+/// What a dial does.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(tag = "function", rename_all = "snake_case")]
+pub enum DialFunction {
+    /// Volume of the default sound output.
+    Volume,
+    /// Volume of one program, by file name.
+    AppVolume { program: String },
+    /// Volume of the program in front.
+    ActiveVolume,
+    /// Volume of one of the programs playing sound; pressing picks the next one.
+    Mixer,
+    /// Gain of the microphone.
+    MicGain,
+    /// Position of the track playing now, in seconds.
+    Seek,
+    /// The previous or next track.
+    Track,
+    /// Volume of an OBS audio source.
+    ObsVolume { input: String },
+    /// Steps through the scenes of OBS.
+    ObsScene,
+    /// Minutes of a countdown; pressing starts and pauses it.
+    Timer,
+    /// Zooms in or out with Ctrl and the wheel.
+    Zoom,
+    /// Scrolls the window in front.
+    Scroll,
+    /// Undo and redo (Ctrl+Z and Ctrl+Y).
+    History,
+    /// Brightness of the deck.
+    Brightness,
+    /// Brightness of the monitor, where its driver allows it.
+    MonitorBrightness,
+    /// Any two shortcuts, left and right.
+    Shortcuts { left: Vec<String>, right: Vec<String> },
+}
+
+impl DialFunction {
+    /// A short name, also the interface text key suffix.
+    pub fn key(&self) -> &'static str {
+        match self {
+            Self::Volume => "volume",
+            Self::AppVolume { .. } => "app_volume",
+            Self::ActiveVolume => "active_volume",
+            Self::Mixer => "mixer",
+            Self::MicGain => "mic_gain",
+            Self::Seek => "seek",
+            Self::Track => "track",
+            Self::ObsVolume { .. } => "obs_volume",
+            Self::ObsScene => "obs_scene",
+            Self::Timer => "timer",
+            Self::Zoom => "zoom",
+            Self::Scroll => "scroll",
+            Self::History => "history",
+            Self::Brightness => "brightness",
+            Self::MonitorBrightness => "monitor_brightness",
+            Self::Shortcuts { .. } => "shortcuts",
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]

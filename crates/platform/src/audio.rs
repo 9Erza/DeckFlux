@@ -65,10 +65,10 @@ pub fn microphone_muted() -> Result<bool, ExecuteError> {
 
 pub fn program_muted(program: &str) -> Result<bool, ExecuteError> {
     let wanted = program.to_lowercase();
-    let found = sessions()?.into_iter().find(|(name, _)| *name == wanted);
+    let found = sessions()?.into_iter().find(|s| s.name == wanted);
     // SAFETY: a COM call on an interface we own.
     Ok(match found {
-        Some((_, volume)) => unsafe { volume.GetMute()?.as_bool() },
+        Some(session) => unsafe { session.volume.GetMute()?.as_bool() },
         None => false,
     })
 }
@@ -87,14 +87,114 @@ pub fn output_level() -> Result<(u8, bool), ExecuteError> {
 /// The same for one program, if it is playing sound.
 pub fn program_level(program: &str) -> Result<Option<(u8, bool)>, ExecuteError> {
     let wanted = program.to_lowercase();
-    let Some((_, volume)) = sessions()?.into_iter().find(|(name, _)| *name == wanted) else {
+    let Some(session) = sessions()?.into_iter().find(|s| s.name == wanted) else {
         return Ok(None);
     };
     // SAFETY: COM calls on an interface we own.
     unsafe {
-        let level = volume.GetMasterVolume()?;
-        Ok(Some(((level * 100.0).round() as u8, volume.GetMute()?.as_bool())))
+        let level = session.volume.GetMasterVolume()?;
+        Ok(Some(((level * 100.0).round() as u8, session.volume.GetMute()?.as_bool())))
     }
+}
+
+/// The default output's volume control.
+fn output_volume() -> Result<IAudioEndpointVolume, ExecuteError> {
+    // SAFETY: COM calls on interfaces we own.
+    unsafe {
+        let device = enumerator()?.GetDefaultAudioEndpoint(eRender, eConsole)?;
+        Ok(device.Activate(CLSCTX_ALL, None)?)
+    }
+}
+
+/// The default microphone's gain control.
+fn input_volume() -> Result<IAudioEndpointVolume, ExecuteError> {
+    // SAFETY: COM calls on interfaces we own.
+    unsafe {
+        let device = enumerator()?.GetDefaultAudioEndpoint(eCapture, eConsole)?;
+        Ok(device.Activate(CLSCTX_ALL, None)?)
+    }
+}
+
+/// Changes the default output's volume by `delta`, where 1 is the whole scale.
+pub fn adjust_output(delta: f32) -> Result<(), ExecuteError> {
+    // SAFETY: COM calls on an interface we own; a null event context is allowed.
+    unsafe {
+        let volume = output_volume()?;
+        let level = volume.GetMasterVolumeLevelScalar()?;
+        volume.SetMasterVolumeLevelScalar((level + delta).clamp(0.0, 1.0), std::ptr::null())?;
+    }
+    Ok(())
+}
+
+/// The microphone's gain in percent and whether it is muted.
+pub fn input_level() -> Result<(u8, bool), ExecuteError> {
+    // SAFETY: COM calls on an interface we own.
+    unsafe {
+        let volume = input_volume()?;
+        let level = volume.GetMasterVolumeLevelScalar()?;
+        Ok(((level * 100.0).round() as u8, volume.GetMute()?.as_bool()))
+    }
+}
+
+/// Changes the microphone's gain by `delta`, never touching its mute state.
+pub fn adjust_input(delta: f32) -> Result<(), ExecuteError> {
+    // SAFETY: COM calls on an interface we own; a null event context is allowed.
+    unsafe {
+        let volume = input_volume()?;
+        let level = volume.GetMasterVolumeLevelScalar()?;
+        volume.SetMasterVolumeLevelScalar((level + delta).clamp(0.0, 1.0), std::ptr::null())?;
+    }
+    Ok(())
+}
+
+/// Changes the volume of every sound session of `program`.
+pub fn adjust_program(program: &str, delta: f32) -> Result<(), ExecuteError> {
+    let wanted = program.to_lowercase();
+    let all = sessions()?;
+    let found: Vec<_> = all.iter().filter(|s| s.name == wanted).collect();
+    if found.is_empty() {
+        return Err(format!("error.notPlaying|{program}").into());
+    }
+    // SAFETY: COM calls on interfaces we own; a null event context is allowed.
+    unsafe {
+        for session in found {
+            let level = session.volume.GetMasterVolume()?;
+            session.volume.SetMasterVolume((level + delta).clamp(0.0, 1.0), std::ptr::null())?;
+        }
+    }
+    Ok(())
+}
+
+/// A program that is playing sound, for the mixer dial.
+#[derive(Clone, Debug)]
+pub struct SoundProgram {
+    pub name: String,
+    pub path: String,
+    pub volume: u8,
+    pub muted: bool,
+}
+
+/// Programs that are playing sound right now, by name.
+pub fn sound_programs() -> Result<Vec<SoundProgram>, ExecuteError> {
+    let mut out: Vec<SoundProgram> = Vec::new();
+    for session in sessions()? {
+        if out.iter().any(|p| p.name == session.name) {
+            continue;
+        }
+        // SAFETY: COM calls on interfaces we own.
+        unsafe {
+            let level = session.volume.GetMasterVolume()?;
+            let muted = session.volume.GetMute()?.as_bool();
+            out.push(SoundProgram {
+                name: session.name.clone(),
+                path: session.path.clone(),
+                volume: (level * 100.0).round() as u8,
+                muted,
+            });
+        }
+    }
+    out.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(out)
 }
 
 /// Mutes or unmutes every microphone, so no program keeps listening on another one.
@@ -119,8 +219,16 @@ pub fn microphone(command: Microphone) -> Result<(), ExecuteError> {
     Ok(())
 }
 
+struct Session {
+    /// The file name of the program, lower case.
+    name: String,
+    /// The full path of the program, to read its icon.
+    path: String,
+    volume: ISimpleAudioVolume,
+}
+
 /// The programs that currently have a sound session, with their volume controls.
-fn sessions() -> Result<Vec<(String, ISimpleAudioVolume)>, ExecuteError> {
+fn sessions() -> Result<Vec<Session>, ExecuteError> {
     let mut out = Vec::new();
     for device in active(eRender)? {
         // SAFETY: COM calls on interfaces we own, indices within the count.
@@ -130,8 +238,9 @@ fn sessions() -> Result<Vec<(String, ISimpleAudioVolume)>, ExecuteError> {
             for i in 0..sessions.GetCount()? {
                 let control = sessions.GetSession(i)?;
                 let process = control.cast::<IAudioSessionControl2>()?.GetProcessId()?;
-                if let Some(name) = process_name(process) {
-                    out.push((name, control.cast()?));
+                if let Some(path) = process_path(process) {
+                    let name = path.rsplit('\\').next().unwrap_or(&path).to_lowercase();
+                    out.push(Session { name, path, volume: control.cast()? });
                 }
             }
         }
@@ -139,8 +248,8 @@ fn sessions() -> Result<Vec<(String, ISimpleAudioVolume)>, ExecuteError> {
     Ok(out)
 }
 
-/// The file name of a running program, for example `spotify.exe`.
-pub(crate) fn process_name(id: u32) -> Option<String> {
+/// The full path of a running program.
+pub(crate) fn process_path(id: u32) -> Option<String> {
     let mut buffer = [0u16; 1024];
     let mut length = buffer.len() as u32;
     // SAFETY: the buffer outlives the call and `length` is its size; the handle
@@ -156,13 +265,17 @@ pub(crate) fn process_name(id: u32) -> Option<String> {
         let _ = CloseHandle(process);
         result.ok()?;
     }
-    let path = String::from_utf16_lossy(&buffer[..length as usize]);
-    path.rsplit('\\').next().map(str::to_lowercase)
+    Some(String::from_utf16_lossy(&buffer[..length as usize]))
+}
+
+/// The file name of a running program, for example `spotify.exe`.
+pub(crate) fn process_name(id: u32) -> Option<String> {
+    process_path(id).and_then(|path| path.rsplit('\\').next().map(str::to_lowercase))
 }
 
 /// Programs whose volume can be changed right now.
 pub fn programs() -> Result<Vec<String>, ExecuteError> {
-    let mut names: Vec<String> = sessions()?.into_iter().map(|(name, _)| name).collect();
+    let mut names: Vec<String> = sessions()?.into_iter().map(|s| s.name).collect();
     names.sort();
     names.dedup();
     Ok(names)
@@ -170,21 +283,24 @@ pub fn programs() -> Result<Vec<String>, ExecuteError> {
 
 pub fn program_volume(program: &str, command: Volume) -> Result<(), ExecuteError> {
     let wanted = program.to_lowercase();
-    let found: Vec<_> = sessions()?.into_iter().filter(|(name, _)| *name == wanted).collect();
+    let all = sessions()?;
+    let found: Vec<_> = all.iter().filter(|s| s.name == wanted).collect();
     if found.is_empty() {
         return Err(format!("error.notPlaying|{program}").into());
     }
     // SAFETY: COM calls on interfaces we own; a null event context is allowed.
     unsafe {
         // A program may have several sessions; keep them together.
-        let mute = !found[0].1.GetMute()?.as_bool();
-        let level = found[0].1.GetMasterVolume()?;
-        for (_, volume) in &found {
+        let mute = !found[0].volume.GetMute()?.as_bool();
+        let level = found[0].volume.GetMasterVolume()?;
+        for session in &found {
             match command {
-                Volume::Mute => volume.SetMute(mute, std::ptr::null())?,
-                Volume::Up => volume.SetMasterVolume((level + STEP).min(1.0), std::ptr::null())?,
+                Volume::Mute => session.volume.SetMute(mute, std::ptr::null())?,
+                Volume::Up => {
+                    session.volume.SetMasterVolume((level + STEP).min(1.0), std::ptr::null())?
+                }
                 Volume::Down => {
-                    volume.SetMasterVolume((level - STEP).max(0.0), std::ptr::null())?
+                    session.volume.SetMasterVolume((level - STEP).max(0.0), std::ptr::null())?
                 }
             }
         }

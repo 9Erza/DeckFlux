@@ -5,7 +5,10 @@ use std::{
 
 use serde_json::json;
 
-use crate::{Action, ActionRef, Config, Control, Controls, Gauge, Profile, ROOT_FOLDER, Stat};
+use crate::{
+    Action, ActionRef, Config, Control, Controls, DialFunction, DialMode, Gauge, Profile,
+    ROOT_FOLDER, Stat,
+};
 
 /// How long a key has to be held for its second action.
 const LONG_PRESS: Duration = Duration::from_millis(500);
@@ -49,6 +52,44 @@ pub enum Tile {
 enum Stopwatch {
     Running(Instant),
     Stopped(Duration),
+}
+
+/// What a dial shows and does right now.
+#[derive(Clone, Debug, PartialEq)]
+pub struct DialView {
+    pub mode: DialMode,
+    /// The open mode, from zero.
+    pub index: usize,
+    pub count: usize,
+    /// Names the dial across profiles and folders, for the platform's own state.
+    pub key: String,
+    /// Set while the mode is a timer.
+    pub timer: Option<DialTimer>,
+}
+
+/// A dial timer's state to show.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DialTimer {
+    /// Time left, or the preset while it is not running.
+    pub left: Duration,
+    /// The whole preset.
+    pub total: Duration,
+    pub running: bool,
+    pub done: bool,
+}
+
+#[derive(Clone, Copy)]
+struct DialTimerState {
+    minutes: u32,
+    /// Time left while paused; `None` is the whole preset.
+    left: Option<Duration>,
+    started: Option<Instant>,
+}
+
+impl DialTimerState {
+    fn new() -> Self {
+        Self { minutes: 5, left: None, started: None }
+    }
 }
 
 /// A key that is down and still waiting to become a press or a hold.
@@ -95,6 +136,12 @@ pub struct Engine {
     counts: HashMap<String, u32>,
     /// Sounds that running countdowns still owe, by button.
     alarms: HashMap<String, Alarm>,
+    /// The open mode of each dial.
+    dial_modes: HashMap<String, usize>,
+    /// When each dial was last turned, for acceleration.
+    last_turn: HashMap<String, Instant>,
+    /// Countdowns of dials set to the timer function.
+    dial_timers: HashMap<String, DialTimerState>,
 }
 
 struct Alarm {
@@ -116,6 +163,9 @@ impl Engine {
             timers: HashMap::new(),
             counts: HashMap::new(),
             alarms: HashMap::new(),
+            dial_modes: HashMap::new(),
+            last_turn: HashMap::new(),
+            dial_timers: HashMap::new(),
         }
     }
 
@@ -273,9 +323,161 @@ impl Engine {
         format!("{}/{folder}/{control}", self.config.active_profile)
     }
 
+    fn dial_action(&self, knob: u8) -> Option<Action> {
+        let controls = self.visible()?;
+        [Control::KnobPress(knob), Control::KnobLeft(knob), Control::KnobRight(knob)]
+            .into_iter()
+            .find_map(|control| {
+                let action = controls.get(&control)?.action.as_ref()?.resolve()?;
+                matches!(action, Action::Dial { .. }).then_some(action)
+            })
+    }
+
+    fn dial_key(&self, knob: u8) -> String {
+        let folder = self.view.folders.last().map_or(ROOT_FOLDER, String::as_str);
+        format!("{}/{folder}/dial:{knob}", self.config.active_profile)
+    }
+
+    /// The dial on a knob, if one is assigned, with its open mode.
+    pub fn dial(&self, knob: u8, now: Instant) -> Option<DialView> {
+        let Some(Action::Dial { modes, .. }) = self.dial_action(knob) else { return None };
+        if modes.is_empty() {
+            return None;
+        }
+        let key = self.dial_key(knob);
+        let index = self.dial_modes.get(&key).copied().unwrap_or(0) % modes.len();
+        let mode = modes[index].clone();
+        let timer =
+            matches!(mode.function, DialFunction::Timer).then(|| self.dial_timer(&key, now));
+        Some(DialView { mode, index, count: modes.len(), key, timer })
+    }
+
+    fn dial_timer(&self, key: &str, now: Instant) -> DialTimer {
+        let Some(state) = self.dial_timers.get(key) else {
+            let total = Duration::from_secs(5 * 60);
+            return DialTimer { left: total, total, running: false, done: false };
+        };
+        let total = Duration::from_secs(u64::from(state.minutes) * 60);
+        match state.started {
+            Some(started) => {
+                let left = state
+                    .left
+                    .unwrap_or(total)
+                    .saturating_sub(now.saturating_duration_since(started));
+                DialTimer { left, total, running: true, done: left.is_zero() }
+            }
+            None => {
+                DialTimer { left: state.left.unwrap_or(total), total, running: false, done: false }
+            }
+        }
+    }
+
+    fn toggle_dial_timer(&mut self, key: &str, now: Instant) {
+        let state = self.dial_timers.entry(key.to_string()).or_insert_with(DialTimerState::new);
+        let total = Duration::from_secs(u64::from(state.minutes) * 60);
+        match state.started {
+            Some(started) => {
+                let left = state
+                    .left
+                    .unwrap_or(total)
+                    .saturating_sub(now.saturating_duration_since(started));
+                state.started = None;
+                // A finished countdown goes back to its preset.
+                state.left = (!left.is_zero()).then_some(left);
+            }
+            None => {
+                let left = state.left.unwrap_or(total);
+                if left.is_zero() {
+                    state.left = None;
+                } else {
+                    state.started = Some(now);
+                }
+            }
+        }
+    }
+
+    fn dial_input(&mut self, control: Control, knob: u8, action: Action, now: Instant) -> Actions {
+        let Action::Dial { modes, press } = action else { return Vec::new() };
+        if modes.is_empty() {
+            return Vec::new();
+        }
+        let key = self.dial_key(knob);
+        let current = self.dial_modes.get(&key).copied().unwrap_or(0) % modes.len();
+        let mode = &modes[current];
+        match control {
+            Control::KnobLeft(_) | Control::KnobRight(_) => {
+                let direction: i32 = if matches!(control, Control::KnobLeft(_)) { -1 } else { 1 };
+                let multiplier = if mode.accel {
+                    match self.last_turn.get(&key).map(|last| now.saturating_duration_since(*last))
+                    {
+                        Some(gap) if gap <= Duration::from_millis(45) => 4,
+                        Some(gap) if gap <= Duration::from_millis(120) => 2,
+                        _ => 1,
+                    }
+                } else {
+                    1
+                };
+                self.last_turn.insert(key.clone(), now);
+                match &mode.function {
+                    DialFunction::Timer => {
+                        let state = self.dial_timers.entry(key).or_insert_with(DialTimerState::new);
+                        if state.started.is_none() {
+                            let minutes =
+                                state.minutes as i32 + direction * multiplier * mode.step() as i32;
+                            state.minutes = minutes.clamp(1, 180) as u32;
+                            state.left = None;
+                        }
+                        Vec::new()
+                    }
+                    DialFunction::Brightness => {
+                        let delta = direction * multiplier * mode.step() as i32;
+                        let next = i16::from(self.config.brightness) + delta as i16;
+                        self.config.brightness = next.clamp(5, 100) as u8;
+                        Vec::new()
+                    }
+                    _ => vec![(
+                        0,
+                        Action::DialTurn {
+                            dial: key,
+                            mode: mode.clone(),
+                            steps: direction * multiplier,
+                        },
+                    )],
+                }
+            }
+            Control::KnobPress(_) => {
+                if let Some(press) = press {
+                    return self.run(control, Some(press));
+                }
+                if modes.len() > 1 {
+                    self.dial_modes.insert(key, (current + 1) % modes.len());
+                    return Vec::new();
+                }
+                match &mode.function {
+                    DialFunction::Timer => self.toggle_dial_timer(&key, now),
+                    DialFunction::Mixer => {
+                        return vec![(0, Action::DialMixerNext { dial: key })];
+                    }
+                    _ => {}
+                }
+                Vec::new()
+            }
+            _ => Vec::new(),
+        }
+    }
+
     /// Handles a key going down or up. A key with a hold action runs on release,
     /// or from [`Engine::tick`] once it has been held long enough.
     pub fn input(&mut self, control: Control, pressed: bool, now: Instant) -> Actions {
+        if let Control::KnobLeft(knob) | Control::KnobRight(knob) | Control::KnobPress(knob) =
+            control
+            && let Some(action) = self.dial_action(knob)
+        {
+            if !pressed {
+                return Vec::new();
+            }
+            return self.dial_input(control, knob, action, now);
+        }
         if pressed && matches!(self.tile(control, now), Some(Tile::Timer { .. })) {
             let button = self.button(control);
             match self.timers.remove(&button) {
