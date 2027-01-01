@@ -6,11 +6,21 @@ mod feeds;
 #[cfg(windows)]
 mod gpu;
 mod home;
+#[cfg(windows)]
+mod icon;
 mod obs;
 mod paste;
 mod plugin;
 mod sensors;
 pub use feeds::{command_output, json_value, url_status, weather};
+#[cfg(windows)]
+pub use icon::file_icon;
+
+// shortcut: no program icons outside Windows, add them with macOS support.
+#[cfg(not(windows))]
+pub fn file_icon(_: &str) -> Option<(u32, u32, Vec<u8>)> {
+    None
+}
 pub use plugin::{Plugin, plugins, run_plugin};
 pub use sensors::{battery, cpu_temperature, disk_free, disk_used, memory, uptime};
 mod sound;

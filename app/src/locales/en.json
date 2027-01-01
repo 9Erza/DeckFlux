@@ -386,5 +386,7 @@
   "fields.unit": "Unit after the value",
   "fields.every": "Refresh every (seconds)",
   "fields.commandHint": "Runs by itself while the key is visible and shows the first lines it prints.",
-  "fields.rest": "Break after it (minutes, 0 = none)"
+  "fields.rest": "Break after it (minutes, 0 = none)",
+  "app.profileDeck": "Follow these programs on",
+  "app.allDecks": "All decks"
 }

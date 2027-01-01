@@ -386,5 +386,7 @@
   "fields.unit": "Jednostka po wartości",
   "fields.every": "Odświeżaj co (sekundy)",
   "fields.commandHint": "Uruchamia się sam, gdy klawisz jest widoczny, i pokazuje pierwsze wypisane linie.",
-  "fields.rest": "Przerwa po nim (minuty, 0 = brak)"
+  "fields.rest": "Przerwa po nim (minuty, 0 = brak)",
+  "app.profileDeck": "Podążaj za programami na",
+  "app.allDecks": "Wszystkich deckach"
 }

@@ -764,6 +764,20 @@
               {app} ✕
             </button>
           {/each}
+          {#if decks.length > 1 && profile.apps?.length}
+            <label>
+              {t("app.profileDeck")}
+              <select
+                value={profile.deck ?? ""}
+                onchange={(e) => edit((_, p) => (p.deck = e.target.value || undefined))}
+              >
+                <option value="">{t("app.allDecks")}</option>
+                {#each decks as d (d.id)}
+                  <option value={d.id}>{deckName(d)}</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
           <button onclick={() => addProfile()}>{t("app.newProfile")}</button>
           <button onclick={() => addProfile(profile)}>{t("app.duplicateProfile")}</button>
           <button disabled={Object.keys(config.profiles).length < 2} onclick={deleteProfile}>

@@ -49,6 +49,9 @@ pub struct Profile {
     /// Programs, by file name, that bring this profile up when they are in front.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub apps: Vec<String>,
+    /// The only deck that follows `apps`, by id; none means every deck.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deck: Option<String>,
     /// Folders that are further pages after the first, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pages: Vec<String>,
@@ -123,6 +126,7 @@ impl Default for Config {
         let profile = Profile {
             name: "Default".into(),
             apps: Vec::new(),
+            deck: None,
             pages: Vec::new(),
             folders: BTreeMap::from([(ROOT_FOLDER.into(), starter_controls())]),
         };

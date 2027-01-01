@@ -231,6 +231,9 @@
       {folders}
       onchange={(a) => onupdate({ [slot]: a })}
       onnewfolder={when === "press" ? onnewfolder : undefined}
+      onicon={hasScreen && when === "press"
+        ? (a, icon) => onupdate(binding.icon ? { action: a } : { action: a, icon })
+        : undefined}
       onpreset={displayOnly ? undefined : ({ title, icon, action: a }) =>
         onupdate(
           when === "press"

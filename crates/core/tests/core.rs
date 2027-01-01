@@ -160,6 +160,21 @@ fn a_program_brings_up_its_profile_and_leaving_it_goes_back() {
 }
 
 #[test]
+fn a_profile_can_follow_programs_on_one_deck_only() {
+    let mut config = Config::default();
+    let mut game = config.profiles["default"].clone();
+    game.apps = vec!["game.exe".into()];
+    game.deck = Some("big".into());
+    config.profiles.insert("game".into(), game);
+    let mut engine = Engine::new(config);
+
+    engine.select_deck("small");
+    assert!(!engine.focus("game.exe"));
+    engine.select_deck("big");
+    assert!(engine.focus("game.exe"));
+}
+
+#[test]
 fn a_timer_key_starts_stops_and_resets_a_countdown() {
     let mut config = Config::default();
     let root = config.profiles.get_mut("default").unwrap().folders.get_mut(ROOT_FOLDER).unwrap();

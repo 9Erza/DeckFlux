@@ -7,7 +7,7 @@
   import ActionFields from "./ActionFields.svelte";
   import Icon from "./Icon.svelte";
 
-  let { action, profiles, folders, onchange, onnewfolder, onpreset, nested = false, only } = $props();
+  let { action, profiles, folders, onchange, onnewfolder, onpreset, onicon, nested = false, only } = $props();
 
   const GROUPS = {
     basics: ["hotkey", "text", "media", "run", "open", "close_program"],
@@ -75,9 +75,19 @@
     onchange({ ...action, params: { ...action.params, [name]: value } });
   }
 
+  /** A chosen program brings its own picture to an undecorated key. */
+  async function setProgram(program) {
+    const icon = onicon && program ? await invoke("program_icon", { path: program }) : null;
+    const next = { ...action, params: { ...action.params, program } };
+    if (icon) onicon(next, icon);
+    else onchange(next);
+  }
+
   async function browse(name) {
     const path = await open({ multiple: false, directory: false });
-    if (path) set(name, path);
+    if (!path) return;
+    if (action.id === "run") await setProgram(path);
+    else set(name, path);
   }
 
   function swapSteps(i, j) {
@@ -191,7 +201,7 @@
     <input
       placeholder="notepad.exe"
       value={action.params.program}
-      onchange={(e) => set("program", e.target.value.replace(/^"(.*)"$/, "$1"))}
+      onchange={(e) => setProgram(e.target.value.replace(/^"(.*)"$/, "$1"))}
     />
   </label>
   <button class="browse" onclick={() => browse("program")}>{t("fields.browse")}</button>

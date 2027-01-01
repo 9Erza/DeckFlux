@@ -14,6 +14,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
 };
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use deckflux_core::{Config, Engine};
 use serde::Serialize;
 use tauri::{
@@ -40,6 +41,8 @@ pub struct Shared {
     pub decks: BTreeMap<&'static str, DeckInfo>,
     /// The live screens as pictures, by deck and button, for the window.
     pub values: BTreeMap<&'static str, BTreeMap<String, String>>,
+    /// Set on the way out, so the decks are darkened first.
+    pub quitting: bool,
     /// Raised when the decks have to be redrawn.
     pub revision: u64,
     pub path: PathBuf,
@@ -174,6 +177,16 @@ fn open_programs() -> Vec<String> {
     deckflux_platform::open_programs()
 }
 
+/// A program's own icon as a picture for its key, if the file has one.
+#[tauri::command(async)]
+fn program_icon(path: String) -> Option<String> {
+    let (width, height, pixels) = deckflux_platform::file_icon(&path)?;
+    let picture = image::RgbaImage::from_raw(width, height, pixels)?;
+    let mut png = std::io::Cursor::new(Vec::new());
+    picture.write_to(&mut png, image::ImageFormat::Png).ok()?;
+    Some(format!("data:image/png;base64,{}", STANDARD.encode(png.into_inner())))
+}
+
 /// OBS scene and audio source names, to fill the editor's lists.
 #[tauri::command(async)]
 fn obs_lists(app: State<'_, App>) -> Result<(Vec<String>, Vec<String>), String> {
@@ -262,9 +275,26 @@ fn show_window(app: &AppHandle) {
     }
 }
 
+/// Asks the device threads to turn their screens off and gives them a moment.
+fn darken(handle: &AppHandle) {
+    let Some(app) = handle.try_state::<App>() else { return };
+    app.lock().quitting = true;
+    let end = std::time::Instant::now() + std::time::Duration::from_millis(800);
+    while !app.lock().decks.is_empty() && std::time::Instant::now() < end {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
 fn main() {
     let app = tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| show_window(app)))
+        .plugin(tauri_plugin_single_instance::init(|app, args, _| {
+            // `deckflux --quit` ends the running one, for installers and scripts.
+            if args.iter().any(|a| a == "--quit") {
+                app.exit(0);
+            } else {
+                show_window(app);
+            }
+        }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
@@ -277,6 +307,7 @@ fn main() {
             save_config,
             audio_lists,
             open_programs,
+            program_icon,
             obs_lists,
             export_config,
             read_export,
@@ -288,6 +319,10 @@ fn main() {
             open_logs
         ])
         .setup(|app| {
+            // Nothing was running to be told to quit.
+            if std::env::args().any(|a| a == "--quit") {
+                std::process::exit(0);
+            }
             let path = app.path().app_config_dir()?.join("config.json");
             log::start(&app.path().app_log_dir()?);
             log::line(&format!("DeckFlux {} started", env!("CARGO_PKG_VERSION")));
@@ -318,6 +353,7 @@ fn main() {
                 engine,
                 values: BTreeMap::new(),
                 decks: BTreeMap::new(),
+                quitting: false,
                 revision: 1,
                 path,
                 load_error,
@@ -360,7 +396,10 @@ fn main() {
         .build(tauri::generate_context!())
         .expect("failed to start DeckFlux");
 
-    app.run(|_, event| {
+    app.run(|handle, event| {
+        if let RunEvent::Exit = event {
+            darken(handle);
+        }
         // Closing the window frees the webview; the deck keeps working from the tray.
         if let RunEvent::ExitRequested { api, code: None, .. } = event {
             api.prevent_exit();

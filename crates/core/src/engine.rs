@@ -5,7 +5,7 @@ use std::{
 
 use serde_json::json;
 
-use crate::{Action, ActionRef, Config, Control, Controls, Gauge, ROOT_FOLDER, Stat};
+use crate::{Action, ActionRef, Config, Control, Controls, Gauge, Profile, ROOT_FOLDER, Stat};
 
 /// How long a key has to be held for its second action.
 const LONG_PRESS: Duration = Duration::from_millis(500);
@@ -159,8 +159,11 @@ impl Engine {
     /// Follows the program in front: its profile if one names it, otherwise the
     /// profile used before. Returns whether the profile changed.
     pub fn focus(&mut self, program: &str) -> bool {
-        let claims = |apps: &[String]| apps.iter().any(|a| a.eq_ignore_ascii_case(program));
-        let wanted = self.config.profiles.iter().find(|(_, p)| claims(&p.apps)).map(|(id, _)| id);
+        let claims = |p: &Profile| {
+            p.deck.as_ref().is_none_or(|d| self.config.deck.as_ref() == Some(d))
+                && p.apps.iter().any(|a| a.eq_ignore_ascii_case(program))
+        };
+        let wanted = self.config.profiles.iter().find(|(_, p)| claims(p)).map(|(id, _)| id);
         let active = &self.config.active_profile;
         let next = match wanted.cloned() {
             Some(id) if id == *active => return false,

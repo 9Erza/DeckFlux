@@ -72,7 +72,7 @@ fn watch<D: Deck, F: Future<Output = Result<Option<D>, DeviceError>>>(
             .build()
             .expect("cannot start the device runtime");
         tokio.block_on(async {
-            loop {
+            while !app.lock().quitting {
                 match open().await {
                     Ok(Some(deck)) => {
                         let id = deck.descriptor().id;
@@ -312,6 +312,11 @@ async fn serve(
             if any {
                 deck.flush().await?;
             }
+        }
+
+        if app.lock().quitting {
+            deck.set_brightness(0).await?;
+            return deck.flush().await;
         }
 
         // Input ends the wait at once; the timeout only paces redraws and holds.

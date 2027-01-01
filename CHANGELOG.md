@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- A program key takes the program's own icon.
+- A profile can follow programs on one deck only.
+- The decks go dark when DeckFlux quits; `deckflux --quit` quits the running one.
+
 ## 0.2.0 (not released)
 
 First version meant for other people.

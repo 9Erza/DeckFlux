@@ -46,12 +46,17 @@ Still to check:
 6. Night brightness, redo, the settings dialog, a Pomodoro timer (countdown with a break).
 7. The Sleep system command (a PC with hibernation on may hibernate instead).
 
+New on 2027-01-01, to check:
+
+1. Choosing a program for a key (Browse) puts its icon on the key.
+2. Quit from the tray turns both decks dark; starting again draws them.
+3. A profile set to follow a program on one deck leaves the other alone.
+
 ## Known limits
 
 - Long text is pasted through the clipboard, which comes back as plain text.
-- The FHOU deck cannot be held, and keeps its last images after DeckFlux quits.
+- The FHOU deck cannot be held.
 - One deck of each model at a time.
-- Profiles that follow a program switch on every connected deck.
 - Sound, program following, locking and idle detection are Windows only (see [MACOS.md](MACOS.md)).
 
 ## Also check
@@ -62,6 +67,4 @@ Still to check:
 ## Ideas for next time
 
 - Twitch, Spotify and Philips Hue actions; own icon packs; world clock with time zones.
-- Let a profile that follows a program name the deck it applies to.
-- Clear the FHOU screens on quit.
 - Twitch actions (needs an application registered by the owner).
