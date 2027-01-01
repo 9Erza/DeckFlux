@@ -66,8 +66,8 @@ export async function renderImage(binding, [width, height]) {
       g.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
     } else {
       const space = lines.length && position !== "middle" ? height - textHeight - (position === "bottom" ? foot : margin) : height;
-      // The cup is a full-colour drawing and may be bigger than a line icon.
-      const fraction = icon === "lucide:cup" ? 0.8 : builtIn ? 0.62 : 0.86;
+      // Our own full-colour drawings may be bigger than a line icon.
+      const fraction = icon === "lucide:cup" || icon === "lucide:replay" ? 0.8 : builtIn ? 0.62 : 0.86;
       const box = Math.min(width, space) * fraction;
       const scale = box / Math.max(image.width, image.height);
       const w = image.width * scale;
