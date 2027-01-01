@@ -73,6 +73,29 @@ The core imports no Tauri, operating system or HID library.
 - The configuration is `config.json` in the Tauri application config directory. A file
   that cannot be read, or has a newer version, is never overwritten.
 
+- **The on-screen deck is one more `Deck`** (`panel.rs`), so the device loop, profiles and live
+  tiles treat it like hardware. Its window never takes the keyboard, and exists only while open.
+
+## Resource use
+
+Measured on 2027-01-01 on Windows 11 with an AMD Ryzen 7 9800X3D (16 threads), both owned decks
+connected. Memory is the private working set of the application and its WebView2 processes; CPU is
+a share of **one core**, over 30 to 60 seconds after start-up had settled. The live case had ten
+tiles: two clocks and eight readings.
+
+| State | Memory | CPU |
+|-------|--------|-----|
+| In the tray, static keys | 3 MB | 0.2% |
+| In the tray, live tiles | 12 MB | 0.7% |
+| Window opened and closed again, live tiles | 15 MB | 0.5% |
+| On-screen deck, static keys | 84 MB | 0.7% |
+| On-screen deck, live tiles | 107 MB | 1.9% |
+| Editor open, static keys | 120 MB | 0.3 to 1.9% |
+| Editor open, live tiles | 140 MB | 2.0 to 2.9% |
+
+Almost all memory with a window open belongs to WebView2, which is why closing a window destroys
+it. The numbers have not been taken on a slower computer, where the same work costs a larger share.
+
 ## Running it
 
 Requirements: Rust (stable), Node.js and, on Windows, the WebView2 runtime.

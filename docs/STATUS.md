@@ -61,9 +61,12 @@ New on 2027-01-01, to check:
 After alpha.2, to check:
 
 1. A key that opens a missing program gets a red frame for a few seconds.
-
-2. The on-screen deck: a click runs the key, and a shortcut or text lands in the program that was
-   in front. It can be dragged, and opens again where it was left.
+2. The on-screen deck: a mouse click runs the key, and a shortcut or text lands in the program
+   that was in front. It can be dragged, and opens again where it was left. Its sizes are in
+   settings. Keys, folders and sizes were tried only through its own commands.
+3. A clock with another time zone, and moving and duplicating pages, on a real deck.
+4. Quitting and reconnecting after a deck was unplugged mid-use. A deck that stops answering has
+   never happened; only the time limit behind it is tested.
 
 ## Known limits
 
@@ -81,3 +84,4 @@ After alpha.2, to check:
 
 - Twitch, Spotify and Philips Hue actions.
 - Twitch actions need an application registered by the owner.
+- Measure resource use on a slower computer (see [ARCHITECTURE.md](ARCHITECTURE.md#resource-use)).

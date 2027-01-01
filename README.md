@@ -19,13 +19,14 @@ telemetry and works offline.
 - **Sound**: mute the microphone, switch speakers or microphones, change the volume of one program
   or of the program in front, play sound files.
 - **Live tiles**: processor, memory, disk, network and graphics card readings as a number, graph,
-  ring or bar with warning colours; clock, timer and Pomodoro, counter, weather, the track playing
+  ring or bar with warning colours; clock (also for other time zones), timer and Pomodoro, counter, weather, the track playing
   now, website status, a value from a web API and the output of your own command.
 - **Integrations**: OBS Studio and Home Assistant.
 - **Organisation**: profiles that follow the program in front, folders, pages, ready-made pages and
-  buttons, your own icons, icon sets and colours, undo and redo, export and import.
+  buttons, your own icons, icon sets and colours, undo and redo, export and import, daily backups.
 - **Quiet**: decks go dark on a locked or idle computer and can be dimmed at night. Readings are
-  taken only while a tile that shows them is on a deck.
+  taken only while a tile that shows them is on a deck. In the tray it used 3 to 12 MB of memory
+  and under 1% of one core [on the computer it was measured on](docs/ARCHITECTURE.md#resource-use).
 - **No hardware needed to try it**: an on-screen deck of 6, 15 or 32 keys.
 - **English and Polish** ([adding a language](docs/TRANSLATING.md) needs no code).
 
