@@ -290,7 +290,7 @@
   "common.cancel": "Cancel",
   "error.noFile": "There is no such file.",
   "welcome.title": "Welcome to DeckFlux",
-  "welcome.text": "Pick what you want on your deck to begin with. You can change everything later.",
+  "welcome.text": "Choose what the deck starts with. Knobs, the touch strip and the side screens get something too. You can change all of it later.",
   "welcome.media": "Music and volume",
   "welcome.work": "Everyday work",
   "welcome.calls": "Calls",
@@ -788,7 +788,7 @@
   "welcome.aiText": "DeckFlux shows whether a tool works, waits for you or is done, and what is left of your limits. Turn it on and follow the steps.",
   "welcome.discordTitle": "Connect Discord?",
   "welcome.discordText": "You need a free Discord application of your own. The steps are below; you can also do this later in the settings.",
-  "welcome.tipsTitle": "Done. Four hints",
+  "welcome.tipsTitle": "Done. A few hints",
   "welcome.tipKey": "Click a key to choose what it does and how it looks.",
   "welcome.tipDrag": "Actions can be dragged from the list onto the keys.",
   "welcome.tipPages": "“Add a page” makes another screen; drag pages to reorder them.",
@@ -812,5 +812,7 @@
   "obs.offerUpdate": "The DeckFlux plugin in OBS is a different version. Close OBS and update it.",
   "obs.added": "Done. Start OBS. For replays, also turn on “Replay Buffer” in it (Settings, Output).",
   "fields.obsChoose": "Choose…",
-  "fields.obsUnset": "This button does nothing until you choose one."
+  "fields.obsUnset": "This button does nothing until you choose one.",
+  "preset.replayBuffer": "Replay buffer",
+  "welcome.tipKnob": "Set up knobs and screens just like keys. Holding and pressing twice have tabs of their own."
 }

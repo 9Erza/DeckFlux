@@ -782,6 +782,7 @@
       {:else}
         <ul>
           <li>{t("welcome.tipKey")}</li>
+          <li>{t("welcome.tipKnob")}</li>
           <li>{t("welcome.tipDrag")}</li>
           <li>{t("welcome.tipPages")}</li>
           <li>{t("welcome.tipTray")}</li>
