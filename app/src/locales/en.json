@@ -394,5 +394,7 @@
   "icons.search": "Search icons…",
   "icons.more": "Showing {shown} of {total}. Search to narrow down.",
   "icons.folder": "Icon sets folder",
-  "icons.refresh": "Refresh"
+  "icons.refresh": "Refresh",
+  "fields.installed": "Installed programs",
+  "fields.chooseInstalled": "Choose one…"
 }

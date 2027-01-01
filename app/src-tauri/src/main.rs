@@ -188,6 +188,12 @@ fn program_icon(path: String) -> Option<String> {
     Some(format!("data:image/png;base64,{}", STANDARD.encode(png.into_inner())))
 }
 
+/// The Start menu's programs, to pick one for a key.
+#[tauri::command(async)]
+fn installed_programs() -> Vec<deckflux_platform::Installed> {
+    deckflux_platform::installed_programs()
+}
+
 /// OBS scene and audio source names, to fill the editor's lists.
 #[tauri::command(async)]
 fn obs_lists(app: State<'_, App>) -> Result<(Vec<String>, Vec<String>), String> {
@@ -331,6 +337,7 @@ fn main() {
             audio_lists,
             open_programs,
             program_icon,
+            installed_programs,
             list_icons,
             read_icon_file,
             open_icons,

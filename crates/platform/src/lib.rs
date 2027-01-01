@@ -11,6 +11,8 @@ mod icon;
 mod obs;
 mod paste;
 mod plugin;
+#[cfg(windows)]
+mod programs;
 mod sensors;
 pub use feeds::{command_output, json_value, url_status, weather};
 #[cfg(windows)]
@@ -20,6 +22,17 @@ pub use icon::file_icon;
 #[cfg(not(windows))]
 pub fn file_icon(_: &str) -> Option<(u32, u32, Vec<u8>)> {
     None
+}
+#[cfg(windows)]
+pub use programs::{Installed, installed_programs};
+
+// shortcut: no list of programs outside Windows, add it with macOS support.
+#[cfg(not(windows))]
+#[derive(Debug, serde::Serialize)]
+pub struct Installed {}
+#[cfg(not(windows))]
+pub fn installed_programs() -> Vec<Installed> {
+    Vec::new()
 }
 pub use plugin::{Plugin, plugins, run_plugin};
 pub use sensors::{battery, cpu_temperature, disk_free, disk_used, memory, uptime};

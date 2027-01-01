@@ -394,5 +394,7 @@
   "icons.search": "Szukaj ikon…",
   "icons.more": "Widać {shown} z {total}. Wpisz nazwę, żeby zawęzić.",
   "icons.folder": "Folder z ikonami",
-  "icons.refresh": "Odśwież"
+  "icons.refresh": "Odśwież",
+  "fields.installed": "Zainstalowane programy",
+  "fields.chooseInstalled": "Wybierz…"
 }

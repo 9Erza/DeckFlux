@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A program can be picked from the list of installed ones.
 - Actions and ready-made buttons can be dragged from the list onto a key or a knob.
 - Your own icon sets: pictures in the `icons` folder, one folder per set.
 - A program key takes the program's own icon.

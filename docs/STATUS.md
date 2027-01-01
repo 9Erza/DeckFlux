@@ -54,6 +54,7 @@ New on 2027-01-01, to check:
 4. "Icon sets folder" in the icon picker opens the folder; pictures put there show up after Refresh.
 5. Dragging an action from the list onto a key or a knob assigns it (tried only with a simulated
    drag).
+6. Picking an installed program for a Program key starts it.
 
 ## Known limits
 

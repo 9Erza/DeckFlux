@@ -76,11 +76,23 @@
   }
 
   /** A chosen program brings its own picture to an undecorated key. */
-  async function setProgram(program) {
+  async function setProgram(program, args = action.params.args) {
     const icon = onicon && program ? await invoke("program_icon", { path: program }) : null;
-    const next = { ...action, params: { ...action.params, program } };
+    const next = { ...action, params: { ...action.params, program, args } };
     if (icon) onicon(next, icon);
     else onchange(next);
+  }
+
+  // The Start menu, read when a program action is on show.
+  let installed = $state.raw([]);
+  $effect(() => {
+    if (action?.id === "run" && !installed.length) invoke("installed_programs").then((list) => (installed = list || []));
+  });
+
+  async function useInstalled(event) {
+    const found = installed[event.target.value];
+    event.target.value = "";
+    if (found) await setProgram(found.program, found.args);
   }
 
   async function browse(name) {
@@ -203,6 +215,17 @@
     ></textarea>
   </label>
 {:else if action?.id === "run"}
+  {#if installed.length}
+    <label>
+      {t("fields.installed")}
+      <select value="" onchange={useInstalled}>
+        <option value="">{t("fields.chooseInstalled")}</option>
+        {#each installed as p, i (p.name)}
+          <option value={i}>{p.name}</option>
+        {/each}
+      </select>
+    </label>
+  {/if}
   <label>
     {t("fields.program")}
     <input
