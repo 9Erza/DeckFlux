@@ -167,6 +167,15 @@ Spotify Web API (optional) needs each user's own client ID.
   program has a window with an icon.
 - AI tool tiles have no sound and one state per tool; see [AI-TOOLS.md](AI-TOOLS.md).
 
+## Asked for and not built yet
+
+Checked against the owner's requests on 2027-01-01:
+
+- Strip-wide widgets on the AKP05E (now playing bar, VU meter, status).
+- Push-to-talk for Discord on the AKP05E keys.
+- Plugins made for Elgato, Mirabox or AJAZZ software, icon sets and game integrations (see
+  [ROADMAP.md](ROADMAP.md)).
+
 ## Also check
 
 - Check that an OBS password or Home Assistant token entered before moves to

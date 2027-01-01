@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The volume bar choice is also offered at the strip zone the bar shows on, and the bar follows the
+  knob without a delay. A message such as "set up Discord" no longer draws over a key's icon.
 - Installed plugins' actions are listed on their own under "Your plugins".
 - The support key now starts at the top left, also on new profiles; remove it like any other.
 - A first-start tour: choose keys (now also AI tools and Discord), connect them with help, and

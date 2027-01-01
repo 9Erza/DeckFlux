@@ -328,6 +328,8 @@ async fn serve(
         let media_due = media_visible && last_redraw.elapsed() >= Duration::from_millis(250);
         let motion_due = motion.is_some_and(|step| last_redraw.elapsed() >= step);
         let moving_only;
+        // A knob's bar follows the turn at once, not at the next half-second.
+        let mut level_moved = false;
         // Snapshot the targets, then do audio and DDC/CI reads outside the app lock.
         if !dark && (ask <= Instant::now() || app.lock().revision != seen) {
             let (mut checks, knobs) = app.lock().engine.on_deck(d.id, |engine| {
@@ -360,6 +362,7 @@ async fn serve(
                     None => None,
                 };
                 let when = app.lock().engine.on_deck(d.id, |engine| knob_bar(engine, i));
+                level_moved |= old.is_some_and(|old| old.value != value || old.when != when);
                 levels.push(KnobLevel { value, changed, when });
                 if let Some(dial) = dial
                     && !matches!(
@@ -388,7 +391,7 @@ async fn serve(
             let dirty = shared.revision != std::mem::replace(&mut seen, shared.revision);
             shared.failed.retain(|_, until| *until > Instant::now());
             let failed = shared.failed.clone();
-            let slow = due || dirty || live_due || media_due;
+            let slow = due || dirty || live_due || media_due || level_moved;
             moving_only = !slow;
             (!dark && (slow || motion_due)).then(|| {
                 let now = Instant::now();
@@ -1211,6 +1214,8 @@ fn face(slot: &ScreenSlot, language: Option<&str>, lit: &[Control], load: &mut L
     });
     let color = tile::color(Some(part("text_color")).filter(|c| !c.is_empty()));
     let picture = live.as_ref().and_then(|l| l.picture.clone());
+    // A message such as "set up Discord" is unreadable across the key's own icon and label.
+    let image = image.filter(|_| live.as_ref().is_none_or(|l| l.note.is_none()));
     Face {
         button: slot.button.clone(),
         image,
