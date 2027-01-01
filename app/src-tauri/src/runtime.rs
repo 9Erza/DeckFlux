@@ -36,6 +36,20 @@ use crate::{
 
 pub fn start(handle: AppHandle, app: App) {
     let feeds = Feeds::default();
+    // Saving must survive unplugging the last deck or closing the panel.
+    let saver = app.clone();
+    thread::spawn(move || {
+        loop {
+            thread::sleep(crate::SAVE_QUIET);
+            let mut shared = saver.lock();
+            if shared.quitting {
+                break;
+            }
+            if shared.pending_save_due() {
+                shared.flush_pending_save();
+            }
+        }
+    });
     // Actions run on their own thread, so delays never block the deck.
     let (actions, queue) = channel::<(Actions, Servers)>();
     // Bounded pool for slow/blocking batches so fast knob turns never spawn unbounded threads.
@@ -573,7 +587,7 @@ async fn serve(
             wait =
                 wait.min(step.saturating_sub(last_redraw.elapsed()).max(Duration::from_millis(1)));
         }
-        let inputs = deck.read(wait).await?;
+        let inputs = within(deck.read(wait)).await?;
         if !inputs.is_empty() {
             touched = Instant::now();
             if asleep {
@@ -610,11 +624,6 @@ async fn serve(
             // the control in the engine's tick to do that.
             act(handle, app, actions, d.id, None, |e| e.tick(Instant::now()));
         }
-        if app.lock().pending_save_due() {
-            let mut shared = app.lock();
-            shared.flush_pending_save();
-        }
-
         if keep_alive.elapsed() >= Duration::from_secs(10) {
             within(deck.keep_alive()).await?;
             keep_alive = Instant::now();
@@ -1464,6 +1473,9 @@ fn act(
 ) {
     let (batch, servers, changed) = {
         let mut shared = app.lock();
+        if shared.quitting {
+            return;
+        }
         let before = shared.engine.config().clone();
         let (batch, changed, save, button) = shared.engine.on_deck(deck, |engine| {
             // Named before the action, which may leave the folder it is in.

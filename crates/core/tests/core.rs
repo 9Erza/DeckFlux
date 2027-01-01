@@ -352,10 +352,17 @@ fn config_file_is_private_to_the_user() {
 fn keeps_one_backup_a_day_and_only_the_newest() {
     let folder = std::env::temp_dir().join(format!("deckflux-backup-{}", std::process::id()));
     let path = folder.join("config.json");
-    Config::default().save(&path).unwrap();
+    let config = Config {
+        obs: Some(deckflux_core::ObsServer { password: "example".into(), ..Default::default() }),
+        ..Default::default()
+    };
+    config.save(&path).unwrap();
     for day in ["2027-01-01", "2027-01-01", "2027-01-02", "2027-01-03"] {
         Config::back_up(&path, day, 2).unwrap();
     }
+    let copy = Config::load(&folder.join("backups/config-2027-01-03.json")).unwrap();
+    assert!(copy.obs.unwrap().password.is_empty());
+    assert_eq!(Config::load(&path).unwrap(), config);
     let mut kept: Vec<_> = fs::read_dir(folder.join("backups"))
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())

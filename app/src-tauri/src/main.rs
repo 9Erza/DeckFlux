@@ -161,6 +161,9 @@ impl Shared {
             let config = self.engine.config().clone();
             if let Err(e) = self.save_with(&config, &before, &secrets::System) {
                 log::line(&e);
+                if self.load_error.is_none() {
+                    self.pending_save = Some((before, Instant::now() + Duration::from_secs(10)));
+                }
             }
         }
     }
@@ -899,7 +902,10 @@ fn main() {
                         if disk != config {
                             match disk.save(&path) {
                                 Ok(()) => secrets::scrub(&path.with_file_name("backups")),
-                                Err(e) => log::line(&format!("cannot save: {e}")),
+                                Err(e) => {
+                                    plain_secrets = true;
+                                    log::line(&format!("cannot save: {e}"));
+                                }
                             }
                         } else if plain_secrets {
                             secrets::scrub(&path.with_file_name("backups"));
@@ -1122,7 +1128,15 @@ mod tests {
         shared.defer_save(Config { brightness: 55, ..shared.engine.config().clone() });
         assert!(!path.exists());
         assert!(!shared.pending_save_due());
+        shared.path = dir.join("blocked/config.json");
+        std::fs::write(dir.join("blocked"), b"").unwrap();
         shared.flush_pending_save();
+        assert!(shared.pending_save.is_some());
+        assert!(!shared.pending_save_due());
+        shared.path = path.clone();
+        shared.quitting = true;
+        shared.flush_pending_save();
+        assert!(shared.pending_save.is_none());
         assert_eq!(Config::load(&path).unwrap().brightness, 70);
         assert!(!shared.pending_save_due());
         let _ = std::fs::remove_dir_all(dir);

@@ -294,11 +294,18 @@ impl Config {
         if copy.exists() {
             return Ok(());
         }
-        fs::create_dir_all(&folder)?;
-        // Under another name until whole, or a cut short copy would pass for the day's.
-        let half = folder.join("copying.tmp");
-        fs::copy(path, &half)?;
-        fs::rename(half, copy)?;
+        // A fallback password must not spread to daily copies.
+        let mut backup = Self::load(path)?;
+        if let Some(obs) = &mut backup.obs {
+            obs.password.clear();
+        }
+        if let Some(home) = &mut backup.home_assistant {
+            home.token.clear();
+        }
+        if let Some(agents) = &mut backup.agents {
+            agents.token.clear();
+        }
+        backup.save(&copy)?;
         // Only our own files are counted and removed; their names sort by date.
         let ours = |name: &str| name.starts_with("config-") && name.ends_with(".json");
         let mut copies: Vec<_> = fs::read_dir(&folder)?

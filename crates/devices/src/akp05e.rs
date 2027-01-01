@@ -89,6 +89,8 @@ impl Akp05e {
         };
         let device = Device::connect(&info, 3, 10, 4).await?;
         device.clear_all_button_images().await?;
+        // Never replay input left over from a disconnected reader.
+        RAW.lock().unwrap_or_else(|e| e.into_inner()).clear();
         let reader = device.get_reader(collect);
         Ok(Some(Self { device, reader }))
     }

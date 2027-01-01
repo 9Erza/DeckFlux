@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Retry failed deck saves, save after unplug, omit integration credentials from daily backups
+  and discard stale USB input when reconnecting.
+
 - Profile import lists invalid and unsupported actions before confirmation and skips them as units.
 
 - Stabilized configuration and integration handling: protected every save path against unreadable
