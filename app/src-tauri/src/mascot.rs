@@ -31,7 +31,7 @@ macro_rules! mascots {
 }
 
 mascots!(
-    "pixel_crab",
+    "pixel_buddy",
     "code_cloud",
     "cat",
     "cat_black",
@@ -83,31 +83,60 @@ pub struct Pose {
 
 pub const STILL: Pose = Pose { x: 0, y: 0, width: 1000, height: 1000 };
 
-/// How long one step of the movement lasts: smooth when busy, calmer at rest.
+/// How long one step of the movement lasts: short, so that it glides. The
+/// movement itself is slow.
 pub fn step(phase: Phase) -> Duration {
     Duration::from_millis(match phase {
-        Phase::Working | Phase::Waiting | Phase::Done => 30,
+        Phase::Working | Phase::Waiting | Phase::Done => 33,
         Phase::Idle | Phase::NoData => 60,
     })
 }
 
-/// Breathing, bouncing and hopping. The feet stay on the ground.
+/// Rises from nothing and settles again between `from` and `from + long`.
+fn once(t: f32, from: f32, long: f32) -> f32 {
+    if t < from || t > from + long {
+        return 0.0;
+    }
+    ((t - from) / long * std::f32::consts::PI).sin().powi(2)
+}
+
+/// Each state is a little scene of several movements with rests between them.
+/// The feet stay on the ground unless it hops.
 pub fn pose(phase: Phase, millis: u128) -> Pose {
     let step = step(phase).as_millis();
     let t = ((millis / step) * step % 3_600_000) as f32 / 1000.0;
     let wave = |period: f32| (t / period * std::f32::consts::TAU).sin();
+    // Sideways, off the ground, taller.
     let (x, lift, tall) = match phase {
-        Phase::NoData => (0.0, 0.0, 0.035 * wave(4.0)),
-        Phase::Idle => (0.0, 0.0, 0.025 * wave(2.8)),
-        Phase::Working => (0.012 * wave(1.6), 0.02 * wave(0.4).abs(), 0.02 * wave(0.4)),
-        Phase::Waiting => {
-            let hop = wave(1.2).abs();
-            (0.0, 0.11 * hop, 0.07 * (hop - 0.4))
+        Phase::NoData => (0.0, 0.0, 0.03 * wave(5.0)),
+        Phase::Idle => {
+            // Breathe, look one way, rest, hop, look the other way, stretch.
+            let t = t % 16.0;
+            let look = once(t, 4.0, 2.4) - once(t, 10.5, 2.4);
+            let lift = 0.06 * once(t, 8.0, 0.8);
+            (0.035 * look, lift, 0.018 * wave(4.0) + 0.05 * once(t, 14.0, 1.6))
         }
-        Phase::Done => (0.022 * wave(1.4), 0.08 * wave(1.4).abs(), 0.03 * wave(0.7)),
+        Phase::Working => {
+            // Busy for a while, then a moment to think.
+            let t = t % 9.0;
+            let think = once(t, 6.0, 3.0);
+            (0.025 * think, 0.0, 0.022 * wave(1.8) + 0.035 * think)
+        }
+        Phase::Waiting => {
+            // Two soft hops, then it looks at you and waits.
+            let t = t % 4.0;
+            let lift = 0.085 * (once(t, 0.0, 0.8) + once(t, 0.9, 0.8));
+            (0.0, lift, 0.02 * wave(2.0))
+        }
+        Phase::Done => {
+            // A happy hop, a sway, a rest.
+            let t = t % 6.0;
+            let sway = once(t, 1.6, 1.2) - once(t, 2.8, 1.2);
+            (0.035 * sway, 0.08 * once(t, 0.2, 1.0), 0.02 * wave(3.0))
+        }
     };
     // Room above for the hop.
-    let (height, width) = (0.88 + tall, 0.94 - tall * 0.6);
+    let (height, width) = (0.88 + tall, 0.92 - tall * 0.6);
     Pose {
         x: (((1.0 - width) / 2.0 + x) * 1000.0) as i32,
         y: ((1.0 - height - lift).max(0.0) * 1000.0) as i32,
@@ -116,13 +145,15 @@ pub fn pose(phase: Phase, millis: u128) -> Pose {
     }
 }
 
-/// Which of the two drawings shows: typing hands, a blink, a slow breath.
+/// Which of the two drawings shows: typing hands with pauses, a blink, a breath.
 fn drawing(phase: Phase, millis: u128) -> usize {
     usize::from(match phase {
-        Phase::Idle => millis % 4000 < 160,
-        Phase::NoData => millis / 1500 % 2 == 1,
-        Phase::Working => millis / 170 % 2 == 1,
-        Phase::Waiting | Phase::Done => millis / 320 % 2 == 1,
+        Phase::Idle => millis % 4300 < 180,
+        Phase::NoData => millis / 2000 % 2 == 1,
+        // The hands rest while it thinks.
+        Phase::Working => millis % 9000 < 6000 && millis / 400 % 2 == 1,
+        Phase::Waiting => millis / 900 % 2 == 1,
+        Phase::Done => millis % 6000 < 2400 && millis / 500 % 2 == 1,
     })
 }
 
@@ -290,14 +321,17 @@ mod tests {
     #[test]
     fn moves_smoothly_and_stays_in_its_place() {
         for phase in PHASES {
-            let poses: Vec<Pose> = (0..160).map(|i| pose(phase, i * 30)).collect();
+            let poses: Vec<Pose> = (0..600).map(|i| pose(phase, i * 33)).collect();
             assert!(poses.windows(2).any(|w| w[0] != w[1]), "{phase:?} never moves");
             for (a, b) in poses.iter().zip(&poses[1..]) {
-                assert!((a.y - b.y).abs() <= 45, "{phase:?} jumps {a:?} {b:?}");
+                assert!(
+                    (a.y - b.y).abs() <= 20 && (a.x - b.x).abs() <= 6,
+                    "{phase:?} jumps {a:?} {b:?}"
+                );
                 assert!(a.y >= 0 && a.y + a.height <= 1001 && a.x >= 0 && a.x + a.width <= 1000);
             }
         }
-        let blinks = (0..4000).step_by(80).filter(|at| drawing(Phase::Idle, *at) == 1).count();
+        let blinks = (0..4300).step_by(90).filter(|at| drawing(Phase::Idle, *at) == 1).count();
         assert_eq!(blinks, 2);
     }
 

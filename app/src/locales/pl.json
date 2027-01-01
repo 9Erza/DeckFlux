@@ -758,7 +758,7 @@
   "agent.noTokens": "Brak danych o tokenach",
   "ai.signedInTokens": "Tokeny się odczytują.",
   "ai.opencodeNote": "To mała wtyczka w folderze OpenCode. OpenCode nie ma własnych limitów, więc kafelek pokazuje stan i dzisiejsze tokeny.",
-  "agent.mascot.pixel_crab": "Pikselowy krabik",
+  "agent.mascot.pixel_buddy": "Pikselowy kwadracik",
   "agent.mascot.code_cloud": "Chmurka programistka",
   "agent.tokens": "Dziś {n}\ntokenów",
   "fields.agentOwn": "Własna maskotka: w folderze maskotek utwórz podfolder, a w nim idle.gif lub idle.png (opcjonalnie working, waiting, done, nodata).",

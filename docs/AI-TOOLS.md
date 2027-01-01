@@ -5,8 +5,8 @@ whether the tool works, waits for you or has finished, and bars for the 5-hour a
 counting what is left or what is used. The view "limits, reset times and tokens" has no mascot and
 adds the time until each window starts over.
 
-22 mascots (a pixel crab for Claude Code and a code cloud for Codex by default, cats, dogs,
-capybara, panda, frog, blobs, robots and more), your own, or none. They breathe, type and hop at up
+22 mascots (a square pixel buddy for Claude Code and a code cloud for Codex by default, cats, dogs,
+capybara, panda, frog, blobs, robots and more), your own, or none. They breathe, look around, type, pause and hop, calmly, at up
 to about 30 frames a second on the deck (24 were measured on the AJAZZ AKP05E with two moving keys,
 about 9% of one core of a fast processor; a slower computer draws fewer). The movement can be turned
 off. Before a tool's first event the key names the tool instead of a state.

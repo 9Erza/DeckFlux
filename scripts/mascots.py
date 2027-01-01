@@ -450,41 +450,41 @@ def pixels(rows, u, top, skin, depth=0.36):
                 box((x, 0, top - r * u), (u / 2, depth, u / 2), skin, 0.015)
 
 
-def pixel_crab(state, frame):
-    """A terracotta pixel crab, DeckFlux's mascot for Claude Code."""
-    skin, dark = "e0734f", "2b140d"
-    u = 0.23
-    up = {"waiting": 1, "done": 1}.get(state, 0)
-    # Claws: raised when it wants you or has finished, snapping while it works.
+def pixel_buddy(state, frame):
+    """A flat, square, orange pixel creature, DeckFlux's mascot for Claude Code."""
+    skin, shade, dark = "de7a52", "bf5f3b", "1c100b"
+    u = 0.25
+    # One flat square with notched corners, not a grid of bricks.
+    box((0, 0, 0.15), (4.5 * u, 0.3, 3 * u), skin, 0)
+    box((0, 0, 0.15), (3.5 * u, 0.299, 3.5 * u), skin, 0)
+    # Two broad feet.
     for side in (-1, 1):
-        snap = state == "working" and (side > 0) == (frame == 0)
-        lift = u * (2 if up else 0) + (u if up and frame else 0)
-        claw = ("#.#", "###", ".#.") if not snap else (".#.", "###", ".#.")
-        for r, row in enumerate(claw):
-            for c, cell in enumerate(row):
-                if cell != ".":
-                    x = side * (4.6 * u + (c - 1) * u)
-                    box((x, -0.1, 0.35 - r * u + lift), (u / 2, 0.3, u / 2), skin, 0.015)
-        box((side * 3.9 * u, 0, -0.3 + lift / 2), (u / 2, 0.24, u * (0.6 + lift)), "c85c3a", 0.015)
-    pixels(("..#####..", ".#######.", "#########", "#########", "#########", ".#######."), u, 0.55, skin)
-    for c, x in enumerate((-3.4, -1.6, 1.6, 3.4)):
-        step = u * 0.4 if state == "working" and (c + frame) % 2 else 0.0
-        box((x * u, 0, -0.98 + step), (u / 2, 0.3, u * 0.8), "c85c3a", 0.015)
-    y, z = -0.4, 0.55 - 1.7 * u
+        step = u * 0.35 if state == "working" and (side > 0) == (frame == 0) else 0.0
+        box((side * 2.5 * u, 0, -0.86 + step), (u, 0.28, u / 2), shade, 0.015)
+    # Small square hands that go up when it wants you or has finished.
     for side in (-1, 1):
-        x = side * 1.7 * u
+        up = {"waiting": 2.0, "done": 2.0}.get(state, 0.0)
+        if state == "done" and frame:
+            up += 0.6
+        if state == "waiting" and side < 0:
+            up = 0.0
+        if state == "working":
+            up = 0.5 if (side > 0) == (frame == 0) else 0.0
+        box((side * 5.1 * u, 0, -0.3 + up * u), (u * 0.6, 0.26, u * 0.6), shade, 0.015)
+    y, z = -0.34, 0.9 - 2.3 * u
+    for side in (-1, 1):
+        x = side * 2 * u
         if state == "nodata" or (state == "idle" and frame):
-            box((x, y, z - u / 4), (u * 0.62, 0.05, u / 6), dark, 0)
+            box((x, y, z), (u * 0.55, 0.05, u / 6), dark, 0)
         elif state == "done":
-            for dx, dz in ((-0.55, 0), (0, 0.5), (0.55, 0)):
-                box((x + dx * u, y, z + dz * u), (u * 0.3, 0.05, u * 0.3), dark, 0)
+            for dx, dz in ((-0.5, 0), (0, 0.45), (0.5, 0)):
+                box((x + dx * u, y, z + dz * u), (u * 0.27, 0.05, u * 0.27), dark, 0)
         else:
-            h = {"working": 0.35, "waiting": 0.8}.get(state, 0.6)
-            box((x, y, z), (u * 0.45, 0.05, u * h), dark, 0)
-            box((x + u * 0.16, y - 0.06, z + u * h * 0.45), (u * 0.13, 0.02, u * 0.13), "ffffff", 0, glow=1.0)
-    mouth = {"waiting": (0.45, 0.5), "done": (1.0, 0.4)}.get(state, (0.6, 0.15))
-    box((0, y, z - 1.6 * u), (u * mouth[0], 0.05, u * mouth[1]), dark, 0)
-    blush(z - 1.2 * u, -0.38, 3.1 * u)
+            h = {"working": 0.4, "waiting": 0.75}.get(state, 0.6)
+            box((x, y, z), (u * 0.38, 0.05, u * h), dark, 0)
+    mouth = {"waiting": (0.35, 0.4), "done": (0.9, 0.3)}.get(state)
+    if mouth:
+        box((0, y, z - 1.7 * u), (u * mouth[0], 0.05, u * mouth[1]), dark, 0)
 
 
 def code_cloud(state, frame):
@@ -509,7 +509,7 @@ def code_cloud(state, frame):
 
 
 MASCOTS = {
-    "pixel_crab": pixel_crab,
+    "pixel_buddy": pixel_buddy,
     "code_cloud": code_cloud,
     "cat": lambda s, f: cat(s, f, "f29b45", "fff0dc", "f59aa5", stripes="c96a1e"),
     "cat_black": lambda s, f: cat(s, f, "3b3944", "5a5766", "e78c9c", eyes="ffd84a"),

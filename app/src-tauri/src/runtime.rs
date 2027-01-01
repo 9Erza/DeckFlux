@@ -957,7 +957,7 @@ fn agent_face(
         _ if detailed || image.is_some() => None,
         "none" => None,
         "" => match tool {
-            "claude" => Some("pixel_crab"),
+            "claude" => Some("pixel_buddy"),
             "codex" => Some("code_cloud"),
             "antigravity" => Some("jelly"),
             "opencode" => Some("cat_hacker"),
