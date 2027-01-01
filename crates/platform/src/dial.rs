@@ -481,6 +481,7 @@ mod tests {
     use deckflux_core::DialMode;
     use serde_json::json;
 
+    #[cfg(windows)]
     fn mode(value: serde_json::Value) -> DialMode {
         serde_json::from_value(value).unwrap()
     }
@@ -536,11 +537,10 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, windows))]
 mod more_tests {
     use std::sync::{Arc, atomic::AtomicU64};
 
-    #[cfg(windows)]
     #[test]
     #[ignore]
     fn moves_monitor_brightness_and_restores_it() {
@@ -570,7 +570,6 @@ mod more_tests {
         assert!(super::monitor_brightness_percent().unwrap().abs_diff(before) <= 6);
     }
 
-    #[cfg(windows)]
     #[test]
     #[ignore]
     fn seeks_paused_media_and_puts_it_back() {
