@@ -150,6 +150,8 @@ pub struct Voice {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Overlay {
     pub voice: Option<Voice>,
+    /// A voice channel: who talks now, or else who is in it.
+    pub people: Option<std::sync::Arc<Vec<deckflux_platform::Person>>>,
     pub text: Option<String>,
     pub chart: Option<Chart>,
     /// Colours the chart and frames the screen.
@@ -206,6 +208,7 @@ impl Overlay {
             && !self.dot
             && self.art.is_none()
             && self.voice.is_none()
+            && self.people.is_none()
             && self.speaking.is_none()
             && self.header.is_none()
             && self.icon.is_none()
@@ -238,6 +241,9 @@ pub fn draw(image: DynamicImage, overlay: &Overlay, color: [u8; 3]) -> DynamicIm
     }
     if let Some(voice) = overlay.voice {
         draw_voice(&mut image, voice);
+    }
+    if let (Some(people), Some(font)) = (&overlay.people, font) {
+        draw_people(&mut image, people, font);
     }
     if let (Some(art), Some(font)) = (&overlay.art, font) {
         art::draw(&mut image, art, font, overlay.typeface, color, accent, overlay.caption);
@@ -584,6 +590,114 @@ fn draw_voice(image: &mut RgbaImage, voice: Voice) {
             }
             blend(image, px, py, ink, inside * radius + 0.5);
         }
+    }
+}
+
+/// A round avatar, or the first letter of the name on a blurple disc.
+fn avatar(
+    image: &mut RgbaImage,
+    font: &FontVec,
+    person: &deckflux_platform::Person,
+    (cx, cy): (f32, f32),
+    radius: f32,
+) {
+    let picture = person.picture.as_deref().filter(|p| {
+        p.width > 0 && p.height > 0 && p.rgba.len() >= (p.width * p.height * 4) as usize
+    });
+    let reach = radius.ceil() as i32 + 1;
+    for py in cy as i32 - reach..=cy as i32 + reach {
+        for px in cx as i32 - reach..=cx as i32 + reach {
+            let (x, y) = (px as f32 + 0.5 - cx, py as f32 + 0.5 - cy);
+            let cover = radius - x.hypot(y) + 0.5;
+            let color = match picture {
+                Some(p) => {
+                    let side = p.width.min(p.height) as f32;
+                    let sample = |at: f32, length: u32| {
+                        let from = (length as f32 - side) / 2.0;
+                        let within = (at / radius + 1.0) / 2.0 * side;
+                        (from + within).clamp(0.0, length as f32 - 1.0) as u32
+                    };
+                    let i = ((sample(y, p.height) * p.width + sample(x, p.width)) * 4) as usize;
+                    [p.rgba[i], p.rgba[i + 1], p.rgba[i + 2]]
+                }
+                None => [88, 101, 242],
+            };
+            blend(image, px, py, color, cover);
+        }
+    }
+    if picture.is_none() {
+        let letter: String = person.name.trim_start_matches('#').chars().take(1).collect();
+        let letter = letter.to_uppercase();
+        centred(image, font, &letter, radius * 1.3, (cx, cy), radius * 1.6, [255; 3]);
+    }
+}
+
+/// A circle around an avatar.
+fn ring(image: &mut RgbaImage, (cx, cy): (f32, f32), radius: f32, half: f32, color: [u8; 3]) {
+    let reach = (radius + half).ceil() as i32 + 1;
+    for py in cy as i32 - reach..=cy as i32 + reach {
+        for px in cx as i32 - reach..=cx as i32 + reach {
+            let out = (px as f32 + 0.5 - cx).hypot(py as f32 + 0.5 - cy);
+            blend(image, px, py, color, half - (out - radius).abs() + 0.5);
+        }
+    }
+}
+
+/// Whoever talks, large, in a green ring. While nobody does, the people of the channel from the
+/// top down, the last line counting those that did not fit.
+fn draw_people(image: &mut RgbaImage, people: &[deckflux_platform::Person], font: &FontVec) {
+    const PAGE: [u8; 3] = [30, 31, 34];
+    const TALKING: [u8; 3] = [35, 165, 90];
+    const RED: [u8; 3] = [242, 63, 67];
+    const QUIET: [u8; 3] = [148, 155, 164];
+    for pixel in image.pixels_mut() {
+        *pixel = image::Rgba([PAGE[0], PAGE[1], PAGE[2], 255]);
+    }
+    let (width, height) = (image.width() as f32, image.height() as f32);
+    let talking: Vec<_> = people.iter().filter(|p| p.speaking).collect();
+    if let Some(first) = talking.first() {
+        let at = (width / 2.0, height * 0.4);
+        let radius = height * 0.29;
+        avatar(image, font, first, at, radius);
+        ring(image, at, radius + height * 0.045, height * 0.025, TALKING);
+        let name = &first.name;
+        centred(
+            image,
+            font,
+            name,
+            height * 0.17,
+            (width / 2.0, height * 0.87),
+            width * 0.94,
+            [255; 3],
+        );
+        if talking.len() > 1 {
+            let more = format!("+{}", talking.len() - 1);
+            let corner = (width - height * 0.14, height * 0.13);
+            centred(image, font, &more, height * 0.16, corner, height * 0.28, TALKING);
+        }
+        return;
+    }
+    // Four lines: everyone when there are four or fewer, else three and the count of the rest.
+    let shown = if people.len() > 4 { 3 } else { people.len() };
+    let line = height / 4.0;
+    let top = (height - line * people.len().min(4) as f32) / 2.0;
+    let radius = line * 0.4;
+    let (left, size) = (line * 1.15, line * 0.62);
+    for (i, person) in people.iter().take(shown).enumerate() {
+        let middle = top + line * (i as f32 + 0.5);
+        avatar(image, font, person, (line * 0.58, middle), radius);
+        let room = width - left - if person.muted { line * 0.6 } else { line * 0.15 };
+        let (name, fitted) = fit_line(font, &person.name, size, room);
+        let centre = (left + text_width(font, &name, fitted) / 2.0, middle);
+        let color = if person.muted { QUIET } else { [255; 3] };
+        centred(image, font, &name, fitted, centre, room + 2.0, color);
+        if person.muted {
+            ring(image, (width - line * 0.35, middle), 0.0, line * 0.14, RED);
+        }
+    }
+    if people.len() > shown {
+        let more = format!("+{}", people.len() - shown);
+        centred(image, font, &more, size, (width / 2.0, top + line * 3.5), width, QUIET);
     }
 }
 
@@ -1431,4 +1545,51 @@ fn voice_samples() {
         }
     }
     sheet.save(std::env::temp_dir().join("deckflux-voice.png")).unwrap();
+}
+
+/// Made-up people for the channel tile's test and samples.
+#[cfg(test)]
+fn crowd(count: usize, talking: bool) -> Overlay {
+    let people = ["Ala", "Bartek", "Celina", "Dominik z długą nazwą", "Ela", "Franek"];
+    let people = people.iter().take(count).enumerate().map(|(i, name)| deckflux_platform::Person {
+        name: (*name).into(),
+        picture: None,
+        speaking: talking && i < 2,
+        muted: i == 1 && !talking,
+    });
+    Overlay { people: Some(std::sync::Arc::new(people.collect())), ..Overlay::default() }
+}
+
+#[cfg(test)]
+#[test]
+fn the_channel_tile_rings_only_a_talker() {
+    let green = |overlay| {
+        let image = draw(DynamicImage::new_rgb8(112, 112), &overlay, [255; 3]).into_rgba8();
+        image.pixels().any(|p| p.0[..3] == [35, 165, 90])
+    };
+    assert!(green(crowd(3, true)));
+    assert!(!green(crowd(6, false)));
+}
+
+/// Writes channel tiles to look at: `cargo test -p deckflux people_samples -- --ignored`.
+#[cfg(test)]
+#[test]
+#[ignore = "only draws pictures"]
+fn people_samples() {
+    let mut sheet = RgbaImage::new(4 * 186, 2 * 122);
+    for (row, width) in [112, 176].into_iter().enumerate() {
+        for (i, overlay) in [crowd(6, true), crowd(6, false), crowd(4, false), crowd(1, false)]
+            .into_iter()
+            .enumerate()
+        {
+            let tile = draw(DynamicImage::new_rgb8(width, 112), &overlay, [255; 3]);
+            image::imageops::replace(
+                &mut sheet,
+                &tile.into_rgba8(),
+                i as i64 * 186,
+                row as i64 * 122,
+            );
+        }
+    }
+    sheet.save(std::env::temp_dir().join("deckflux-people.png")).unwrap();
 }

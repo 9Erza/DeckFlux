@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The Discord channel member tile is now "Who's talking": the speaker's avatar and name in a green
+  ring, and while nobody talks, the people in the channel. Pressing it does nothing; a knob still
+  sets a member's volume.
 - Discord microphone and headset keys are drawn as Discord's own: blurple while on, red and struck
   through while off, inside a thick green ring while you talk. The speaking mark elsewhere is larger.
   A key given a picture of its own keeps it.

@@ -37,6 +37,23 @@ pub struct LiveState {
     pub online: Option<bool>,
     /// A picture for the key (album art).
     pub picture: Option<Arc<Picture>>,
+    /// The people of a voice channel, for the tile showing who talks. Kept in RAM only.
+    pub people: Option<Arc<Vec<Person>>>,
+}
+
+#[derive(Clone, PartialEq)]
+pub struct Person {
+    pub name: String,
+    pub picture: Option<Arc<Picture>>,
+    pub speaking: bool,
+    pub muted: bool,
+}
+
+/// Never shows a name, so that logs cannot carry one.
+impl std::fmt::Debug for Person {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Person(speaking: {}, muted: {})", self.speaking, self.muted)
+    }
 }
 
 #[derive(Clone, PartialEq)]
@@ -266,7 +283,7 @@ impl Live {
                 let state = lock(&snapshot);
                 Some(obs::live_state(&state, *command, name, *speak))
             }
-            Action::Discord { command, speak, slot } => {
+            Action::Discord { command, speak, .. } => {
                 let (configured, hide_names, has_token) = {
                     let inner = lock(&self.inner);
                     (
@@ -285,11 +302,11 @@ impl Live {
                     };
                     let state =
                         DiscordState { status, authorized: has_token, ..Default::default() };
-                    return Some(discord::live_state(&state, *command, *speak, *slot, hide_names));
+                    return Some(discord::live_state(&state, *command, *speak, hide_names));
                 }
                 let snapshot = lock(&self.discord_state);
                 let state = lock(&snapshot);
-                Some(discord::live_state(&state, *command, *speak, *slot, hide_names))
+                Some(discord::live_state(&state, *command, *speak, hide_names))
             }
             _ => None,
         }
