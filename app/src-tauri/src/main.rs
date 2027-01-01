@@ -414,6 +414,41 @@ fn obs_bridge(task: String) -> Result<serde_json::Value, &'static str> {
     deckflux_platform::obs_bridge(&task, include_bytes!(concat!(env!("OUT_DIR"), "/bridge.bin")))
 }
 
+#[tauri::command]
+fn discord_status() -> deckflux_platform::discord::DiscordStatusView {
+    deckflux_platform::live().discord_status()
+}
+
+#[tauri::command(async)]
+fn discord_connect(app: State<'_, App>, client_id: String) -> Result<(), String> {
+    let client_id = client_id.trim().to_string();
+    if !deckflux_platform::discord::is_valid_client_id(&client_id) {
+        return Err("error.discordInvalidClient".into());
+    }
+    let settings = {
+        let mut shared = app.lock();
+        let before = shared.engine.config().clone();
+        let mut cfg = before.clone();
+        let mut discord = cfg.discord.unwrap_or_default();
+        discord.client_id = client_id.clone();
+        cfg.discord = Some(discord.clone());
+        shared.engine.set_config(cfg);
+        shared.save(&before)?;
+        shared.revision += 1;
+        discord
+    };
+    deckflux_platform::live().set_discord(settings);
+    deckflux_platform::live().discord_authorize(&client_id).map_err(String::from)
+}
+
+#[tauri::command(async)]
+fn discord_disconnect(app: State<'_, App>) -> Result<(), String> {
+    deckflux_platform::live().discord_disconnect();
+    let mut shared = app.lock();
+    shared.revision += 1;
+    Ok(())
+}
+
 /// OBS scene and audio source names, to fill the editor's lists.
 #[tauri::command(async)]
 fn obs_lists(app: State<'_, App>) -> Result<(Vec<String>, Vec<String>), String> {
@@ -429,6 +464,7 @@ fn export_config(app: State<'_, App>, path: PathBuf) -> Result<(), String> {
     config.obs = None;
     config.home_assistant = None;
     config.agents = None;
+    config.discord = None;
     config.language = None;
     config.deck = None;
     config.deck_names.clear();
@@ -454,6 +490,14 @@ fn check_update() -> Result<Option<String>, String> {
 #[tauri::command]
 fn open_releases() -> Result<(), String> {
     let action = deckflux_core::Action::Open { target: deckflux_platform::RELEASES.into() };
+    deckflux_platform::execute(&action).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_discord_portal() -> Result<(), String> {
+    let action = deckflux_core::Action::Open {
+        target: "https://discord.com/developers/applications".into(),
+    };
     deckflux_platform::execute(&action).map_err(|e| e.to_string())
 }
 
@@ -590,6 +634,10 @@ fn main() {
             claude_integration,
             obs_lists,
             obs_bridge,
+            discord_status,
+            discord_connect,
+            discord_disconnect,
+            open_discord_portal,
             export_config,
             read_export,
             check_update,
@@ -650,6 +698,7 @@ fn main() {
             app.manage(Arc::new(panel::Panel::new(&shared.path)));
             let state = App(Arc::new(Mutex::new(shared)));
             app.manage(state.clone());
+            deckflux_platform::live().set_discord_store(Arc::new(secrets::DiscordVault));
             runtime::start(app.handle().clone(), state);
             agents::configure(agents_config.port, agents_config.token, agents_config.enabled);
 

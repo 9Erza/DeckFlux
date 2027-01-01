@@ -7,6 +7,26 @@ use deckflux_core::{Config, HomeAssistantServer, ObsServer};
 
 const OBS: &str = "obs-password";
 const HOME: &str = "home-assistant-token";
+const DISCORD_TOKENS: &str = "discord-tokens";
+
+/// OS credential store adapter for Discord OAuth2 PKCE tokens (never in config.json).
+pub struct DiscordVault;
+
+impl deckflux_platform::discord::TokenStore for DiscordVault {
+    fn read(&self) -> Option<deckflux_platform::discord::TokenBundle> {
+        let raw = System.read(DISCORD_TOKENS)?;
+        serde_json::from_str(&raw).ok()
+    }
+
+    fn write(&self, tokens: &deckflux_platform::discord::TokenBundle) -> bool {
+        let Ok(raw) = serde_json::to_string(tokens) else { return false };
+        System.write(DISCORD_TOKENS, &raw)
+    }
+
+    fn delete(&self) {
+        System.delete(DISCORD_TOKENS);
+    }
+}
 
 pub trait Vault {
     fn read(&self, name: &str) -> Option<String>;

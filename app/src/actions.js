@@ -21,6 +21,7 @@ export const ACTIONS = {
   home_assistant: { icon: "house", params: () => ({ service: "light.toggle", entity: "" }) },
   plugin: { icon: "power", params: () => ({ plugin: "", action: "", values: {} }) },
   obs: { icon: "video", params: () => ({ command: "scene", name: "", speak: false }) },
+  discord: { icon: "headphones", params: () => ({ command: "mute", speak: true, slot: 0 }) },
   brightness: { icon: "sun", params: () => ({ step: 10 }) },
   microphone: { icon: "mic", params: () => ({ command: "toggle" }) },
   app_volume: { icon: "volume-up", params: () => ({ program: "", command: "up" }) },
@@ -51,21 +52,22 @@ export const ACTIONS = {
 export const DIAL_GROUPS = {
   sound: ["volume", "app_volume", "active_volume", "mixer", "mic_gain"],
   media: ["seek", "track"],
-  streaming: ["obs_volume", "obs_scene"],
+  streaming: ["obs_volume", "obs_scene", "discord_mic", "discord_output", "discord_member_volume"],
   deck: ["timer", "brightness", "monitor_brightness", "zoom", "scroll", "history", "shortcuts"],
 };
 
 /** How much one turn moves when the mode leaves `step` empty. */
 export const DIAL_STEPS = {
   volume: 2, app_volume: 5, active_volume: 5, mixer: 5, mic_gain: 5,
-  seek: 5, obs_volume: 5, timer: 1, scroll: 3, history: 1, brightness: 5,
-  monitor_brightness: 5, shortcuts: 1,
+  seek: 5, obs_volume: 5, discord_mic: 5, discord_output: 5, discord_member_volume: 5,
+  timer: 1, scroll: 3, history: 1, brightness: 5, monitor_brightness: 5, shortcuts: 1,
 };
 
 export function newDialMode(fn = "volume") {
   const mode = { function: fn, step: 0, accel: true };
   if (fn === "app_volume") mode.program = "";
   if (fn === "obs_volume") mode.input = "";
+  if (fn === "discord_member_volume") mode.slot = 0;
   if (fn === "shortcuts") { mode.left = ["ctrl", "z"]; mode.right = ["ctrl", "y"]; }
   return mode;
 }
@@ -102,6 +104,12 @@ export const COMMANDS = {
     pause_recording: { icon: "video" },
     studio_transition: { icon: "repeat" },
     source: { icon: "layers" },
+  },
+  discord: {
+    mute: { icon: "mic" },
+    deafen: { icon: "headphones" },
+    status: { icon: "activity" },
+    member: { icon: "users" },
   },
   microphone: {
     toggle: { icon: "mic" },
@@ -193,6 +201,12 @@ export function onLook(action) {
     if (command === "pause_recording") return { color: "#a16207" };
     return undefined;
   }
+  if (action?.id === "discord") {
+    if (command === "mute" || command === "member") return { color: "#b91c1c", icon: "lucide:mic-off" };
+    if (command === "deafen") return { color: "#b91c1c" };
+    if (command === "status") return { color: "#15803d" };
+    return undefined;
+  }
   const mute = (action?.id === "media" || action?.id === "app_volume") && command?.includes("mute");
   return mute ? { color: "#b91c1c" } : undefined;
 }
@@ -240,6 +254,10 @@ export function summary(action, profiles = {}) {
       return p.action || fallback;
     case "obs":
       return p.name ? `OBS: ${p.name}` : `OBS: ${commandTitle("obs", p.command)}`;
+    case "discord":
+      return p.command === "member"
+        ? `Discord: #${(p.slot ?? 0) + 1}`
+        : `Discord: ${commandTitle("discord", p.command)}`;
     case "microphone":
       return t("summary.mic", { command: commandTitle("microphone", p.command) });
     case "app_volume":

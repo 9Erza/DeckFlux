@@ -98,6 +98,13 @@ pub fn turn(dial: &str, mode: &DialMode, steps: i32) -> Result<(), ExecuteError>
             }
             Ok(())
         }
+        DialFunction::DiscordMic => crate::live().discord_adjust_mic(delta).map_err(|e| e.into()),
+        DialFunction::DiscordOutput => {
+            crate::live().discord_adjust_output(delta).map_err(|e| e.into())
+        }
+        DialFunction::DiscordMemberVolume { slot } => {
+            crate::live().discord_adjust_member(*slot, delta).map_err(|e| e.into())
+        }
         DialFunction::Zoom => {
             let repeat = steps.abs().clamp(1, 6);
             let wheel = if steps > 0 { -repeat } else { repeat };
@@ -282,6 +289,28 @@ pub fn view(dial: &str, mode: &DialMode) -> DialReading {
                 .filter(|s| !s.is_empty())
                 .unwrap_or_else(|| "-".into());
             DialReading { value, ..DialReading::default() }
+        }
+        DialFunction::DiscordMic => {
+            let Some((snapshot, hide)) = crate::live().discord_snapshot() else {
+                return DialReading { value: "-".into(), ..DialReading::default() };
+            };
+            crate::discord::dial_view(&snapshot, crate::discord::DiscordDialView::Mic, hide)
+        }
+        DialFunction::DiscordOutput => {
+            let Some((snapshot, hide)) = crate::live().discord_snapshot() else {
+                return DialReading { value: "-".into(), ..DialReading::default() };
+            };
+            crate::discord::dial_view(&snapshot, crate::discord::DiscordDialView::Output, hide)
+        }
+        DialFunction::DiscordMemberVolume { slot } => {
+            let Some((snapshot, hide)) = crate::live().discord_snapshot() else {
+                return DialReading { value: "-".into(), ..DialReading::default() };
+            };
+            crate::discord::dial_view(
+                &snapshot,
+                crate::discord::DiscordDialView::Member(*slot),
+                hide,
+            )
         }
         DialFunction::MonitorBrightness => {
             let value = monitor_brightness_percent().or_else(|| lock(state()).monitor);

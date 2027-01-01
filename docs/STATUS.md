@@ -122,9 +122,24 @@ endpoint accepts their events, but no hooks are written. The waiting pulse and t
 press were not checked on a deck or with a real tool window; a tool without its own window (a
 terminal Claude Code session) has no window for the press to raise.
 
-Spotify Web API (optional) needs each user's own client ID. Discord still needs
-an application created in the Discord Developer Portal (and the `rpc`/voice scopes verified with a
-spike) before its integration can be built.
+Spotify Web API (optional) needs each user's own client ID.
+
+## Discord (local RPC), 2027-01-01
+
+- Live IPC/PKCE spike passed on Windows 11 with a user-created Public Client app (no Client Secret,
+  no App Testers entry, no `redirect_uri` needed on exchange): `AUTHORIZE`, exchange, refresh with
+  rotation, `GET_VOICE_SETTINGS`, channel subscriptions, momentary mute + restore, and confirmed
+  `4010` error on self `SET_USER_VOICE_SETTINGS`. See [DISCORD.md](DISCORD.md).
+- Core RPC client, `Live` worker, Credential Manager token storage, Settings setup wizard
+  (PL & EN), `discord` action (`mute`, `deafen`, `status`, `member`), and dial modes
+  (`discord_mic`, `discord_output`, `discord_member_volume`) are implemented.
+- Still to check by hand:
+  1. `SPEAKING_START` / `SPEAKING_STOP` for own voice (no speech happened during the 12 s spike
+     window) and the speaking ring on a physical key.
+  2. Two-way mute/deafen sync and channel member tiles/dials with another speaker in a call
+     (separate `mute`/`volume` frames, 3 s target lock, 50 ms coalescing).
+  3. Reconnect after restarting Discord Desktop, and Disconnect/revoke flow from the wizard.
+  4. Push-to-talk on AKP05E keys is not implemented yet.
 
 ## Known limits
 

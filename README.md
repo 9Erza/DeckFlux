@@ -25,8 +25,9 @@ telemetry and works offline.
   now (album art, title, artist, time and progress, from a chosen player, wrapping or scrolling long
   titles), website status, a value from a web API and the output of your own command.
 - **Integrations**: OBS Studio (live state, microphone mute, level meter and speaking ring, replay
-  buffer and scenes), Home Assistant, and AI tool tiles fed by hooks (Claude Code setup included;
-  working, waiting, done and usage limits where the tool reports them).
+  buffer and scenes), Discord Desktop ([local RPC](docs/DISCORD.md): mute, deafen, speaking ring,
+  voice status and optional channel members), Home Assistant, and AI tool tiles fed by hooks
+  (Claude Code setup included; working, waiting, done and usage limits where the tool reports them).
 - **Organisation**: profiles that follow the program in front, folders, pages, ready-made pages and
   buttons, your own icons, icon sets and colours, undo and redo, export and import, daily backups.
 - **Quiet**: decks go dark on a locked or idle computer and can be dimmed at night. Readings are
@@ -74,6 +75,9 @@ Existing WebSocket configurations keep their transport.
 Nothing, until you set something up that needs it:
 
 - **Check for updates** asks github.com, only when you press it.
+- **Discord** contacts `discord.com` only for OAuth2 PKCE token exchange, refresh and revoke;
+  `cdn.discordapp.com` is contacted only if you opt into member avatars (kept in RAM only).
+  All voice control uses local IPC.
 - A **weather** tile sends the town name to [Open-Meteo](https://open-meteo.com).
 - **Website status**, **web value**, **webhook** and **Home Assistant** actions contact the
   addresses you enter.

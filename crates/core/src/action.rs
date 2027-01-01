@@ -174,6 +174,16 @@ pub enum Action {
         #[serde(default)]
         speak: bool,
     },
+    /// Controls Discord Desktop over local RPC IPC (OAuth2 PKCE public client).
+    Discord {
+        command: DiscordCmd,
+        /// Show a speaking ring while talking (mute and member keys).
+        #[serde(default)]
+        speak: bool,
+        /// Channel member slot (0-based) for `DiscordCmd::Member`.
+        #[serde(default)]
+        slot: usize,
+    },
     /// A knob used as one unit: turning changes the current mode, pressing runs
     /// `press` or steps to the next mode. Its strip zone shows the mode.
     Dial {
@@ -320,6 +330,15 @@ pub enum Obs {
     Source,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DiscordCmd {
+    Mute,
+    Deafen,
+    Status,
+    Member,
+}
+
 /// One function a dial can do. `None` in a sentence stands for no acceleration.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct DialMode {
@@ -349,7 +368,10 @@ impl DialMode {
             | DialFunction::ActiveVolume
             | DialFunction::Mixer
             | DialFunction::MicGain
-            | DialFunction::ObsVolume { .. } => 5,
+            | DialFunction::ObsVolume { .. }
+            | DialFunction::DiscordMic
+            | DialFunction::DiscordOutput
+            | DialFunction::DiscordMemberVolume { .. } => 5,
             DialFunction::Seek => 5,
             DialFunction::Scroll => 3,
             DialFunction::Brightness | DialFunction::MonitorBrightness => 5,
@@ -380,6 +402,12 @@ pub enum DialFunction {
     ObsVolume { input: String },
     /// Steps through the scenes of OBS.
     ObsScene,
+    /// Discord microphone input volume (0-100%).
+    DiscordMic,
+    /// Discord output volume (0-200%).
+    DiscordOutput,
+    /// Local volume (0-200%) of a Discord voice channel member by slot.
+    DiscordMemberVolume { slot: usize },
     /// Minutes of a countdown; pressing starts and pauses it.
     Timer,
     /// Zooms in or out with Ctrl and the wheel.
@@ -409,6 +437,9 @@ impl DialFunction {
             Self::Track => "track",
             Self::ObsVolume { .. } => "obs_volume",
             Self::ObsScene => "obs_scene",
+            Self::DiscordMic => "discord_mic",
+            Self::DiscordOutput => "discord_output",
+            Self::DiscordMemberVolume { .. } => "discord_member_volume",
             Self::Timer => "timer",
             Self::Zoom => "zoom",
             Self::Scroll => "scroll",

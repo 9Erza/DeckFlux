@@ -12,8 +12,8 @@ use std::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{Datelike, Timelike};
 use deckflux_core::{
-    Action, Actions, Config, Control, DialFunction, DialView, Engine, HomeAssistantServer, Obs,
-    ObsServer, Stat, Tile,
+    Action, Actions, Config, Control, DialFunction, DialView, DiscordCmd, Engine,
+    HomeAssistantServer, Obs, ObsServer, Stat, Tile,
 };
 use deckflux_devices::{Deck, DeviceError, Screen, akp05e::Akp05e, hsv293s::Hsv293s};
 use deckflux_platform::{Tone, Wanted};
@@ -41,16 +41,23 @@ pub fn start(handle: AppHandle, app: App) {
             // A batch that waits, or talks to something that may not answer,
             // gets its own thread, so it holds up no other key. The rest run here, in the order they were pressed.
             let slow = |(delay, action): &(u64, Action)| {
-                use Action::{HomeAssistant, Obs, Plugin, Webhook};
+                use Action::{Discord, HomeAssistant, Obs, Plugin, Webhook};
                 *delay > 0
                     || matches!(
                         action,
-                        Plugin { .. } | Obs { .. } | HomeAssistant { .. } | Webhook { .. }
+                        Plugin { .. }
+                            | Obs { .. }
+                            | Discord { .. }
+                            | HomeAssistant { .. }
+                            | Webhook { .. }
                     )
                     || matches!(action, Action::DialTurn { mode, .. } if matches!(
                         mode.function,
                         DialFunction::ObsVolume { .. }
                             | DialFunction::ObsScene
+                            | DialFunction::DiscordMic
+                            | DialFunction::DiscordOutput
+                            | DialFunction::DiscordMemberVolume { .. }
                             | DialFunction::Seek
                             | DialFunction::Track
                     ))
@@ -177,6 +184,9 @@ fn run(batch: Actions, servers: &Servers, window: &AppHandle) {
         let result = match &action {
             Action::Obs { command, name, .. } => {
                 deckflux_platform::obs(&servers.obs, *command, name)
+            }
+            Action::Discord { command, slot, .. } => {
+                deckflux_platform::live().discord_action(*command, *slot).map_err(|e| e.into())
             }
             Action::HomeAssistant { service, entity } => {
                 deckflux_platform::home_assistant(&servers.home, service, entity)
@@ -340,6 +350,9 @@ async fn serve(
                         dial.mode.function,
                         DialFunction::ObsVolume { .. }
                             | DialFunction::ObsScene
+                            | DialFunction::DiscordMic
+                            | DialFunction::DiscordOutput
+                            | DialFunction::DiscordMemberVolume { .. }
                             | DialFunction::Timer
                             | DialFunction::Brightness
                     )
@@ -361,7 +374,7 @@ async fn serve(
             let failed = shared.failed.clone();
             (!dark && (due || dirty || live_due || media_due)).then(|| {
                 let now = Instant::now();
-                let (obs_server, ask_wanted, language, brightness, slots) =
+                let (obs_server, discord_settings, ask_wanted, language, brightness, slots) =
                     shared.engine.on_deck(d.id, |engine| {
                         let visible = engine.visible();
                         let keys =
@@ -391,19 +404,40 @@ async fn serve(
                         let hour = chrono::Local::now().hour() as u8;
                         (
                             engine.config().obs.clone().unwrap_or_default(),
+                            engine.config().discord.clone().unwrap_or_default(),
                             wanted(engine, d.knobs),
                             engine.config().language.clone(),
                             engine.config().brightness_at(hour),
                             slots,
                         )
                     });
-                (obs_server, ask_wanted, language, brightness, slots, failed, dirty)
+                (
+                    obs_server,
+                    discord_settings,
+                    ask_wanted,
+                    language,
+                    brightness,
+                    slots,
+                    failed,
+                    dirty,
+                )
             })
         };
         let redrew = redraw.is_some();
-        if let Some((obs_server, ask_wanted, language, brightness, slots, failed, dirty)) = redraw {
+        if let Some((
+            obs_server,
+            discord_settings,
+            ask_wanted,
+            language,
+            brightness,
+            slots,
+            failed,
+            dirty,
+        )) = redraw
+        {
             // Keep slow readings (GPU, open programs, feeds) and worker updates outside the app lock.
             live.set_obs(obs_server);
+            live.set_discord(discord_settings);
             media_visible = ask_wanted.media || ask_wanted.agents;
             live.want(d.id, ask_wanted);
             let screens = render_screens(
@@ -530,6 +564,15 @@ fn wanted(engine: &Engine, knobs: u8) -> Wanted {
                         && visible
                         && (command == Obs::Level || (command == Obs::Mute && speak));
                 }
+                Some(Action::Discord { command, speak, .. }) => {
+                    wanted.discord = true;
+                    if primary && visible {
+                        wanted.discord_speaking |=
+                            speak && matches!(command, DiscordCmd::Mute | DiscordCmd::Member);
+                        wanted.discord_members |=
+                            matches!(command, DiscordCmd::Member | DiscordCmd::Status);
+                    }
+                }
                 Some(Action::NowPlaying { .. }) => wanted.media = true,
                 Some(Action::Agent { .. }) => wanted.agents = true,
                 _ => {}
@@ -544,6 +587,11 @@ fn wanted(engine: &Engine, knobs: u8) -> Wanted {
                 wanted.obs_meters = true;
             }
             DialFunction::ObsScene => wanted.obs = true,
+            DialFunction::DiscordMic | DialFunction::DiscordOutput => wanted.discord = true,
+            DialFunction::DiscordMemberVolume { .. } => {
+                wanted.discord = true;
+                wanted.discord_members = true;
+            }
             DialFunction::Seek | DialFunction::Track => wanted.media = true,
             _ => {}
         }
@@ -659,7 +707,11 @@ fn dial_face(
         _ => {
             let reading = if matches!(
                 dial.mode.function,
-                DialFunction::ObsVolume { .. } | DialFunction::ObsScene
+                DialFunction::ObsVolume { .. }
+                    | DialFunction::ObsScene
+                    | DialFunction::DiscordMic
+                    | DialFunction::DiscordOutput
+                    | DialFunction::DiscordMemberVolume { .. }
             ) {
                 deckflux_platform::dial_view(&dial.key, &dial.mode)
             } else {
@@ -1229,5 +1281,27 @@ mod tests {
             &mut shown,
         );
         assert!(second.is_empty());
+    }
+
+    #[test]
+    fn wanted_tracks_discord_speaking_and_members() {
+        let mut config = Config::default();
+        let profile = config.profiles.get_mut("default").unwrap();
+        profile.folders.entry("root".into()).or_default().insert(
+            Control::Key(0),
+            deckflux_core::Binding {
+                action: Some(deckflux_core::ActionRef {
+                    id: "discord".into(),
+                    version: 1,
+                    params: serde_json::json!({ "command": "mute", "speak": true }),
+                }),
+                ..Default::default()
+            },
+        );
+        let engine = Engine::new(config);
+        let w = wanted(&engine, 0);
+        assert!(w.discord);
+        assert!(w.discord_speaking);
+        assert!(!w.discord_members);
     }
 }

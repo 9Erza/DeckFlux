@@ -3,6 +3,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
   import Deck from "./Deck.svelte";
+  import DiscordWizard from "./DiscordWizard.svelte";
   import Icon from "./Icon.svelte";
   import Inspector from "./Inspector.svelte";
   import { actionTitle, newAction, onLook, isTile } from "./actions.js";
@@ -516,6 +517,10 @@
     edit((c) => (c.obs = { mode: "auto", port: 4455, password: "", ...c.obs, ...patch }));
   }
 
+  function setDiscord(patch) {
+    edit((c) => (c.discord = { client_id: "", show_members: false, show_avatars: false, hide_names: false, ...c.discord, ...patch }));
+  }
+
   let bridge = $state.raw(null);
   let bridgeError = $state("");
   let bridgeBusy = $state(false);
@@ -842,6 +847,9 @@
             />
           </label>
         </section>
+        <section class="wide">
+          <DiscordWizard settings={config.discord} onchange={setDiscord} />
+        </section>
         <section>
           <h3>{t("settings.agents")}</h3>
           <label class="check">
@@ -1145,6 +1153,10 @@
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
+  }
+  .columns section.wide {
+    grid-column: 1 / -1;
+    margin-top: 0.75rem;
   }
   .columns h3 {
     margin: 0.5rem 0;
