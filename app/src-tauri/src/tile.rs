@@ -1256,7 +1256,7 @@ fn agent_samples() {
     let folder = std::env::temp_dir().join("deckflux-samples");
     std::fs::create_dir_all(&folder).unwrap();
     let cases = [
-        ("pixel_crab", Phase::Working, "Pracuje…", (112, 112), false),
+        ("pixel_buddy", Phase::Working, "Pracuje…", (112, 112), false),
         ("code_cloud", Phase::Waiting, "Czeka na Ciebie", (176, 112), false),
         ("shiba", Phase::Done, "Gotowe", (112, 112), false),
         ("cat_black", Phase::NoData, "Codex", (112, 112), false),
@@ -1275,5 +1275,45 @@ fn agent_samples() {
         };
         let image = draw(DynamicImage::new_rgb8(w, h), &overlay, [255; 3]);
         image.save(folder.join(format!("{i}.png"))).unwrap();
+    }
+}
+
+/// A clip of the mascots moving as they do on a deck:
+/// `cargo test -p deckflux agent_clip -- --ignored`
+#[cfg(test)]
+#[test]
+#[ignore = "writes a GIF to the temp folder"]
+fn agent_clip() {
+    use crate::agents::Phase;
+    let states = [
+        (Phase::Idle, "Claude Code"),
+        (Phase::Working, "Pracuje…"),
+        (Phase::Waiting, "Czeka na Ciebie"),
+        (Phase::Done, "Gotowe"),
+    ];
+    let file = std::fs::File::create(std::env::temp_dir().join("deckflux-clip.gif")).unwrap();
+    let mut gif = image::codecs::gif::GifEncoder::new_with_speed(file, 10);
+    gif.set_repeat(image::codecs::gif::Repeat::Infinite).unwrap();
+    for frame in 0..200u128 {
+        let mut sheet = RgbaImage::new(4 * 180, 2 * 180);
+        for (row, name) in ["pixel_buddy", "code_cloud"].into_iter().enumerate() {
+            for (column, (phase, status)) in states.iter().enumerate() {
+                let overlay = Overlay {
+                    agent: Some(AgentOverlay {
+                        status: status.to_string(),
+                        status_color: [235; 3],
+                        mascot: crate::mascot::picture(name, *phase, frame * 40, false),
+                        bars: Vec::new(),
+                        note: None,
+                    }),
+                    ..Overlay::default()
+                };
+                let tile = draw(DynamicImage::new_rgb8(176, 176), &overlay, [255; 3]);
+                let (x, y) = (column as i64 * 180, row as i64 * 180);
+                image::imageops::overlay(&mut sheet, &tile.to_rgba8(), x, y);
+            }
+        }
+        let delay = image::Delay::from_numer_denom_ms(40, 1);
+        gif.encode_frame(image::Frame::from_parts(sheet, 0, 0, delay)).unwrap();
     }
 }

@@ -758,7 +758,7 @@
   "agent.noTokens": "No token count",
   "ai.signedInTokens": "The tokens are read.",
   "ai.opencodeNote": "This is a small plugin in OpenCode's folder. OpenCode has no limits of its own, so the key shows the state and today's tokens.",
-  "agent.mascot.pixel_crab": "Pixel crab",
+  "agent.mascot.pixel_buddy": "Pixel buddy",
   "agent.mascot.code_cloud": "Code cloud",
   "agent.tokens": "{n} tokens\ntoday",
   "fields.agentOwn": "Your own mascot: make a folder inside the mascots folder with idle.gif or idle.png (working, waiting, done and nodata are optional).",
