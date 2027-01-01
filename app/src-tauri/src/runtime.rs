@@ -110,6 +110,7 @@ fn watch<D: Deck, F: Future<Output = Result<Option<D>, DeviceError>>>(
                         if let Err(e) = serve(deck, &handle, &app, &actions, &feeds).await {
                             crate::log::line(&format!("deck disconnected: {e}"));
                         }
+                        deckflux_platform::live().want(id, Wanted::default());
                         app.lock().decks.remove(id);
                         let _ = handle.emit("changed", ());
                     }
@@ -231,6 +232,7 @@ async fn serve(
     let mut lit: Vec<Control> = Vec::new();
     // The volume each knob changes, shown on the strip above it.
     let mut levels: Vec<Option<(u8, bool)>> = Vec::new();
+    let mut dial_values = BTreeMap::new();
     let mut ask = Instant::now();
     let mut locked = false;
     // Dark after a while without input, from the deck or the computer.
@@ -293,6 +295,7 @@ async fn serve(
         if dark != sleeping {
             sleeping = dark;
             if dark {
+                deckflux_platform::live().want(d.id, Wanted::default());
                 within(deck.sleep()).await?;
             } else {
                 within(deck.wake()).await?;
@@ -308,6 +311,49 @@ async fn serve(
         // The fast path for meters and speaking rings, capped at ten redraws a second.
         let live_due = live_rev != last_live && last_redraw.elapsed() >= Duration::from_millis(100);
         let media_due = media_visible && last_redraw.elapsed() >= Duration::from_millis(250);
+        // Snapshot the targets, then do audio and DDC/CI reads outside the app lock.
+        if !dark && (ask <= Instant::now() || app.lock().revision != seen) {
+            let (mut checks, knobs) = app.lock().engine.on_deck(d.id, |engine| {
+                let mut checks = Vec::new();
+                engine.lit(|action| {
+                    checks.push(action.clone());
+                    false
+                });
+                let knobs = (0..d.knobs)
+                    .map(|i| {
+                        let dial = engine.dial(i, Instant::now());
+                        let actions =
+                            [Control::KnobRight(i), Control::KnobLeft(i), Control::KnobPress(i)]
+                                .map(|c| engine.visible()?.get(&c)?.action.as_ref()?.resolve());
+                        (i, dial, actions)
+                    })
+                    .collect::<Vec<_>>();
+                (checks, knobs)
+            });
+            checks.retain(deckflux_platform::is_on);
+            levels.clear();
+            dial_values.clear();
+            for (i, dial, actions) in knobs {
+                levels.push(actions.iter().flatten().find_map(deckflux_platform::level));
+                if let Some(dial) = dial
+                    && !matches!(
+                        dial.mode.function,
+                        DialFunction::ObsVolume { .. }
+                            | DialFunction::ObsScene
+                            | DialFunction::Timer
+                            | DialFunction::Brightness
+                    )
+                {
+                    let reading = deckflux_platform::dial_view(&dial.key, &dial.mode);
+                    dial_values.insert(i, (dial, reading));
+                }
+            }
+            lit = app
+                .lock()
+                .engine
+                .on_deck(d.id, |engine| engine.lit(|action| checks.contains(action)));
+            ask = Instant::now() + Duration::from_secs(2);
+        }
         let redraw = {
             let mut shared = app.lock();
             let dirty = shared.revision != std::mem::replace(&mut seen, shared.revision);
@@ -316,7 +362,7 @@ async fn serve(
             (!dark && (due || dirty || live_due || media_due)).then(|| {
                 shared.engine.on_deck(d.id, |engine| {
                     live.set_obs(engine.config().obs.clone().unwrap_or_default());
-                    let ask_wanted = wanted(engine);
+                    let ask_wanted = wanted(engine, d.knobs);
                     media_visible = ask_wanted.media || ask_wanted.agents;
                     live.want(d.id, ask_wanted);
                     let keys = (0..d.keys).map(|i| (Screen::Key(i), d.key_image, Control::Key(i)));
@@ -325,18 +371,21 @@ async fn serve(
                     });
                     let side =
                         (0..d.side).map(|i| (Screen::Side(i), d.key_image, Control::Side(i)));
-                    if dirty || ask <= Instant::now() {
-                        lit = engine.lit(deckflux_platform::is_on);
-                        if d.strip_image.is_some() {
-                            levels = (0..d.knobs).map(|i| level(engine, i)).collect();
-                        }
-                        ask = Instant::now() + Duration::from_secs(2);
-                    }
                     let changed: Vec<_> = keys
                         .chain(strip)
                         .chain(side)
                         .filter_map(|(screen, size, control)| {
-                            let mut face = face(engine, control, &lit, &mut load);
+                            let mut face = if let Control::StripTap(i) = control
+                                && let Some(dial) = engine.dial(i, Instant::now())
+                            {
+                                let reading = dial_values
+                                    .get(&i)
+                                    .filter(|(old, _)| old == &dial)
+                                    .map(|(_, value)| value.clone());
+                                dial_face(engine, control, &dial, reading)
+                            } else {
+                                face(engine, control, &lit, &mut load)
+                            };
                             if let Control::StripTap(i) = control
                                 && face.level.is_none()
                             {
@@ -451,40 +500,44 @@ async fn serve(
 }
 
 /// What the visible controls ask live integrations for.
-fn wanted(engine: &Engine) -> Wanted {
+fn wanted(engine: &Engine, knobs: u8) -> Wanted {
     let mut wanted = Wanted::default();
     let Some(controls) = engine.visible() else { return wanted };
-    let mut look = |action: &Option<deckflux_core::ActionRef>| {
-        let Some(action) = action.as_ref().and_then(|a| a.resolve()) else { return };
-        match action {
-            Action::Obs { command, speak, .. } => {
+    for (control, binding) in controls {
+        let visible = match control {
+            Control::Key(_) | Control::Side(_) => true,
+            Control::StripTap(i) => engine.dial(*i, Instant::now()).is_none(),
+            _ => false,
+        };
+        for (primary, action) in [
+            (true, &binding.action),
+            (false, &binding.long_action),
+            (false, &binding.double_action),
+        ] {
+            match action.as_ref().and_then(|a| a.resolve()) {
+                Some(Action::Obs { command, speak, .. }) => {
+                    wanted.obs = true;
+                    wanted.obs_meters |= primary
+                        && visible
+                        && (command == Obs::Level || (command == Obs::Mute && speak));
+                }
+                Some(Action::NowPlaying { .. }) => wanted.media = true,
+                Some(Action::Agent { .. }) => wanted.agents = true,
+                _ => {}
+            }
+        }
+    }
+    for i in 0..knobs {
+        let Some(dial) = engine.dial(i, Instant::now()) else { continue };
+        match dial.mode.function {
+            DialFunction::ObsVolume { .. } => {
                 wanted.obs = true;
-                if command == Obs::Level || speak {
-                    wanted.obs_meters = true;
-                }
+                wanted.obs_meters = true;
             }
-            Action::Dial { modes, .. } => {
-                for mode in modes {
-                    match &mode.function {
-                        DialFunction::ObsVolume { .. } => {
-                            wanted.obs = true;
-                            wanted.obs_meters = true;
-                        }
-                        DialFunction::ObsScene => wanted.obs = true,
-                        DialFunction::Seek | DialFunction::Track => wanted.media = true,
-                        _ => {}
-                    }
-                }
-            }
-            Action::NowPlaying { .. } => wanted.media = true,
-            Action::Agent { .. } => wanted.agents = true,
+            DialFunction::ObsScene => wanted.obs = true,
+            DialFunction::Seek | DialFunction::Track => wanted.media = true,
             _ => {}
         }
-    };
-    for binding in controls.values() {
-        look(&binding.action);
-        look(&binding.long_action);
-        look(&binding.double_action);
     }
     wanted
 }
@@ -504,16 +557,13 @@ struct Face {
     on: bool,
 }
 
-/// The volume that turning or pressing knob `i` changes, if it changes one.
-fn level(engine: &Engine, i: u8) -> Option<(u8, bool)> {
-    let controls = engine.visible()?;
-    [Control::KnobRight(i), Control::KnobLeft(i), Control::KnobPress(i)]
-        .iter()
-        .find_map(|c| deckflux_platform::level(&controls.get(c)?.action.as_ref()?.resolve()?))
-}
-
 /// The strip zone of a knob taken by a dial: its mode, its value and a bar.
-fn dial_face(engine: &Engine, control: Control, dial: &DialView) -> Face {
+fn dial_face(
+    engine: &Engine,
+    control: Control,
+    dial: &DialView,
+    reading: Option<deckflux_platform::DialReading>,
+) -> Face {
     let language = engine.config().language.as_deref();
     let word = |key: &str| i18n::text(language, &i18n::system_language(), key);
     let title = word(&format!("dial.{}", dial.mode.function.key()));
@@ -546,7 +596,14 @@ fn dial_face(engine: &Engine, control: Control, dial: &DialView) -> Face {
             bar = Some(value);
         }
         _ => {
-            let reading = deckflux_platform::dial_view(&dial.key, &dial.mode);
+            let reading = if matches!(
+                dial.mode.function,
+                DialFunction::ObsVolume { .. } | DialFunction::ObsScene
+            ) {
+                deckflux_platform::dial_view(&dial.key, &dial.mode)
+            } else {
+                reading.unwrap_or_default()
+            };
             overlay.text = Some(reading.value);
             overlay.icon = reading.picture;
             bar = reading.bar;
@@ -754,11 +811,6 @@ fn agent_face(
 
 fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> Face {
     let binding = engine.visible().and_then(|v| v.get(&control));
-    if let Control::StripTap(knob) = control
-        && let Some(dial) = engine.dial(knob, Instant::now())
-    {
-        return dial_face(engine, control, &dial);
-    }
     if let Some(Action::NowPlaying { source }) =
         binding.and_then(|b| b.action.as_ref()).and_then(|a| a.resolve())
     {
@@ -1045,6 +1097,27 @@ mod tests {
     async fn gives_up_on_a_deck_that_never_answers() {
         assert!(within(std::future::pending::<Result<(), DeviceError>>()).await.is_err());
         assert!(within(async { Ok(()) }).await.is_ok());
+    }
+
+    #[test]
+    fn only_the_active_obs_volume_mode_needs_meters() {
+        let mut config = Config::default();
+        let action = deckflux_core::ActionRef {
+            id: "dial".into(),
+            version: 1,
+            params: serde_json::json!({"modes":[{"function":"obs_scene"},{"function":"obs_volume","input":"Test"}]}),
+        };
+        let profile = config.profiles.get_mut("default").unwrap();
+        profile.folders.entry("root".into()).or_default().insert(
+            Control::KnobLeft(0),
+            deckflux_core::Binding { action: Some(action), ..Default::default() },
+        );
+        let mut engine = Engine::new(config);
+        assert!(wanted(&engine, 1).obs);
+        assert!(!wanted(&engine, 1).obs_meters);
+        engine.input(Control::KnobPress(0), true, Instant::now());
+        assert!(wanted(&engine, 1).obs_meters);
+        assert!(!wanted(&engine, 0).obs_meters);
     }
 
     #[test]
