@@ -1,7 +1,7 @@
 <script>
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { ACTIONS, ACTIVE_PROGRAM, COMMANDS, DIAL_STEPS, DIAL_GROUPS, MEDIA, STATS, actionTitle, commandTitle, hotkeyFrom, isTile, newAction, newDialMode, parseShortcut, shortcutText, ASSIGN } from "./actions.js";
+  import { ACTIONS, ACTIVE_PROGRAM, PLAYING_PROGRAM, programTitle, COMMANDS, DIAL_STEPS, DIAL_GROUPS, MEDIA, STATS, actionTitle, commandTitle, hotkeyFrom, isTile, newAction, newDialMode, parseShortcut, shortcutText, ASSIGN } from "./actions.js";
   import { errorText, t } from "./i18n.svelte.js";
   import { PRESETS, presetAction } from "./presets.js";
   import ActionFields from "./ActionFields.svelte";
@@ -204,6 +204,23 @@
   }
 </script>
 
+<!-- A program from those playing sound; the chosen one stays in the list after it closes. -->
+{#snippet programPicker(value, choose)}
+  <label>
+    {t("fields.programName")}
+    <select {value} onchange={(e) => choose(e.target.value)}>
+      <option value="">{t("fields.programChoose")}</option>
+      <option value={PLAYING_PROGRAM}>{t("fields.programPlaying")}</option>
+      {#each audio.programs as program (program)}
+        <option value={program}>{programTitle(program)}</option>
+      {/each}
+      {#if value && value !== PLAYING_PROGRAM && !audio.programs.includes(value.toLowerCase())}
+        <option {value}>{t("fields.programClosed", { name: programTitle(value) })}</option>
+      {/if}
+    </select>
+  </label>
+{/snippet}
+
 {#if nested}
   <label>
     {t("fields.action")}
@@ -386,20 +403,26 @@
       {t("fields.activeProgram")}
     </label>
   {/if}
-  <label hidden={action.params.program === ACTIVE_PROGRAM}>
-    {t("fields.programName")}
-    <input
-      list="programs"
-      placeholder="spotify.exe"
-      value={action.params.program}
-      onchange={(e) => set("program", e.target.value.trim())}
-    />
-  </label>
-  <datalist id="programs">
-    {#each audio.programs as program (program)}
-      <option value={program}></option>
-    {/each}
-  </datalist>
+  {#if action.id === "app_volume"}
+    {#if action.params.program !== ACTIVE_PROGRAM}
+      {@render programPicker(action.params.program, (v) => set("program", v))}
+    {/if}
+  {:else}
+    <label>
+      {t("fields.programName")}
+      <input
+        list="programs"
+        placeholder="spotify.exe"
+        value={action.params.program}
+        onchange={(e) => set("program", e.target.value.trim())}
+      />
+    </label>
+    <datalist id="programs">
+      {#each audio.programs as program (program)}
+        <option value={program}></option>
+      {/each}
+    </datalist>
+  {/if}
   {#if action.id === "app_volume"}
     <label>
       {t("fields.command")}
@@ -731,6 +754,10 @@
       {/if}
     </select>
   </label>
+  {#if action.params?.source}
+    {@const known = mediaSources.find((s) => s.source === action.params.source)}
+    <p>{t("fields.knobForSource", { name: known?.name ?? action.params.source })}</p>
+  {/if}
   {#if strip}
     <label class="check">
       <input
@@ -834,20 +861,7 @@
         </select>
       </label>
       {#if mode.function === "app_volume"}
-        <label>
-          {t("fields.programName")}
-          <input
-            list="dial-programs"
-            placeholder="spotify.exe"
-            value={mode.program ?? ""}
-            onchange={(e) => setMode(i, { ...mode, program: e.target.value.trim() })}
-          />
-        </label>
-        <datalist id="dial-programs">
-          {#each audio.programs as program (program)}
-            <option value={program}></option>
-          {/each}
-        </datalist>
+        {@render programPicker(mode.program ?? "", (v) => setMode(i, { ...mode, program: v }))}
       {:else if mode.function === "obs_volume"}
         <label>
           {t("fields.source_name")}

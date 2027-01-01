@@ -16,7 +16,7 @@ use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{Datelike, Timelike};
 use deckflux_core::{
     Action, Actions, Config, Control, DialFunction, DialView, DiscordCmd, Engine,
-    HomeAssistantServer, Obs, ObsServer, Stat, Tile,
+    HomeAssistantServer, Obs, ObsServer, PLAYING_PROGRAM, Stat, Tile,
 };
 use deckflux_devices::{Deck, DeviceError, Screen, akp05e::Akp05e, hsv293s::Hsv293s};
 use deckflux_platform::{Tone, Wanted};
@@ -611,6 +611,9 @@ fn wanted(engine: &Engine, knobs: u8) -> Wanted {
                     }
                 }
                 Some(Action::NowPlaying { .. }) => wanted.media = true,
+                Some(Action::AppVolume { program, .. }) if program == PLAYING_PROGRAM => {
+                    wanted.media = true;
+                }
                 Some(Action::Agent { .. }) => wanted.agents = true,
                 _ => {}
             }
@@ -630,6 +633,9 @@ fn wanted(engine: &Engine, knobs: u8) -> Wanted {
                 wanted.discord_members = true;
             }
             DialFunction::Seek { .. } | DialFunction::Track { .. } => wanted.media = true,
+            DialFunction::AppVolume { program } if program == PLAYING_PROGRAM => {
+                wanted.media = true
+            }
             _ => {}
         }
     }

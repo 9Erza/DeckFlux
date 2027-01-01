@@ -801,5 +801,10 @@
   "page.discord": "Discord",
   "page.streaming": "Streaming",
   "fields.pluginsNone": "No plugins yet. Put a plugin's folder into the one below. Running plugins made for Elgato, Mirabox and AJAZZ is planned and does not work yet.",
-  "fields.pluginsMore": "After adding a plugin, open the list again."
+  "fields.pluginsMore": "After adding a plugin, open the list again.",
+  "summary.playing": "What is playing",
+  "fields.programChoose": "Choose a program…",
+  "fields.programPlaying": "Whatever Now playing shows",
+  "fields.programClosed": "{name} (not running)",
+  "fields.knobForSource": "Want to turn down only {name}? Click a knob, choose “Program volume” and pick {name}."
 }
