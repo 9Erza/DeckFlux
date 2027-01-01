@@ -923,6 +923,7 @@ fn agent_face(
             "claude" | "claude_app" => Some("fox"),
             "codex" | "chatgpt" => Some("robot"),
             "antigravity" => Some("jelly"),
+            "opencode" => Some("cat_hacker"),
             _ => None,
         },
         name => Some(name),
@@ -946,7 +947,10 @@ fn agent_face(
         })
         .collect::<Vec<_>>();
     let note = match usage.tokens {
-        Some(tokens) if detailed => Some(format!("{} tok", short_count(tokens))),
+        // Without limits the tokens are what there is to show.
+        Some(tokens) if detailed || (bars.is_empty() && usage.problem.is_none()) => {
+            Some(format!("{} tok", short_count(tokens)))
+        }
         _ if bars.is_empty() => usage.problem.map(word),
         _ => None,
     };

@@ -755,5 +755,9 @@
   "ai.codexTrust": "Then type /hooks in Codex and accept DeckFlux's entries. Codex skips them until you do.",
   "ai.antigravityLimits": "Antigravity reports working and done, not waiting for you.",
   "ai.addKey": "Give a key the “AI tool” action and pick a mascot.",
-  "ai.advanced": "Advanced"
+  "ai.advanced": "Advanced",
+  "agent.tool.opencode": "OpenCode",
+  "agent.noTokens": "No token count",
+  "ai.signedInTokens": "The tokens are read.",
+  "ai.opencodeNote": "This is a small plugin in OpenCode's folder. OpenCode has no limits of its own, so the key shows the state and today's tokens."
 }

@@ -1,6 +1,6 @@
 # AI tool tiles
 
-A tile (action "AI tool") for Claude Code, Codex or Antigravity: an animated mascot that shows
+A tile (action "AI tool") for Claude Code, Codex, Antigravity or OpenCode: an animated mascot that shows
 whether the tool works, waits for you or has finished, and bars for the 5-hour and weekly limits,
 counting what is left or what is used. The view "limits, reset times and tokens" has no mascot and
 adds the time until each window starts over.
@@ -47,3 +47,10 @@ On Windows 11 on 2027-01-01: the Claude Code, Codex and Antigravity limits and t
 Codex tokens were read with the installed programs; the hook command ran from `cmd` and Git Bash.
 Not checked: hooks firing inside the real tools, and the tiles on a physical deck. Claude Code
 limits carry no reset time.
+
+## OpenCode
+
+Written for OpenCode 2. The guide writes `deckflux.js` into `~/.config/opencode/plugins/`; it holds
+this computer's loopback token and sends only whether OpenCode works, waits for you or is done. The
+tokens of today (input, output, reasoning; no cache reads) come from `opencode stats`. OpenCode has
+no usage limits of its own, and those of its providers are not read.

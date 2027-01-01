@@ -27,7 +27,7 @@ pub const POLL_ENV: &str = "DECKFLUX_POLL";
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Usage {
     pub limits: Vec<Limit>,
-    /// Tokens used today (Codex) or in the last 24 hours (Claude Code).
+    /// Tokens used today (Codex, OpenCode) or in the last 24 hours (Claude Code).
     pub tokens: Option<u64>,
     /// A locale key saying why there are no limits.
     pub problem: Option<&'static str>,
@@ -62,7 +62,7 @@ fn program(tool: &str) -> Option<PathBuf> {
             let local = std::env::var_os("LOCALAPPDATA");
             find("agy", local.map(|p| PathBuf::from(p).join("agy").join("bin")))
         }
-        "claude" | "codex" => find(tool, None),
+        "claude" | "codex" | "opencode" => find(tool, None),
         _ => None,
     }
 }
@@ -70,13 +70,13 @@ fn program(tool: &str) -> Option<PathBuf> {
 /// Whether the last answer is here yet.
 pub fn answered(tool: &str) -> bool {
     let usage = get(tool, "");
-    !usage.limits.is_empty() || usage.problem.is_some()
+    !usage.limits.is_empty() || usage.tokens.is_some() || usage.problem.is_some()
 }
 
 /// What is known now; starts a refresh in the background when that is old.
 /// `pool` picks Antigravity's model group: empty for Gemini, `3p` for the others.
 pub fn get(tool: &str, pool: &str) -> Usage {
-    if !matches!(tool, "claude" | "codex" | "antigravity") {
+    if !matches!(tool, "claude" | "codex" | "antigravity" | "opencode") {
         return Usage::default();
     }
     let pool = if tool != "antigravity" {
@@ -96,6 +96,7 @@ pub fn get(tool: &str, pool: &str) -> Usage {
             let usage = match tool.as_str() {
                 "claude" => claude(),
                 "codex" => codex(),
+                "opencode" => opencode(),
                 _ => antigravity(pool),
             };
             let mut cache = self::cache().lock().unwrap_or_else(|e| e.into_inner());
@@ -269,6 +270,26 @@ fn parse_antigravity(text: &str, pool: &str) -> Usage {
     usage
 }
 
+// ---------------------------------------------------------------------------
+// OpenCode: `opencode stats`. It has no limits of its own; its providers do.
+
+fn opencode() -> Usage {
+    let Some(program) = program("opencode") else { return missing() };
+    // Standalone, so asking does not start or disturb the background service.
+    let args = ["stats", "--days", "0", "--json", "--standalone"];
+    parse_opencode(&run(&program, &args, "", |_| false).unwrap_or_default())
+}
+
+/// Today's input, output and reasoning tokens, cache reads left out.
+fn parse_opencode(text: &str) -> Usage {
+    let value: Value = serde_json::from_str(text).unwrap_or_default();
+    let count = |key: &str| value["tokens"][key].as_u64();
+    let tokens =
+        count("input").zip(count("output")).map(|(i, o)| i + o + count("reasoning").unwrap_or(0));
+    let problem = tokens.is_none().then_some("agent.noTokens");
+    Usage { tokens, problem, ..Usage::default() }
+}
+
 fn missing() -> Usage {
     Usage { problem: Some("agent.noProgram"), ..Usage::default() }
 }
@@ -435,6 +456,13 @@ mod tests {
     }
 
     #[test]
+    fn reads_opencode_tokens_without_cache_reads() {
+        let text = r#"{"tokens":{"input":5,"output":2,"reasoning":1,"cache":{"read":90}}}"#;
+        assert_eq!(parse_opencode(text).tokens, Some(8));
+        assert_eq!(parse_opencode("").problem, Some("agent.noTokens"));
+    }
+
+    #[test]
     fn counts_a_transcript_answer_once() {
         let line = br#"{"timestamp":"1970-01-01T00:00:05Z","message":{"id":"a","usage":{"input_tokens":2,"output_tokens":3,"cache_read_input_tokens":100}}}"#;
         assert_eq!(transcript_line(line), Some(("a".into(), (5, 5))));
@@ -450,5 +478,6 @@ fn ask_this_computer() {
     println!("codex {:?}", codex());
     println!("antigravity {:?}", antigravity("gemini"));
     println!("claude {:?}", claude());
+    println!("opencode {:?}", opencode());
     println!("claude again {:?}", claude_tokens());
 }

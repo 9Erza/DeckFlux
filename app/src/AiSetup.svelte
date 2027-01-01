@@ -9,6 +9,7 @@
     claude: { name: "Claude Code", login: "claude auth login", get: "code.claude.com/docs/en/setup" },
     codex: { name: "Codex", login: "codex login", get: "developers.openai.com/codex/cli" },
     antigravity: { name: "Antigravity", login: "agy login", get: "antigravity.google/docs" },
+    opencode: { name: "OpenCode", login: "opencode auth login", get: "opencode.ai/docs" },
   };
 
   let tools = $state.raw([]);
@@ -52,7 +53,7 @@
         </li>
         <li>
           {#if signedIn}
-            ✓ {t("ai.signedIn")}
+            ✓ {t(tool.id === "opencode" ? "ai.signedInTokens" : "ai.signedIn")}
           {:else}
             {t("ai.signIn")}
             <span class="command">
@@ -83,6 +84,7 @@
           </span>
           {#if tool.id === "codex"}<p class="hint">{t("ai.codexTrust")}</p>{/if}
           {#if tool.id === "antigravity"}<p class="hint">{t("ai.antigravityLimits")}</p>{/if}
+          {#if tool.id === "opencode"}<p class="hint">{t("ai.opencodeNote")}</p>{/if}
         </li>
         <li>{t("ai.addKey")}</li>
       </ol>
