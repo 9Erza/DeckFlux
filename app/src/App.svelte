@@ -10,7 +10,7 @@
   import Inspector from "./Inspector.svelte";
   import { actionTitle, newAction, onLook, SIDE_ACTIONS } from "./actions.js";
   import { open, save as saveDialog } from "@tauri-apps/plugin-dialog";
-  import { addProfiles, effects } from "./profiles.js";
+  import { addProfiles, effects, updateFolderRefs } from "./profiles.js";
   import { createHistory } from "./history.js";
   import { PAGES, pageControls } from "./pages.js";
   import { STARTERS, applyStarters, supportKey } from "./starters.js";
@@ -59,6 +59,9 @@
   let pages = $derived(profile?.pages ?? []);
   let folders = $derived(
     Object.keys(profile?.folders ?? {}).filter((f) => f !== "root" && !pages.includes(f)),
+  );
+  let navTargets = $derived(
+    Object.keys(profile?.folders ?? {}).filter((f) => f !== "root"),
   );
 
   // One size for every deck; each driver scales it to its own screens.
@@ -124,7 +127,7 @@
           const size = screenSize(control);
           if (!size) continue;
           const before = [b.image ?? undefined, b.on_image ?? undefined];
-          await draw(b, size);
+          await draw(b, size).catch(() => {});
           changed ||= before[0] !== b.image || before[1] !== b.on_image;
         }
     // Not something the user did, so not something to undo.
@@ -222,7 +225,7 @@
   function sameKnob(control, action) {
     const [kind, knob] = control.split(":");
     const old = controls[control]?.action?.params?.program;
-    if (!kind.startsWith("knob-") || action?.id !== "app_volume" || !old) return [];
+    if (!kind.startsWith("knob-") || action?.id !== "app_volume" || old === undefined) return [];
     return ["knob-left", "knob-right", "knob-press"]
       .map((k) => `${k}:${knob}`)
       .filter((other) => {
@@ -330,28 +333,17 @@
     }
   }
 
-  function renameFolder(event) {
+  async function renameFolder(event) {
     const [from, to] = [folder, event.target.value.trim()];
     event.target.value = from;
     if (!to || to === from || to === "root" || profile.folders[to]) return;
-    edit((_, p) => {
+    const ok = await edit((_, p) => {
       p.folders[to] = p.folders[from];
       delete p.folders[from];
       if (p.pages) p.pages = p.pages.map((n) => (n === from ? to : n));
-      // Point every button that opened it at the new name, sequences included.
-      const fix = (a) => {
-        if (a?.id === "open_folder" && a.params.folder === from) a.params.folder = to;
-        if (a?.id === "sequence") a.params.steps.forEach(fix);
-        if (a?.id === "toggle") [a.params.first, a.params.second].forEach(fix);
-      };
-      for (const bindings of Object.values(p.folders))
-        for (const b of Object.values(bindings)) {
-          fix(b.action);
-          fix(b.long_action);
-          fix(b.double_action);
-        }
+      updateFolderRefs(p, from, to);
     });
-    folder = to;
+    if (ok) openFolder(to);
   }
 
   async function pickFile(event, apply) {
@@ -394,18 +386,23 @@
   }
 
   function keydown(event) {
+    const modalOpen = Boolean(settings || incoming || tour || (firstRun && !loadError));
     if (event.key === "Escape") {
       // A dialog closes first.
+      if (incoming) return void (incoming = null);
       if (settings) return void (settings = false);
-      menu = null;
-      selected = "";
+      if (tour && tour !== "pick") return void (tour = "");
+      if (menu) return void (menu = null);
+      if (!modalOpen && !event.target.closest("input, textarea, select")) selected = "";
+      return;
     }
-    if (settings || event.target.closest("input, textarea, select")) return;
+    if (modalOpen || event.target.closest("input, textarea, select")) return;
     const command = event.ctrlKey || event.metaKey;
-    if (command && event.key === "c") copy();
-    else if (command && event.key === "v") paste();
-    else if (command && event.key.toLowerCase() === "z") event.shiftKey ? redo() : undo();
-    else if (command && event.key === "y") redo();
+    const key = event.key.toLowerCase();
+    if (command && key === "c") copy();
+    else if (command && key === "v") paste();
+    else if (command && key === "z") event.shiftKey ? redo() : undo();
+    else if (command && key === "y") redo();
     else if (event.key === "Delete") put(selected, {});
   }
 
@@ -494,10 +491,7 @@
     edit((_, p) => {
       delete p.folders[name];
       if (p.pages) p.pages = p.pages.filter((n) => n !== name);
-      for (const bindings of Object.values(p.folders))
-        for (const [control, b] of Object.entries(bindings))
-          if (b.action?.id === "open_folder" && b.action.params.folder === name)
-            delete bindings[control];
+      updateFolderRefs(p, name, null);
     });
   }
 
@@ -559,6 +553,10 @@
 
   async function acceptImport() {
     const { profiles } = incoming;
+    if (!profiles || typeof profiles !== "object") {
+      incoming = null;
+      return;
+    }
     incoming = null;
     const next = structuredClone(config);
     for (const id of addProfiles(next, profiles)) {
@@ -717,8 +715,10 @@
     try {
       await (event.target.checked ? enable() : disable());
       autostart = await isEnabled();
+      event.target.checked = autostart;
     } catch (e) {
       error = String(e);
+      event.target.checked = autostart;
     }
   }
 </script>
@@ -826,15 +826,18 @@
       </div>
     </div>
   </div>
-{/if}
-
-{#if settings && config}
+{:else if settings && config}
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <div class="settings">
       <header>
         <h2 id="settings-title">{t("app.settings")}</h2>
         <button onclick={() => (settings = false)}>{t("common.close")}</button>
       </header>
+      {#if loadError || error}
+        <p class="error" role="alert">
+          {loadError ? t("error.config", { detail: loadError }) : errorText(error)}
+        </p>
+      {/if}
       <div class="columns">
         <section>
           <h3>{t("settings.general")}</h3>
@@ -1250,7 +1253,7 @@
           control={selected}
           binding={controls[selected] ?? {}}
           profiles={config.profiles}
-          {folders}
+          folders={navTargets}
           canPaste={!!clipboard}
           onupdate={update}
           onnewfolder={newFolder}

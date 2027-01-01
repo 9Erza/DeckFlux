@@ -7,17 +7,18 @@ export const DEFAULT_COLOR = "#000000";
 /** Draws a screen as a PNG data URL, or returns undefined for an empty one. */
 export async function renderImage(binding, [width, height]) {
   const { color, action } = binding;
+  const p = action?.params ?? {};
   // A statistic is just a number, so it says which one unless the user typed a label.
-  const source = action?.id === "monitor" ? action.params.source : undefined;
+  const source = action?.id === "monitor" ? p.source : undefined;
   // Likewise the weather says where, and an address what it is.
   const about =
     source ? t(`short.${source}`)
-    : action?.id === "weather" ? action.params.city
-    : action?.id === "status" ? action.params.url.replace(/^https?:\/\/(www\.)?/, "").split("/")[0]
+    : action?.id === "weather" ? p.city
+    : action?.id === "status" ? p.url?.replace(/^https?:\/\/(www\.)?/, "").split("/")[0]
     // The tape alone does not say what the key does.
-    : action?.id === "obs" && action.params.command === "save_replay" ? t("command.obs.save_replay")
+    : action?.id === "obs" && p.command === "save_replay" ? t("command.obs.save_replay")
     : undefined;
-  const label = binding.label ?? (about || undefined);
+  const label = binding.label || about || undefined;
   const style = binding.style ?? {};
   // A live tile's value takes the middle, so it gets no icon unless chosen.
   const icon = binding.icon ?? (isTile(action) ? undefined : defaultIcon(action));

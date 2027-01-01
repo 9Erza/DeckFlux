@@ -590,8 +590,13 @@ fn export_config(app: State<'_, App>, path: PathBuf) -> Result<(), String> {
 /// Reads such a file. Nothing changes until the window saves what the user accepts.
 #[tauri::command]
 fn read_export(path: PathBuf) -> Result<Config, String> {
-    if !path.is_file() {
+    const MAX_EXPORT_BYTES: u64 = 16 * 1024 * 1024;
+    let meta = std::fs::metadata(&path).map_err(|_| "error.noFile".to_string())?;
+    if !meta.is_file() {
         return Err("error.noFile".into());
+    }
+    if meta.len() > MAX_EXPORT_BYTES {
+        return Err("error.fileTooLarge".into());
     }
     Config::load(&path).map_err(|e| e.to_string())
 }
@@ -991,6 +996,15 @@ mod tests {
         assert!(blocked.save_with(&with_obs, blocked.engine.config(), &vault).is_err());
         assert_eq!(vault.read("obs-password"), None);
         assert_eq!(blocked.engine.config().brightness, 60);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn rejects_oversized_export_files() {
+        let (dir, path) = temp_path("oversized");
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(16 * 1024 * 1024 + 1).unwrap();
+        assert_eq!(read_export(path).unwrap_err(), "error.fileTooLarge");
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -3,29 +3,87 @@
 /** Actions that only move around the deck or show something. */
 const HARMLESS = new Set([
   "back", "open_folder", "switch_profile", "page", "brightness", "wait",
-  "clock", "timer", "monitor", "counter", "now_playing",
+  "clock", "monitor", "counter", "now_playing",
 ]);
 
-/** Every action in a binding's action, sequences and toggles opened up. */
+const DIAL_HARMLESS = new Set(["brightness", "timer"]);
+
+function flatValues(value) {
+  if (value === null || value === undefined || typeof value === "boolean") return [];
+  if (Array.isArray(value)) return value.flatMap(flatValues);
+  if (typeof value === "object") return Object.values(value).flatMap(flatValues);
+  return [String(value)];
+}
+
+/** Every action in a binding's action, sequences, toggles and dial presses opened up. */
 function* steps(action) {
   if (!action) return;
   const p = action.params ?? {};
   if (action.id === "sequence") for (const step of p.steps ?? []) yield* steps(step);
   else if (action.id === "toggle") yield* [...steps(p.first), ...steps(p.second)];
-  else yield action;
+  else if (action.id === "dial") {
+    const modes = (p.modes ?? []).filter((m) => m && !DIAL_HARMLESS.has(m.function));
+    if (modes.length) yield { id: "dial", params: { modes } };
+    if (p.press) yield* steps(p.press);
+  } else yield action;
+}
+
+function isHarmless(id, params) {
+  if (HARMLESS.has(id)) return true;
+  if (id === "timer") return !params?.sound;
+  return false;
 }
 
 /** What importing would let the deck do, one line for each different thing. */
 export function effects(profiles) {
   const found = new Set();
-  for (const profile of Object.values(profiles))
-    for (const controls of Object.values(profile.folders))
-      for (const binding of Object.values(controls))
-        for (const root of [binding.action, binding.long_action, binding.double_action])
+  for (const profile of Object.values(profiles ?? {}))
+    for (const controls of Object.values(profile?.folders ?? {}))
+      for (const binding of Object.values(controls ?? {}))
+        for (const root of [binding?.action, binding?.long_action, binding?.double_action])
           for (const { id, params } of steps(root))
-            if (!HARMLESS.has(id))
-              found.add(`${id}: ${Object.values(params ?? {}).flatMap((v) => (v && typeof v === "object" ? Object.values(v) : v)).filter((v) => typeof v !== "boolean").join(" ")}`);
+            if (!isHarmless(id, params))
+              found.add(`${id}: ${flatValues(params ?? {}).join(" ")}`);
   return [...found].sort();
+}
+
+/** Walks every nested action (`sequence`, `toggle`, `dial.press`) and transforms it. */
+export function mapAction(action, fn) {
+  if (!action) return action;
+  const p = action.params;
+  if (action.id === "sequence" && Array.isArray(p?.steps)) {
+    p.steps = p.steps.map((s) => mapAction(s, fn)).filter(Boolean);
+  } else if (action.id === "toggle" && p) {
+    if (p.first) p.first = mapAction(p.first, fn);
+    if (p.second) p.second = mapAction(p.second, fn);
+  } else if (action.id === "dial" && p?.press) {
+    p.press = mapAction(p.press, fn) ?? null;
+  }
+  return fn(action);
+}
+
+/** Updates or removes every `open_folder` reference to `from` inside `profile`. */
+export function updateFolderRefs(profile, from, to) {
+  const visit = (action) =>
+    mapAction(action, (a) => {
+      if (a.id !== "open_folder" || a.params?.folder !== from) return a;
+      if (to === null) return undefined;
+      a.params.folder = to;
+      return a;
+    });
+  for (const bindings of Object.values(profile?.folders ?? {})) {
+    for (const [control, b] of Object.entries(bindings)) {
+      for (const slot of ["action", "long_action", "double_action"]) {
+        if (!b[slot]) continue;
+        const next = visit(b[slot]);
+        if (next) b[slot] = next;
+        else delete b[slot];
+      }
+      const used = ["label", "icon", "color", "style", "action", "long_action", "double_action"]
+        .some((k) => b[k]);
+      if (!used) delete bindings[control];
+    }
+  }
 }
 
 /**
@@ -33,24 +91,28 @@ export function effects(profiles) {
  * They do not follow programs until the user says so.
  */
 export function addProfiles(config, incoming, newId = () => crypto.randomUUID()) {
+  if (!incoming || typeof incoming !== "object") return [];
   const ids = Object.fromEntries(Object.keys(incoming).map((id) => [id, newId()]));
-  const relink = (action) => {
-    if (action?.id === "switch_profile" && action.params) action.params.profile = ids[action.params.profile] ?? "";
-    if (action?.id === "sequence") action.params?.steps?.forEach(relink);
-    if (action?.id === "toggle") [action.params?.first, action.params?.second].forEach(relink);
-  };
+  const relink = (action) =>
+    mapAction(action, (a) => {
+      if (a.id === "switch_profile" && a.params) a.params.profile = ids[a.params.profile] ?? "";
+      return a;
+    });
   const names = new Set(Object.values(config.profiles).map((p) => p.name));
   for (const [id, source] of Object.entries(incoming)) {
+    if (!source || typeof source !== "object") continue;
     const profile = structuredClone(source);
     delete profile.apps;
-    let name = profile.name;
-    for (let i = 2; names.has(name); i++) name = `${profile.name} (${i})`;
+    profile.folders ??= { root: {} };
+    profile.folders.root ??= {};
+    let name = profile.name || id;
+    for (let i = 2; names.has(name); i++) name = `${profile.name || id} (${i})`;
     names.add((profile.name = name));
     for (const controls of Object.values(profile.folders))
-      for (const binding of Object.values(controls)) {
-        relink(binding.action);
-        relink(binding.long_action);
-        relink(binding.double_action);
+      for (const binding of Object.values(controls ?? {})) {
+        if (binding.action) relink(binding.action);
+        if (binding.long_action) relink(binding.long_action);
+        if (binding.double_action) relink(binding.double_action);
       }
     config.profiles[ids[id]] = profile;
   }
