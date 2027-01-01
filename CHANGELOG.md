@@ -13,8 +13,12 @@
   program volume, a mixer that steps through programs playing sound, microphone gain, media seek
   and track skip, OBS input volume and scene choice, a countdown timer, zoom, scroll, undo/redo,
   deck and monitor brightness, and any pair of shortcuts. Faster turning accelerates.
-- A media worker reads what Windows is playing (source, title, artist, position, length, state)
-  only while a dial or key needs it, and seeks without lagging.
+- A media worker reads what Windows is playing (source, title, artist, position, length, state,
+  album art and the program's icon) only while a dial or key needs it, and seeks without lagging.
+- Now playing shows the chosen program, album art, title, artist, position or time left, a progress
+  bar or ring, and playing or paused. Several programs playing can be chosen; long titles wrap or
+  scroll; the look is chosen from four shapes and folded options (program, artist, time, scrolling).
+  A program that publishes no timeline shows none.
 - Live tiles have styles: five clocks (also analog and flip), three dates, three countdowns, a drawn
   weather sky and a needle gauge for statistics, each previewed before it is chosen, with a choice
   of lettering and accent colour.

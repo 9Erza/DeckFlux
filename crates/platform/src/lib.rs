@@ -43,7 +43,7 @@ mod sound;
 pub use dial::view as dial_view;
 pub use home::home_assistant;
 pub use live::{LiveState, Picture, Tone, Wanted, live};
-pub use media::{MediaCommand, MediaState};
+pub use media::{MediaCommand, MediaSession, MediaSource, MediaState};
 pub use sound::sound_devices;
 
 /// What the media sessions play right now.
@@ -54,6 +54,16 @@ pub fn media_state() -> MediaState {
 /// Plays, pauses, skips or seeks the current media session.
 pub fn media_command(command: MediaCommand) -> Result<(), ExecuteError> {
     media::command(command).map_err(|e| e.into())
+}
+
+/// Sessions that could be followed, for the editor's list.
+pub fn media_sources() -> Vec<MediaSource> {
+    media::sources()
+}
+
+/// A readable name for a media application id.
+pub fn media_source_name(source: &str) -> String {
+    media::source_name(source)
 }
 mod update;
 pub use obs::{obs, obs_lists};
@@ -101,7 +111,9 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
                 open::that_detached(url)?;
             }
         }
-        Action::NowPlaying => enigo()?.key(Key::MediaPlayPause, Direction::Click)?,
+        Action::NowPlaying { source } => {
+            media::command(MediaCommand::Toggle { source: source.clone() }).map_err(|e| -> ExecuteError { e.into() })?
+        }
         Action::DialTurn { dial, mode, steps } => dial::turn(dial, mode, *steps)?,
         Action::DialMixerNext { dial } => dial::mixer_next(dial)?,
         Action::SwitchProfile { .. }

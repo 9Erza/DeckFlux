@@ -286,8 +286,7 @@ impl Engine {
             action @ (Action::Command { .. }
             | Action::Status { .. }
             | Action::Value { .. }
-            | Action::Weather { .. }
-            | Action::NowPlaying) => Some(Tile::Feed(action)),
+            | Action::Weather { .. }) => Some(Tile::Feed(action)),
             Action::Counter { .. } => {
                 let count = self.counts.get(&self.button(control));
                 Some(Tile::Counter(count.copied().unwrap_or(0)))

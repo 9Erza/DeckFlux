@@ -90,8 +90,15 @@ The core imports no Tauri, operating system or HID library.
   wrong the key says so and other keys are not held up. A short one-shot connection remains as a
   fallback for the editor's name lists and tests.
 - **Media sessions** (`media.rs`) are read from Windows' media transport controls by a worker while
-  a now-playing key or a seek/track dial is visible. The position is extrapolated between polls and
-  a seek is protected for a moment from the old position the player may still report.
+  a now-playing key or a seek/track dial is visible. It keeps every session a key could follow,
+  downscales album art to 160 px, looks up the program's icon by its running window and caches both.
+  The position is extrapolated between polls and a seek is protected for a moment from the old
+  position the player may still report. Presses address the followed session by its source id.
+- **A now-playing tile** is drawn in `tile.rs` (`MediaOverlay`) rather than as plain overlay text:
+  four faces (auto, album art, text, progress ring), optional program name and icon, artist, time
+  (left, position, both or none), progress bar, play/pause mark and wrapped or scrolling long
+  titles. Album art is fitted to each screen by `runtime.rs` (`fit_picture`). Now-playing screens
+  are recomputed at four ticks a second while visible so time and scrolling move.
 - **A dial is an action on the engine level** (`Action::Dial`): one knob, a list of modes and an
   optional press action. The engine keeps the open mode, acceleration and countdown timers; it
   sends signed turns (`DialTurn`) to the platform, which changes volumes, media, OBS, monitor

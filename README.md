@@ -22,7 +22,8 @@ telemetry and works offline.
   or of the program in front, play sound files.
 - **Live tiles**: processor, memory, disk, network and graphics card readings as a number, graph,
   ring or bar with warning colours; clock (also for other time zones), timer and Pomodoro, counter, weather, the track playing
-  now, website status, a value from a web API and the output of your own command.
+  now (album art, title, artist, time and progress, from a chosen player, wrapping or scrolling long
+  titles), website status, a value from a web API and the output of your own command.
 - **Integrations**: OBS Studio (live state, microphone mute, level meter and speaking ring, replay
   buffer and scenes) and Home Assistant.
 - **Organisation**: profiles that follow the program in front, folders, pages, ready-made pages and

@@ -319,11 +319,6 @@ pub fn face_of_feed(
                 )
             })
         }
-        Action::NowPlaying => feeds.get(key, Duration::from_secs(2), move || {
-            let text = deckflux_platform::now_playing()
-                .map_or_else(|| "-".into(), |(title, artist)| format!("{title}\n{artist}"));
-            (answer(text), true)
-        }),
         _ => None,
     };
     let Some(reading) = reading else {

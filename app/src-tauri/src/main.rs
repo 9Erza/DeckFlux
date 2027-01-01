@@ -201,6 +201,59 @@ fn monitor_sample(gauge: &str) -> tile::Overlay {
     tile::Overlay { text, chart, ..Default::default() }
 }
 
+/// A sample cover for the now-playing previews.
+fn cover_sample() -> image::RgbaImage {
+    image::RgbaImage::from_fn(96, 96, |x, y| {
+        let u = x as f32 / 95.0;
+        let v = y as f32 / 95.0;
+        image::Rgba([
+            (40.0 + 190.0 * u) as u8,
+            (70.0 + 110.0 * (1.0 - v)) as u8,
+            (150.0 + 80.0 * v) as u8,
+            255,
+        ])
+    })
+}
+
+/// A now-playing tile with sample content, shaped as the chosen style asks.
+fn now_playing_sample(shape: &str, style: &serde_json::Value) -> tile::Overlay {
+    let part = |name: &str| style[name].as_str().unwrap_or_default();
+    let flag = |name: &str, fallback: bool| style[name].as_bool().unwrap_or(fallback);
+    let face = tile::MediaFace::named(shape);
+    let show_program = flag("show_program", false);
+    let show_artist = flag("show_artist", true);
+    let time = match part("time") {
+        "none" => String::new(),
+        "position" => "1:51".into(),
+        "both" => "1:51 / 3:36".into(),
+        _ => "-1:45".into(),
+    };
+    let scroll = flag("scroll", false);
+    let art = matches!(face, tile::MediaFace::Auto | tile::MediaFace::Art);
+    tile::Overlay {
+        media: Some(tile::MediaOverlay {
+            title: if scroll {
+                "A very long track title that keeps going".into()
+            } else {
+                "Bohemian Rhapsody".into()
+            },
+            artist: if show_artist { "Queen".into() } else { String::new() },
+            program: if show_program { "Spotify".into() } else { String::new() },
+            program_icon: None,
+            playing: true,
+            time,
+            progress: Some(62),
+            face,
+            show_program,
+            scroll,
+            tick: 0,
+            art,
+            live: true,
+        }),
+        ..Default::default()
+    }
+}
+
 /// Every shape a live tile can take, drawn as the deck would with sample
 /// values, so the window can show them to choose from.
 #[tauri::command(async)]
@@ -231,15 +284,21 @@ fn previews(
                     ..Default::default()
                 },
                 "monitor" => monitor_sample(shape),
+                "now_playing" => now_playing_sample(shape, &style),
                 _ => runtime::clock_face(shape, "10:08:36", false),
             };
             overlay.typeface = tile::Typeface::named(part("font"));
             overlay.accent = part("accent").map(|a| tile::color(Some(a)));
-            let mut picture = image::RgbaImage::new(96, 96);
-            let background = tile::color(color.as_deref().or(Some("#000000")));
-            picture.pixels_mut().for_each(|p| {
-                *p = image::Rgba([background[0], background[1], background[2], 255]);
-            });
+            let picture = if action == "now_playing" && matches!(shape.as_str(), "" | "art") {
+                cover_sample()
+            } else {
+                let background = tile::color(color.as_deref().or(Some("#000000")));
+                let mut plain = image::RgbaImage::new(96, 96);
+                plain.pixels_mut().for_each(|p| {
+                    *p = image::Rgba([background[0], background[1], background[2], 255]);
+                });
+                plain
+            };
             let picture = tile::draw(picture.into(), &overlay, tile::color(part("text_color")));
             let mut png = std::io::Cursor::new(Vec::new());
             let _ = picture.write_to(&mut png, image::ImageFormat::Png);
@@ -286,6 +345,12 @@ fn backups_folder(app: State<'_, App>) -> PathBuf {
 #[tauri::command(async)]
 fn installed_programs() -> Vec<deckflux_platform::Installed> {
     deckflux_platform::installed_programs()
+}
+
+/// Media sessions a now-playing key can follow, for the editor's list.
+#[tauri::command(async)]
+fn media_sources() -> Vec<deckflux_platform::MediaSource> {
+    deckflux_platform::media_sources()
 }
 
 /// OBS scene and audio source names, to fill the editor's lists.
@@ -451,6 +516,7 @@ fn main() {
             show_folder,
             find_places,
             previews,
+            media_sources,
             obs_lists,
             export_config,
             read_export,

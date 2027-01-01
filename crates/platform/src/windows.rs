@@ -73,6 +73,17 @@ pub(crate) fn window_of(program: &str) -> Option<HWND> {
     windows().into_iter().find(|w| program_of(*w).as_deref() == Some(&file))
 }
 
+/// The full path of a program that has a window, for its icon.
+pub(crate) fn program_path_of(program: &str) -> Option<String> {
+    let window = window_of(program)?;
+    let mut process = 0;
+    // SAFETY: the window comes from our own live list; the out value is local.
+    unsafe {
+        GetWindowThreadProcessId(window, Some(&mut process));
+    }
+    crate::audio::process_path(process)
+}
+
 /// Restores the window and brings it to the front.
 pub(crate) fn raise(window: HWND) {
     // SAFETY: a window that has closed meanwhile only makes the calls fail.

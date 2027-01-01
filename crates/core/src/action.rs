@@ -154,7 +154,11 @@ pub enum Action {
         at: String,
     },
     /// A live tile: the track playing now. A press pauses or resumes it.
-    NowPlaying,
+    NowPlaying {
+        /// The program whose session to follow; empty is the one Windows shows.
+        #[serde(default)]
+        source: String,
+    },
     /// Controls OBS Studio through its WebSocket server. `name` is the scene or
     /// audio source for the commands that need one.
     Obs {
@@ -462,6 +466,9 @@ impl ActionRef {
         let mut value = json!({ "id": self.id });
         if !self.params.is_null() {
             value["params"] = self.params.clone();
+        } else if self.id == "now_playing" {
+            // Files from before the program could be chosen have no parameters.
+            value["params"] = json!({});
         }
         serde_json::from_value(value).ok()
     }

@@ -88,6 +88,54 @@ pub const WARN: [u8; 3] = [245, 158, 11];
 pub const ALARM: [u8; 3] = [239, 68, 68];
 pub const GOOD: [u8; 3] = [34, 197, 94];
 
+/// Which side of the cover a now-playing tile shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum MediaFace {
+    /// Album art when there is some, plain text otherwise.
+    #[default]
+    Auto,
+    /// Album art fills the screen.
+    Art,
+    /// Text on the key's background.
+    Text,
+    /// A progress ring with the time inside.
+    Ring,
+}
+
+impl MediaFace {
+    pub fn named(name: &str) -> Self {
+        match name {
+            "art" => Self::Art,
+            "text" => Self::Text,
+            "ring" => Self::Ring,
+            _ => Self::Auto,
+        }
+    }
+}
+
+/// A now-playing tile's content, drawn by [`draw`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MediaOverlay {
+    pub title: String,
+    pub artist: String,
+    pub program: String,
+    pub program_icon: Option<std::sync::Arc<deckflux_platform::Picture>>,
+    pub playing: bool,
+    /// A time line such as `−2:14` or `1:23 / 3:36`; empty hides it.
+    pub time: String,
+    /// How far the track is, in percent; `None` when it publishes no timeline.
+    pub progress: Option<u8>,
+    pub face: MediaFace,
+    pub show_program: bool,
+    pub scroll: bool,
+    /// Animation position for a scrolling title; zero while still.
+    pub tick: u64,
+    /// The screen behind is album art, so text needs a dark scrim.
+    pub art: bool,
+    /// Whether anything plays; without it there is no play mark.
+    pub live: bool,
+}
+
 /// What a live screen has on top of its image.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Overlay {
@@ -110,6 +158,8 @@ pub struct Overlay {
     pub header: Option<String>,
     /// A small picture in a corner (a program icon).
     pub icon: Option<std::sync::Arc<deckflux_platform::Picture>>,
+    /// A now-playing tile, which has its own layout.
+    pub media: Option<MediaOverlay>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -135,6 +185,7 @@ impl Overlay {
             && self.speaking.is_none()
             && self.header.is_none()
             && self.icon.is_none()
+            && self.media.is_none()
     }
 }
 
@@ -142,6 +193,15 @@ pub fn draw(image: DynamicImage, overlay: &Overlay, color: [u8; 3]) -> DynamicIm
     let mut image = image.into_rgba8();
     let accent = overlay.alert.or(overlay.accent);
     let font = font(overlay.typeface);
+    if let Some(media) = &overlay.media {
+        if let Some(font) = font {
+            draw_media(&mut image, media, font, color, accent.unwrap_or(ACCENT));
+        }
+        if let Some(alert) = overlay.alert {
+            frame(&mut image, alert);
+        }
+        return image.into();
+    }
     if let (Some(art), Some(font)) = (&overlay.art, font) {
         art::draw(&mut image, art, font, overlay.typeface, color, accent, overlay.caption);
     }
@@ -476,6 +536,352 @@ pub fn wrap(text: &str, most: usize, fits: impl Fn(&str) -> bool) -> Vec<String>
     lines
 }
 
+fn text_width(font: &FontVec, text: &str, size: f32) -> f32 {
+    let scaled = font.as_scaled(PxScale::from(size));
+    text.chars().map(|c| scaled.h_advance(font.glyph_id(c))).sum()
+}
+
+fn draw_text_at(
+    image: &mut RgbaImage,
+    font: &FontVec,
+    text: &str,
+    size: f32,
+    (x, baseline): (f32, f32),
+    color: [u8; 3],
+    alpha: f32,
+) {
+    let scaled = font.as_scaled(PxScale::from(size));
+    let mut x = x;
+    for c in text.chars() {
+        let id = font.glyph_id(c);
+        let glyph = id.with_scale_and_position(size, point(x, baseline));
+        x += scaled.h_advance(id);
+        let Some(outline) = font.outline_glyph(glyph) else { continue };
+        let corner = outline.px_bounds().min;
+        outline.draw(|dx, dy, cover| {
+            let (px, py) = (corner.x as i32 + dx as i32, corner.y as i32 + dy as i32);
+            blend(image, px, py, color, cover * alpha);
+        });
+    }
+}
+
+/// Fits one line: shrinks it, then cuts it with an ellipsis if it still does not fit.
+fn fit_line(font: &FontVec, text: &str, desired: f32, room: f32) -> (String, f32) {
+    if room <= 0.0 {
+        return (String::new(), desired);
+    }
+    let width = text_width(font, text, desired);
+    if width <= room {
+        return (text.to_string(), desired);
+    }
+    let size = (desired * room / width).max(desired * 0.55);
+    if text_width(font, text, size) <= room {
+        return (text.to_string(), size);
+    }
+    let chars: Vec<char> = text.chars().collect();
+    let mut take = chars.len();
+    while take > 1 {
+        take -= 1;
+        let head: String = chars[..take].iter().collect();
+        let candidate = format!("{}…", head.trim_end());
+        if text_width(font, &candidate, size) <= room {
+            return (candidate, size);
+        }
+    }
+    ("…".into(), size)
+}
+
+/// A title that moves sideways when it is too long, separated by a dot.
+fn scroll_line(font: &FontVec, text: &str, size: f32, room: f32, tick: u64) -> String {
+    if text_width(font, text, size) <= room {
+        return text.to_string();
+    }
+    let full: Vec<char> = format!("{text}   ·   ").chars().collect();
+    if full.is_empty() {
+        return String::new();
+    }
+    let offset = ((tick as usize) * 2) % full.len();
+    let mut out = String::new();
+    for i in 0..full.len() {
+        let ch = full[(offset + i) % full.len()];
+        out.push(ch);
+        if text_width(font, &out, size) > room {
+            out.pop();
+            break;
+        }
+    }
+    out
+}
+
+fn draw_picture_square(
+    image: &mut RgbaImage,
+    picture: &deckflux_platform::Picture,
+    x: f32,
+    y: f32,
+    size: f32,
+) {
+    let pixels = picture.width as usize * picture.height as usize;
+    if pixels == 0 || picture.rgba.len() < pixels * 4 {
+        return;
+    }
+    let scale = size / picture.width.max(picture.height) as f32;
+    let w = (picture.width as f32 * scale).round().max(1.0) as i32;
+    let h = (picture.height as f32 * scale).round().max(1.0) as i32;
+    let (ox, oy) = (x as i32, y as i32);
+    for py in 0..h {
+        for px in 0..w {
+            let sx = ((px as f32 / scale) as u32).min(picture.width - 1);
+            let sy = ((py as f32 / scale) as u32).min(picture.height - 1);
+            let i = ((sy * picture.width + sx) * 4) as usize;
+            let alpha = f32::from(picture.rgba[i + 3]) / 255.0;
+            if alpha > 0.0 {
+                let color = [picture.rgba[i], picture.rgba[i + 1], picture.rgba[i + 2]];
+                blend(image, ox + px, oy + py, color, alpha);
+            }
+        }
+    }
+}
+
+fn scrim(image: &mut RgbaImage) {
+    let height = image.height();
+    let start = height * 38 / 100;
+    for y in start..height {
+        let t = (y - start) as f32 / (height - start).max(1) as f32;
+        let cover = 0.12 + 0.62 * t;
+        for x in 0..image.width() {
+            blend(image, x as i32, y as i32, [0, 0, 0], cover);
+        }
+    }
+}
+
+fn draw_ring(
+    image: &mut RgbaImage,
+    cx: f32,
+    cy: f32,
+    outer: f32,
+    thickness: f32,
+    percent: u8,
+    color: [u8; 3],
+) {
+    let inner = outer - thickness;
+    let filled = f32::from(percent.min(100)) / 100.0;
+    for y in (cy - outer) as i32..=(cy + outer) as i32 {
+        for x in (cx - outer) as i32..=(cx + outer) as i32 {
+            let (dx, dy) = (x as f32 + 0.5 - cx, y as f32 + 0.5 - cy);
+            let r = dx.hypot(dy);
+            let cover = (outer - r).clamp(0.0, 1.0) * (r - inner).clamp(0.0, 1.0);
+            if cover == 0.0 {
+                continue;
+            }
+            let turn = (dx.atan2(-dy) / std::f32::consts::TAU).rem_euclid(1.0);
+            let paint = if turn < filled { color } else { [60, 60, 66] };
+            blend(image, x, y, paint, cover);
+        }
+    }
+}
+
+fn draw_play_mark(image: &mut RgbaImage, x: f32, y: f32, size: f32, playing: bool, color: [u8; 3]) {
+    let radius = size * 0.8;
+    let (cx, cy) = (x + size / 2.0, y + size / 2.0);
+    for py in (cy - radius) as i32..=(cy + radius) as i32 {
+        for px in (cx - radius) as i32..=(cx + radius) as i32 {
+            let d = (px as f32 + 0.5 - cx).hypot(py as f32 + 0.5 - cy);
+            blend(image, px, py, [0, 0, 0], (radius - d + 0.5).clamp(0.0, 1.0) * 0.38);
+        }
+    }
+    let half = size * 0.3;
+    if playing {
+        let left = cx - half * 0.65;
+        let right = cx + half;
+        for py in (cy - half) as i32..=(cy + half) as i32 {
+            let t = ((py as f32 + 0.5 - cy).abs() / half).clamp(0.0, 1.0);
+            let end = left + (right - left) * (1.0 - t);
+            for px in (left as i32)..=(end as i32) {
+                blend(image, px, py, color, 1.0);
+            }
+        }
+    } else {
+        let bar_w = (half * 0.42).max(1.5);
+        let gap = half * 0.32;
+        let top = (cy - half).round() as i32;
+        let bottom = (cy + half).round() as i32;
+        for py in top..=bottom {
+            for px in (cx - gap - bar_w) as i32..=(cx - gap) as i32 {
+                blend(image, px, py, color, 1.0);
+            }
+            for px in (cx + gap) as i32..=(cx + gap + bar_w) as i32 {
+                blend(image, px, py, color, 1.0);
+            }
+        }
+    }
+}
+
+fn draw_media_ring(
+    image: &mut RgbaImage,
+    media: &MediaOverlay,
+    font: &FontVec,
+    color: [u8; 3],
+    accent: [u8; 3],
+    margin: f32,
+) {
+    let (width, height) = (image.width() as f32, image.height() as f32);
+    let room = width - margin * 2.0;
+    let mark = height * 0.11;
+    if media.live {
+        draw_play_mark(image, width - margin - mark, margin, mark, media.playing, color);
+    }
+    let outer = width.min(height) * 0.29;
+    let thickness = (width.min(height) * 0.055).max(3.0);
+    let (cx, cy) = (width / 2.0, height * 0.47);
+    if let Some(progress) = media.progress {
+        draw_ring(image, cx, cy, outer, thickness, progress, accent);
+    }
+    let inner = (outer - thickness) * 2.0;
+    if !media.time.is_empty() {
+        let size = (inner * 0.42).min(height * 0.19);
+        let (line, size) = fit_line(font, &media.time, size, inner * 0.92);
+        let w = text_width(font, &line, size);
+        draw_text_at(image, font, &line, size, (cx - w / 2.0, cy + size * 0.35), color, 1.0);
+    }
+    if !media.title.is_empty() {
+        let desired = height * 0.125;
+        let (text, size) = if media.scroll {
+            (scroll_line(font, &media.title, desired, room, media.tick), desired)
+        } else {
+            fit_line(font, &media.title, desired, room)
+        };
+        let w = text_width(font, &text, size);
+        let x = if media.scroll && w >= room - 1.0 { margin } else { (width - w) / 2.0 };
+        draw_text_at(image, font, &text, size, (x, height - margin * 0.5), color, 0.95);
+    }
+    if media.show_program && !media.program.is_empty() {
+        let size = height * 0.11;
+        let mut left = margin;
+        if let Some(icon) = &media.program_icon {
+            let icon_size = height * 0.2;
+            draw_picture_square(image, icon, margin, margin, icon_size);
+            left += icon_size + height * 0.03;
+        }
+        let available = width - margin - left;
+        let (line, size) = fit_line(font, &media.program, size, available);
+        draw_text_at(image, font, &line, size, (left, margin + size * 0.9), color, 0.85);
+    }
+}
+
+fn draw_media(
+    image: &mut RgbaImage,
+    media: &MediaOverlay,
+    font: &FontVec,
+    color: [u8; 3],
+    accent: [u8; 3],
+) {
+    let (width, height) = (image.width() as f32, image.height() as f32);
+    let margin = width * 0.07;
+    let room = width - margin * 2.0;
+    if media.art {
+        scrim(image);
+    }
+    if media.face == MediaFace::Ring && media.progress.is_some() {
+        draw_media_ring(image, media, font, color, accent, margin);
+        return;
+    }
+    let mark = height * 0.11;
+    if media.live {
+        draw_play_mark(image, width - margin - mark, margin, mark, media.playing, color);
+    }
+    if media.show_program && !media.program.is_empty() {
+        let icon_size = height * 0.24;
+        let mut left = margin;
+        if let Some(icon) = &media.program_icon {
+            draw_picture_square(image, icon, margin, margin, icon_size);
+            left += icon_size + height * 0.04;
+        }
+        let size = height * 0.125;
+        let reserved = if media.live { mark + height * 0.06 } else { 0.0 };
+        let available = width - margin - left - reserved;
+        let (line, size) = fit_line(font, &media.program, size, available);
+        draw_text_at(image, font, &line, size, (left, margin + size * 0.95), color, 0.92);
+    }
+    let bar_height = (height * 0.045).max(3.0);
+    let bar_y = height - margin * 0.7 - bar_height;
+    if let Some(progress) = media.progress {
+        let bar_w = room;
+        let filled = bar_w * f32::from(progress.min(100)) / 100.0;
+        let (y0, y1) = (bar_y.round() as i32, (bar_y + bar_height).round() as i32);
+        let x0 = margin.round() as i32;
+        for y in y0..y1 {
+            for x in 0..bar_w.round() as i32 {
+                let paint = if (x as f32) < filled { accent } else { [60, 60, 66] };
+                blend(image, x0 + x, y, paint, 1.0);
+            }
+        }
+    }
+    let top_limit = margin
+        + if media.show_program { height * 0.27 } else { height * 0.02 }
+        + if media.live { height * 0.02 } else { 0.0 };
+    let bottom = if media.progress.is_some() { bar_y - height * 0.04 } else { height - margin };
+    let bottom_line = !media.artist.is_empty() || !media.time.is_empty();
+    let bottom_height = if bottom_line { height * 0.15 } else { 0.0 };
+    let (lines, title_size) = {
+        let mut size = height * 0.185;
+        loop {
+            let mut lines = if media.scroll {
+                vec![scroll_line(font, &media.title, size, room, media.tick)]
+            } else {
+                wrap(&media.title, 2, |line| text_width(font, line, size) <= room)
+            };
+            if lines.is_empty() {
+                lines.push(String::new());
+            }
+            let needed = lines.len() as f32 * size * 1.08 + bottom_height;
+            let available = bottom - top_limit;
+            if needed <= available || size <= height * 0.12 {
+                break (lines, size);
+            }
+            size -= height * 0.015;
+        }
+    };
+    let line_height = title_size * 1.08;
+    let title_height = lines.len() as f32 * line_height;
+    let start = (bottom - bottom_height - title_height).max(top_limit);
+    let mut baseline = start + title_size * 0.92;
+    for line in &lines {
+        if line.is_empty() {
+            baseline += line_height;
+            continue;
+        }
+        let w = text_width(font, line, title_size);
+        let x = if media.scroll && w >= room - 1.0 { margin } else { (width - w) / 2.0 };
+        draw_text_at(image, font, line, title_size, (x, baseline), color, 1.0);
+        baseline += line_height;
+    }
+    if bottom_line {
+        let size = height * 0.12;
+        let baseline = bottom - size * 0.12;
+        let (time_text, time_size) = fit_line(font, &media.time, size, room * 0.62);
+        let time_width =
+            if time_text.is_empty() { 0.0 } else { text_width(font, &time_text, time_size) };
+        let gap = width * 0.04;
+        let artist_room =
+            (room - time_width - if time_text.is_empty() { 0.0 } else { gap }).max(0.0);
+        if !media.artist.is_empty() {
+            let (artist, a_size) = fit_line(font, &media.artist, size, artist_room);
+            draw_text_at(image, font, &artist, a_size, (margin, baseline), color, 0.82);
+        }
+        if !time_text.is_empty() {
+            draw_text_at(
+                image,
+                font,
+                &time_text,
+                time_size,
+                (width - margin - time_width, baseline),
+                color,
+                0.82,
+            );
+        }
+    }
+}
+
 /// Draws a level bar along the bottom edge, grey when muted.
 pub fn bar(image: DynamicImage, percent: u8, muted: bool) -> DynamicImage {
     let mut image = image.into_rgba8();
@@ -570,6 +976,81 @@ mod tests {
         assert!(lit(50) > 0 && lit(100) > lit(50));
     }
 
+    fn sample_cover(width: u32, height: u32) -> std::sync::Arc<deckflux_platform::Picture> {
+        let mut rgba = Vec::with_capacity((width * height * 4) as usize);
+        for y in 0..height {
+            for x in 0..width {
+                let u = x as f32 / width.max(1) as f32;
+                let v = y as f32 / height.max(1) as f32;
+                rgba.extend_from_slice(&[
+                    (30.0 + 190.0 * u) as u8,
+                    (70.0 + 120.0 * (1.0 - v)) as u8,
+                    (120.0 + 110.0 * v) as u8,
+                    255,
+                ]);
+            }
+        }
+        std::sync::Arc::new(deckflux_platform::Picture { width, height, rgba })
+    }
+
+    #[test]
+    fn media_samples() {
+        let Ok(folder) = std::env::var("DECKFLUX_SAMPLES") else { return };
+        let cover = sample_cover(120, 120);
+        let cases = [
+            ("art", MediaFace::Auto, true, false, 0),
+            ("art-scroll", MediaFace::Auto, true, true, 7),
+            ("art-program", MediaFace::Art, true, false, 0),
+            ("text", MediaFace::Text, false, false, 0),
+            ("text-long", MediaFace::Text, false, false, 0),
+            ("ring", MediaFace::Ring, false, false, 0),
+        ];
+        for (width, height) in [(120, 120), (176, 112)] {
+            for (name, face, art, scroll, tick) in cases {
+                let mut base = RgbaImage::new(width, height);
+                if art {
+                    for (x, y, pixel) in base.enumerate_pixels_mut() {
+                        let u = x as f32 / width as f32;
+                        let v = y as f32 / height as f32;
+                        *pixel = Rgba([
+                            (30.0 + 190.0 * u) as u8,
+                            (70.0 + 120.0 * (1.0 - v)) as u8,
+                            (120.0 + 110.0 * v) as u8,
+                            255,
+                        ]);
+                    }
+                } else {
+                    base.pixels_mut().for_each(|p| *p = Rgba([16, 18, 26, 255]));
+                }
+                let long = name == "text-long" || scroll;
+                let media = MediaOverlay {
+                    title: if long {
+                        "Call Me Baby (If You Don’t Know My Name) — a very long title".into()
+                    } else {
+                        "Call Me Baby (If You Don’t Know My Name)".into()
+                    },
+                    artist: "David Tavaré".into(),
+                    program: "Spotify".into(),
+                    program_icon: Some(sample_cover(32, 32)),
+                    playing: true,
+                    time: "-1:54".into(),
+                    progress: Some(47),
+                    face,
+                    show_program: true,
+                    scroll,
+                    tick,
+                    art,
+                    live: true,
+                };
+                let overlay =
+                    Overlay { media: Some(media), accent: Some(ACCENT), ..Overlay::default() };
+                let image = draw(base.into(), &overlay, [255; 3]);
+                image.save(format!("{folder}/media-{name}-{width}x{height}.png")).unwrap();
+            }
+        }
+        let _ = cover;
+    }
+
     /// Writes sample screens to the folder in `DECKFLUX_SAMPLES`, to look at.
     #[test]
     fn samples() {
@@ -594,4 +1075,49 @@ mod tests {
             image.save(format!("{folder}/{name}.png")).unwrap();
         }
     }
+}
+
+#[test]
+fn a_now_playing_tile_shows_text_and_only_a_timeline_it_has() {
+    let base = || DynamicImage::new_rgb8(120, 120);
+    let overlay = |progress: Option<u8>| Overlay {
+        media: Some(MediaOverlay {
+            title: "Song".into(),
+            artist: "Band".into(),
+            program: "App".into(),
+            playing: true,
+            time: if progress.is_some() { "-1:00".into() } else { String::new() },
+            progress,
+            live: true,
+            ..Default::default()
+        }),
+        accent: Some(ACCENT),
+        ..Default::default()
+    };
+    let count =
+        |image: &RgbaImage, color: [u8; 3]| image.pixels().filter(|p| p.0[..3] == color).count();
+    let with = draw(base(), &overlay(Some(40)), [255; 3]).into_rgba8();
+    let without = draw(base(), &overlay(None), [255; 3]).into_rgba8();
+    assert!(count(&with, ACCENT) > 100);
+    assert_eq!(count(&without, ACCENT), 0);
+    assert!(with.pixels().filter(|p| p.0 == [255, 255, 255, 255]).count() > 50);
+    assert!(without.pixels().filter(|p| p.0 == [255, 255, 255, 255]).count() > 50);
+}
+
+#[test]
+fn a_long_title_moves_when_it_scrolls() {
+    let tile = |tick| {
+        let overlay = Overlay {
+            media: Some(MediaOverlay {
+                title: "A very long title that cannot fit at once".into(),
+                scroll: true,
+                tick,
+                live: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        draw(DynamicImage::new_rgb8(120, 120), &overlay, [255; 3]).into_rgba8()
+    };
+    assert_ne!(tile(0), tile(4));
 }

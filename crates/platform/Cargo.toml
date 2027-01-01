@@ -10,6 +10,7 @@ deckflux-core = { path = "../core" }
 arboard = "3"
 base64 = "0.22"
 enigo = "0.6"
+image = { workspace = true, features = ["jpeg", "png"] }
 open = "5"
 serde.workspace = true
 rodio = { version = "0.23", default-features = false, features = ["playback", "flac", "mp3", "mp4", "vorbis", "wav"] }
@@ -42,6 +43,7 @@ windows = { version = "0.61", features = [
     "Win32_System_RemoteDesktop",
     "Win32_System_Threading",
     "Win32_System_Variant",
+    "Storage_Streams",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_Shell_PropertiesSystem",
