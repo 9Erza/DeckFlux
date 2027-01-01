@@ -20,6 +20,13 @@ pub fn run(args: &[String]) -> i32 {
     match kind {
         "hook" => {
             let stdin = read_stdin();
+            // Antigravity expects an answer in JSON; an empty one decides nothing.
+            if tool == "antigravity" {
+                let _ = writeln!(std::io::stdout(), "{{}}");
+            }
+            if std::env::var_os(crate::usage::POLL_ENV).is_some() {
+                return 0;
+            }
             if let Some(phase) = hook_phase(&stdin) {
                 let body = if phase == "clear" {
                     json!({ "tool": tool, "clear": true })
@@ -51,8 +58,11 @@ fn read_stdin() -> String {
 /// What a Claude Code hook event says the agent is doing now.
 fn hook_phase(stdin: &str) -> Option<&'static str> {
     let value: Value = serde_json::from_str(stdin).ok()?;
-    match value["hook_event_name"].as_str()? {
+    let event = value["hook_event_name"].as_str().or_else(|| value["hookEventName"].as_str())?;
+    match event {
         "SessionStart" => Some("idle"),
+        // Antigravity, before each call to the model.
+        "PreInvocation" => Some("working"),
         "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "PostToolUseFailure" => Some("working"),
         "PermissionRequest" => Some("waiting"),
         "Stop" => Some("done"),
@@ -111,7 +121,8 @@ fn statusline(stdin: &str, tool: &str) -> (String, Vec<Value>) {
             let Some(percent) = percent else { continue };
             let rounded = percent.round().clamp(0.0, 999.0) as u32;
             parts.push(format!("{label} {rounded}%"));
-            limits.push(json!({ "label": label, "percent": rounded }));
+            let resets_at = item["resets_at"].as_u64();
+            limits.push(json!({ "label": label, "percent": rounded, "resets_at": resets_at }));
         }
     }
     let line = if parts.is_empty() {

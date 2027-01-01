@@ -112,7 +112,9 @@ The core imports no Tauri, operating system or HID library.
   sends signed turns (`DialTurn`) to the platform, which changes volumes, media, OBS, monitor
   brightness or shortcuts. The strip zone above the knob is drawn from `Engine::dial` and the
   platform's reading. Monitor brightness uses DDC/CI through the primary physical monitor.
-- **AI tool states come from hooks** (`app/src-tauri/src/agents.rs`). An opt-in loopback endpoint
+- **AI tool states come from hooks** (`app/src-tauri/src/agents.rs`), limits and tokens from each
+  tool's own program (`usage.rs`, only while a tile is visible, at most every 5 minutes; see
+  [AI tools](AI-TOOLS.md)). An opt-in loopback endpoint
   on `127.0.0.1` accepts small JSON events only with this computer's token; it keeps only a phase
   and numeric limits per tool (never prompts, paths or tokens of the tool). A tile is drawn from
   that state (`Action::Agent`), pulses while waiting and pressing raises the tool's window by its

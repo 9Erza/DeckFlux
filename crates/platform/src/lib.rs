@@ -125,7 +125,7 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         }
         Action::DialTurn { dial, mode, steps } => dial::turn(dial, mode, *steps)?,
         Action::DialMixerNext { dial } => dial::mixer_next(dial)?,
-        Action::Agent { tool } => raise_agent(tool)?,
+        Action::Agent { tool, .. } => raise_agent(tool)?,
         Action::SwitchProfile { .. }
         | Action::OpenFolder { .. }
         | Action::Back

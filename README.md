@@ -26,8 +26,9 @@ telemetry and works offline.
   titles), website status, a value from a web API and the output of your own command.
 - **Integrations**: OBS Studio (live state, microphone mute, level meter and speaking ring, replay
   buffer and scenes), Discord Desktop ([local RPC](docs/DISCORD.md): mute, deafen, speaking ring,
-  voice status and optional channel members), Home Assistant, and AI tool tiles fed by hooks
-  (Claude Code setup included; working, waiting, done and usage limits where the tool reports them).
+  voice status and optional channel members), Home Assistant, and tiles for Claude Code, Codex and
+  Antigravity with mascots, their state and what is left of their limits
+  ([AI tools](docs/AI-TOOLS.md)).
 - **Organisation**: profiles that follow the program in front, folders, pages, ready-made pages and
   buttons, your own icons, icon sets and colours, undo and redo, export and import, daily backups.
 - **Quiet**: decks go dark on a locked or idle computer and can be dimmed at night. Readings are
@@ -82,7 +83,8 @@ Nothing, until you set something up that needs it:
 - **Website status**, **web value**, **webhook** and **Home Assistant** actions contact the
   addresses you enter.
 - AI tool events, when you turn them on, arrive on a loopback-only address (`127.0.0.1`) with a
-  private token made for this computer; nothing leaves it.
+  private token made for this computer; nothing leaves it. A visible AI tool tile also runs that
+  tool's own program every 5 minutes to ask for your limits, which contacts its maker as usual.
 
 ## Imported profiles and plugins
 

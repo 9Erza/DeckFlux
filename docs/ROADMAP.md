@@ -6,11 +6,11 @@ passing CI. Update this file as stages land; move finished items to [STATUS.md](
 
 Landed on 2027-01-01: the live-state foundation and OBS session (stage 0), dials with modes
 (stage 1), now playing with album art, chosen program, progress, wrap/scroll and styles
-(stage 2), and AI tool tiles with a local hook endpoint and one-button Claude Code hook and
-status-line setup (stage 6, Claude Code first). Still open in stage 1: strip widgets across
+(stage 2), and AI tool tiles with hooks, limits and
+mascots (stage 6, [AI tools](AI-TOOLS.md)). Still open in stage 1: strip widgets across
 several zones and pages of widgets, and the Spotify and Discord dial functions which wait for
-stages 4 and 5. Still open in stage 6: automatic setup for Codex and Antigravity, a waiting sound,
-and mascots/own pictures for tools.
+stages 4 and 5. Still open in stage 6: a waiting sound and moving
+mascots.
 
 A stage is done when its acceptance points are checked for real (on the running program, the
 real device or the real application), or listed in STATUS.md as not yet checked and why.

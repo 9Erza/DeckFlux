@@ -43,7 +43,7 @@ export const ACTIONS = {
     icon: "circle-dot",
     params: () => ({ modes: [newDialMode("volume")], press: null }),
   },
-  agent: { icon: "bot", params: () => ({ tool: "claude" }) },
+  agent: { icon: "bot", params: () => ({ tool: "claude", mascot: "", view: "", pool: "" }) },
   // Only offered inside a sequence.
   wait: { icon: "moon", params: () => ({ ms: 500 }), stepOnly: true },
 };
