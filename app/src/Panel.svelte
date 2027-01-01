@@ -10,24 +10,29 @@
 
   onMount(() => {
     refresh();
-    const unlisten = listen("panel-changed", refresh);
+    const unlisten = listen("panel-changed", ({ payload }) => {
+      if (!payload?.images) return void refresh();
+      const base = view.keys === payload.keys ? view.images : {};
+      view = { keys: payload.keys, columns: payload.columns, images: { ...base, ...payload.images } };
+    });
     return () => unlisten.then((stop) => stop());
   });
 
-  let down = null;
+  const down = new Map();
 
   function press(event, key) {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || down.has(event.pointerId)) return;
     // The release comes here even if the pointer leaves the key.
     event.currentTarget.setPointerCapture(event.pointerId);
-    down = key;
+    down.set(event.pointerId, key);
     invoke("panel_press", { key, pressed: true });
   }
 
-  function release() {
-    if (down === null) return;
-    invoke("panel_press", { key: down, pressed: false });
-    down = null;
+  function release(event) {
+    const key = down.get(event.pointerId);
+    if (key === undefined) return;
+    down.delete(event.pointerId);
+    invoke("panel_press", { key, pressed: false });
   }
 </script>
 

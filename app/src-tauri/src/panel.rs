@@ -50,6 +50,7 @@ pub struct Panel {
     /// Where [`Saved`] is kept. Held here so that asking never waits for the
     /// application state, which would let a stuck deck hold up quitting.
     file: PathBuf,
+    saved: Mutex<Saved>,
     /// Key pictures by control, as the window shows them.
     images: Mutex<BTreeMap<String, String>>,
     input: Mutex<Vec<Input>>,
@@ -82,7 +83,9 @@ fn window_size(d: &Descriptor) -> LogicalSize<f64> {
 
 impl Panel {
     pub fn new(config: &Path) -> Self {
-        Self { file: config.with_file_name("panel.json"), ..Self::default() }
+        let file = config.with_file_name("panel.json");
+        let saved = Mutex::new(read_saved(&file));
+        Self { file, saved, ..Self::default() }
     }
 }
 
@@ -94,6 +97,7 @@ pub struct ScreenDeck {
     handle: AppHandle,
     panel: Arc<Panel>,
     descriptor: Descriptor,
+    dirty: BTreeMap<String, String>,
 }
 
 impl ScreenDeck {
@@ -107,7 +111,7 @@ impl ScreenDeck {
         lock(&panel.input).clear();
         panel.resized.store(false, Ordering::Relaxed);
         let descriptor = descriptor(saved(&handle).keys);
-        Ok(Some(Self { handle, panel, descriptor }))
+        Ok(Some(Self { handle, panel, descriptor, dirty: BTreeMap::new() }))
     }
 }
 
@@ -118,13 +122,23 @@ impl Deck for ScreenDeck {
 
     async fn set_image(&mut self, screen: Screen, image: DynamicImage) -> Result<(), DeviceError> {
         if let (Screen::Key(key), Some(url)) = (screen, data_url(&image)) {
-            lock(&self.panel.images).insert(Control::Key(key).to_string(), url);
+            let id = Control::Key(key).to_string();
+            lock(&self.panel.images).insert(id.clone(), url.clone());
+            self.dirty.insert(id, url);
         }
         Ok(())
     }
 
     async fn flush(&mut self) -> Result<(), DeviceError> {
-        let _ = self.handle.emit_to(LABEL, "panel-changed", ());
+        let images = std::mem::take(&mut self.dirty);
+        if !images.is_empty() {
+            let view = View {
+                keys: self.descriptor.keys,
+                columns: self.descriptor.key_columns,
+                images,
+            };
+            let _ = self.handle.emit_to(LABEL, "panel-changed", view);
+        }
         Ok(())
     }
 
@@ -163,7 +177,7 @@ impl Deck for ScreenDeck {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct View {
     keys: u8,
     columns: u8,
@@ -190,6 +204,21 @@ pub fn set_panel_size(app: AppHandle, panel: State<'_, Arc<Panel>>, keys: u8) {
     remember(&app, |saved| saved.keys = d.keys);
     if let Some(window) = app.get_webview_window(LABEL) {
         let _ = window.set_size(window_size(&d));
+        if let (Ok(pos), Ok(size), Ok(Some(monitor))) =
+            (window.outer_position(), window.outer_size(), window.current_monitor())
+        {
+            let area = monitor.work_area();
+            let clamped = clamp_to_area(
+                (pos.x, pos.y),
+                (size.width, size.height),
+                (area.position.x, area.position.y),
+                (area.size.width, area.size.height),
+            );
+            if clamped != (pos.x, pos.y) {
+                let _ = window.set_position(PhysicalPosition::new(clamped.0, clamped.1));
+                remember(&app, |saved| saved.place = Some(clamped));
+            }
+        }
     }
     panel.resized.store(true, Ordering::Relaxed);
     panel.arrived.notify_one();
@@ -206,18 +235,41 @@ fn read_saved(file: &Path) -> Saved {
 }
 
 fn saved(app: &AppHandle) -> Saved {
-    app.try_state::<Arc<Panel>>().map(|p| read_saved(&p.file)).unwrap_or_default()
+    app.try_state::<Arc<Panel>>().map(|p| *lock(&p.saved)).unwrap_or_default()
+}
+
+fn write_saved(file: &Path, saved: &Saved) -> std::io::Result<()> {
+    if let Some(parent) = file.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let text = serde_json::to_vec(saved).map_err(std::io::Error::other)?;
+    let tmp = file.with_extension("json.tmp");
+    std::fs::write(&tmp, text)?;
+    if let Err(e) = std::fs::rename(&tmp, file) {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+    Ok(())
 }
 
 fn remember(app: &AppHandle, change: impl FnOnce(&mut Saved)) {
     let Some(panel) = app.try_state::<Arc<Panel>>() else { return };
-    let mut saved = read_saved(&panel.file);
+    let mut saved = lock(&panel.saved);
     change(&mut saved);
-    if let Ok(text) = serde_json::to_vec(&saved)
-        && let Err(e) = std::fs::write(&panel.file, text)
-    {
+    if let Err(e) = write_saved(&panel.file, &saved) {
         log::line(&format!("cannot remember the on-screen deck: {e}"));
     }
+}
+
+fn clamp_to_area(
+    place: (i32, i32),
+    win: (u32, u32),
+    origin: (i32, i32),
+    area: (u32, u32),
+) -> (i32, i32) {
+    let max_x = origin.0 + area.0 as i32 - win.0 as i32;
+    let max_y = origin.1 + area.1 as i32 - win.1 as i32;
+    (place.0.min(max_x).max(origin.0), place.1.min(max_y).max(origin.1))
 }
 
 /// Whether a window whose corner is at `place` can still be reached on a monitor
@@ -308,5 +360,21 @@ mod tests {
         assert!(on_monitor((2600, 200), (2560, 174), (1920, 1080)));
         assert!(!on_monitor((2600, 200), (0, 0), (2048, 1152)));
         assert!(!on_monitor((-32000, -32000), (0, 0), (2048, 1152)));
+    }
+
+    #[test]
+    fn clamps_resized_panel_inside_monitor_and_writes_atomically() {
+        assert_eq!(clamp_to_area((1800, 900), (700, 400), (0, 0), (1920, 1040)), (1220, 640));
+        assert_eq!(clamp_to_area((100, 100), (300, 200), (0, 0), (1920, 1040)), (100, 100));
+
+        let dir = std::env::temp_dir().join(format!("deckflux-panel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let file = dir.join("panel.json");
+        let saved = Saved { place: Some((10, 20)), open: true, keys: 32 };
+        write_saved(&file, &saved).unwrap();
+        assert!(!file.with_extension("json.tmp").exists());
+        let read = read_saved(&file);
+        assert_eq!((read.place, read.open, read.keys), (Some((10, 20)), true, 32));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
