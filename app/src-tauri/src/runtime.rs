@@ -643,8 +643,7 @@ fn collect_wanted(action: &Action, primary: bool, visible: bool, wanted: &mut Wa
             if primary && visible {
                 wanted.discord_speaking |=
                     *command == DiscordCmd::Member || (*speak && *command == DiscordCmd::Mute);
-                wanted.discord_members |=
-                    matches!(command, DiscordCmd::Member | DiscordCmd::Status);
+                wanted.discord_members |= *command == DiscordCmd::Member;
             }
         }
         Action::NowPlaying { .. } => wanted.media = true,
@@ -1679,6 +1678,9 @@ mod tests {
             side: 0,
             holds: true,
         };
+        let mut status = profile.folders["root"][&Control::Key(0)].clone();
+        status.action.as_mut().unwrap().params = serde_json::json!({ "command": "status" });
+        profile.folders.get_mut("root").unwrap().insert(Control::Key(1), status);
         let engine = Engine::new(config);
         let w = wanted(&engine, &desc);
         assert!(w.discord);

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A Discord status tile alone no longer requests member details or avatars.
+
 - Keep toggles valid after deleting a folder, isolate program volume assignments and reject
   Windows UNC and device paths before reading sound files.
 
