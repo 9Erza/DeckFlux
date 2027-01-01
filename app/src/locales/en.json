@@ -810,5 +810,7 @@
   "fields.volumeStep": "Volume step",
   "obs.offer": "OBS Studio found. Add the DeckFlux plugin to control the microphone, scenes and replays without passwords. OBS has to be closed for this.",
   "obs.offerUpdate": "The DeckFlux plugin in OBS is a different version. Close OBS and update it.",
-  "obs.added": "Done. Start OBS. For replays, also turn on “Replay Buffer” in it (Settings, Output)."
+  "obs.added": "Done. Start OBS. For replays, also turn on “Replay Buffer” in it (Settings, Output).",
+  "fields.obsChoose": "Choose…",
+  "fields.obsUnset": "This button does nothing until you choose one."
 }

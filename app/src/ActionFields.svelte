@@ -493,15 +493,23 @@
     </select>
   </label>
   {#if command === "scene" || command === "mute" || command === "source" || command === "level"}
+    {@const names = command === "scene" ? obs.scenes : obs.inputs}
+    {@const chosen = action.params.name}
     <label>
       {t(command === "scene" ? "fields.scene" : command === "source" ? "fields.sceneSource" : "fields.source_name")}
-      <input list="obs-names" value={action.params.name} onchange={(e) => set("name", e.target.value)} />
+      <!-- The sources of a scene are not listed, so their name is typed. -->
+      {#if names.length && command !== "source"}
+        <select value={chosen} onchange={(e) => set("name", e.target.value)}>
+          <option value="">{t("fields.obsChoose")}</option>
+          {#each chosen && !names.includes(chosen) ? [chosen, ...names] : names as name (name)}
+            <option value={name}>{name}</option>
+          {/each}
+        </select>
+      {:else}
+        <input value={chosen} onchange={(e) => set("name", e.target.value)} />
+      {/if}
     </label>
-    <datalist id="obs-names">
-      {#each command === "scene" ? obs.scenes : obs.inputs as name (name)}
-        <option value={name}></option>
-      {/each}
-    </datalist>
+    {#if !chosen}<p role="alert">{t("fields.obsUnset")}</p>{/if}
   {/if}
   {#if command === "mute"}
     <label class="check">
