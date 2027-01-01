@@ -72,13 +72,13 @@ pub fn turn(dial: &str, mode: &DialMode, steps: i32) -> Result<(), ExecuteError>
             adjust_program(&selected, delta)
         }
         DialFunction::MicGain => adjust_input(delta),
-        DialFunction::Seek => media::command(MediaCommand::SeekBy {
-            source: String::new(),
+        DialFunction::Seek { source } => media::command(MediaCommand::SeekBy {
+            source: source.clone(),
             delta_ms: i64::from(amount) * 1000,
         })
         .map_err(|e| e.into()),
-        DialFunction::Track => {
-            let source = String::new();
+        DialFunction::Track { source } => {
+            let source = source.clone();
             let command = if steps < 0 {
                 MediaCommand::Previous { source }
             } else {
@@ -238,28 +238,28 @@ pub fn view(dial: &str, mode: &DialMode) -> DialReading {
                 picture: None,
             }
         }
-        DialFunction::Seek => {
+        DialFunction::Seek { source } => {
             let media = media::state();
-            if !media.has_session() {
+            let Some(session) = media.pick(source).filter(|s| s.has_session()) else {
                 return DialReading { value: "-".into(), ..DialReading::default() };
-            }
-            let position = media.position_now();
-            let bar = (media.duration_ms > 0)
-                .then(|| (position * 100 / media.duration_ms).min(100) as u8);
-            let value = if media.duration_ms > 0 {
-                format!("{} / {}", clock(position), clock(media.duration_ms))
+            };
+            let position = session.position_now();
+            let bar = (session.duration_ms > 0)
+                .then(|| (position * 100 / session.duration_ms).min(100) as u8);
+            let value = if session.duration_ms > 0 {
+                format!("{} / {}", clock(position), clock(session.duration_ms))
             } else {
                 clock(position)
             };
             DialReading { value, bar, muted: false, picture: None }
         }
-        DialFunction::Track => {
+        DialFunction::Track { source } => {
             let media = media::state();
-            let value = if media.has_session() {
-                media.title.chars().take(28).collect()
-            } else {
-                "-".into()
-            };
+            let value = media
+                .pick(source)
+                .filter(|s| s.has_session())
+                .map(|s| s.title.chars().take(28).collect())
+                .unwrap_or_else(|| "-".into());
             DialReading { value, ..DialReading::default() }
         }
         DialFunction::ObsVolume { input } => {
@@ -541,6 +541,25 @@ mod tests {
         let modes: Vec<DialMode> =
             serde_json::from_value(json!([{ "function": "monitor_brightness" }])).unwrap();
         assert_eq!(modes[0].function.key(), "monitor_brightness");
+    }
+
+    #[test]
+    fn media_dials_keep_or_choose_a_source() {
+        let modes: Vec<DialMode> = serde_json::from_value(json!([
+            { "function": "seek", "step": 5 },
+            { "function": "track", "source": "spotify.exe" },
+            { "function": "seek", "source": "chrome.exe" }
+        ]))
+        .unwrap();
+        assert_eq!(modes[0].function, deckflux_core::DialFunction::Seek { source: String::new() });
+        assert_eq!(
+            modes[1].function,
+            deckflux_core::DialFunction::Track { source: "spotify.exe".into() }
+        );
+        assert_eq!(
+            modes[2].function,
+            deckflux_core::DialFunction::Seek { source: "chrome.exe".into() }
+        );
     }
 
     /// Changes the owner's output volume for a moment and puts it back.

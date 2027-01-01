@@ -408,6 +408,34 @@ fn an_old_now_playing_button_still_resolves_and_follows_the_default_player() {
 }
 
 #[test]
+fn an_old_media_dial_still_follows_windows_and_can_choose_a_source() {
+    let old =
+        action("dial", json!({ "modes": [ { "function": "seek" }, { "function": "track" } ] }));
+    assert_eq!(
+        old.resolve(),
+        Some(Action::Dial {
+            modes: vec![
+                deckflux_core::DialMode {
+                    function: DialFunction::Seek { source: String::new() },
+                    step: 0,
+                    accel: true,
+                },
+                deckflux_core::DialMode {
+                    function: DialFunction::Track { source: String::new() },
+                    step: 0,
+                    accel: true,
+                },
+            ],
+            press: None,
+        })
+    );
+    let chosen =
+        action("dial", json!({ "modes": [ { "function": "seek", "source": "spotify.exe" } ] }));
+    let Some(Action::Dial { modes, .. }) = chosen.resolve() else { panic!("dial did not resolve") };
+    assert_eq!(modes[0].function, DialFunction::Seek { source: "spotify.exe".into() });
+}
+
+#[test]
 fn a_dial_turns_its_mode_and_press_steps_to_the_next() {
     let mut config = Config::default();
     let dial = action(

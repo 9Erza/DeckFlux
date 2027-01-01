@@ -79,10 +79,14 @@
     set("modes", action.params.modes.with(index, mode));
   }
 
-  // Media sessions that could be followed by a now-playing key.
+  // Media sessions that could be followed by a now-playing key or media dial.
   let mediaSources = $state.raw([]);
+  let needsMedia = $derived(
+    action?.id === "now_playing" ||
+      dialModes.some((m) => m.function === "seek" || m.function === "track"),
+  );
   $effect(() => {
-    if (action?.id === "now_playing") {
+    if (needsMedia) {
       invoke("media_sources")
         .then((list) => (mediaSources = list || []))
         .catch(() => (mediaSources = []));
@@ -789,6 +793,21 @@
             />
           </label>
         </div>
+      {:else if mode.function === "seek" || mode.function === "track"}
+        <label>
+          {t("fields.dialSource")}
+          <select value={mode.source ?? ""} onchange={(e) => setMode(i, { ...mode, source: e.target.value })}>
+            <option value="">{t("fields.nowPlayingSourceAuto")}</option>
+            {#each mediaSources as s (s.source)}
+              <option value={s.source}>
+                {s.name}{s.title ? ` — ${s.title}` : ""}{s.playing ? " ♪" : ""}
+              </option>
+            {/each}
+            {#if mode.source && !mediaSources.some((s) => s.source === mode.source)}
+              <option value={mode.source}>{mode.source}</option>
+            {/if}
+          </select>
+        </label>
       {/if}
       {#if DIAL_STEPS[mode.function] !== undefined}
         <div class="pair">

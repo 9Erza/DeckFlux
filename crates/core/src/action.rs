@@ -372,7 +372,7 @@ impl DialMode {
             | DialFunction::DiscordMic
             | DialFunction::DiscordOutput
             | DialFunction::DiscordMemberVolume { .. } => 5,
-            DialFunction::Seek => 5,
+            DialFunction::Seek { .. } => 5,
             DialFunction::Scroll => 3,
             DialFunction::Brightness | DialFunction::MonitorBrightness => 5,
             _ => 1,
@@ -395,9 +395,17 @@ pub enum DialFunction {
     /// Gain of the microphone.
     MicGain,
     /// Position of the track playing now, in seconds.
-    Seek,
+    Seek {
+        /// The program whose session to follow; empty is the one Windows shows.
+        #[serde(default)]
+        source: String,
+    },
     /// The previous or next track.
-    Track,
+    Track {
+        /// The program whose session to follow; empty is the one Windows shows.
+        #[serde(default)]
+        source: String,
+    },
     /// Volume of an OBS audio source.
     ObsVolume { input: String },
     /// Steps through the scenes of OBS.
@@ -433,8 +441,8 @@ impl DialFunction {
             Self::ActiveVolume => "active_volume",
             Self::Mixer => "mixer",
             Self::MicGain => "mic_gain",
-            Self::Seek => "seek",
-            Self::Track => "track",
+            Self::Seek { .. } => "seek",
+            Self::Track { .. } => "track",
             Self::ObsVolume { .. } => "obs_volume",
             Self::ObsScene => "obs_scene",
             Self::DiscordMic => "discord_mic",
