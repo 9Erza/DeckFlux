@@ -548,8 +548,8 @@
     try {
       const path = await open({ filters: FILES, multiple: false, defaultPath });
       if (!path) return;
-      const { profiles } = await invoke("read_export", { path });
-      incoming = { profiles, effects: effects(profiles) };
+      const { profiles, skipped } = await invoke("read_export", { path });
+      incoming = { profiles, skipped, effects: effects(profiles) };
     } catch (e) {
       error = String(e);
     }
@@ -828,6 +828,14 @@
     <div>
       <h2 id="import-title">{t("import.title")}</h2>
       <p>{Object.values(incoming.profiles).map((p) => p.name).join(", ")}</p>
+      {#if incoming.skipped.length}
+        <p>{t("import.skipped")}</p>
+        <ul>
+          {#each incoming.skipped as line}
+            <li>{line}</li>
+          {/each}
+        </ul>
+      {/if}
       {#if incoming.effects.length}
         <p>{t("import.warning")}</p>
         <ul>

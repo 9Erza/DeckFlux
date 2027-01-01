@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Profile import lists invalid and unsupported actions before confirmation and skips them as units.
+
 - Stabilized configuration and integration handling: protected every save path against unreadable
   or newer configuration files, added daily backups and secret rollback on failed saves, isolated
   on-screen deck settings with delta updates and multi-touch support, expanded profile import

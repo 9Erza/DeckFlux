@@ -25,6 +25,10 @@ DeckFlux runs on Windows. Polish and English are built in; the language is picke
 
 ## Pages, folders and profiles
 
+Before importing, review the effects and the list of skipped actions. DeckFlux skips an entire
+press, hold or double press if any step is invalid or unsupported. Other slots remain available.
+Only import files you trust.
+
 "Add a page" makes another screenful; drag page tabs to reorder them. A folder opens from a key.
 Profiles can follow the program in front. Settings are backed up daily and can be exported.
 
