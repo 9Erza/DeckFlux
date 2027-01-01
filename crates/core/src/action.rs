@@ -3,6 +3,10 @@ use serde_json::{Value, json};
 
 /// An action as stored in the configuration. It is referenced by id and version
 /// so that actions from future plugins survive a load and save untouched.
+fn five() -> u32 {
+    5
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ActionRef {
     pub id: String,
@@ -185,6 +189,9 @@ pub enum Action {
         /// The mascot does not move.
         #[serde(default)]
         still: bool,
+        /// Minutes without an event after which the mascot sleeps; 0 is never.
+        #[serde(default = "five")]
+        sleep: u32,
         tool: String,
     },
     /// Controls OBS Studio through its WebSocket server. `name` is the scene or

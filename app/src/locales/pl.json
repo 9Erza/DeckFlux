@@ -779,5 +779,7 @@
   "app.pageDrag": "Kliknij, aby otworzyć. Przeciągnij, aby zmienić kolejność.",
   "app.pageMoveLeft": "W lewo",
   "app.pageMoveRight": "W prawo",
-  "app.swipePages": "Przesunięcie po pasku zmienia strony"
+  "app.swipePages": "Przesunięcie po pasku zmienia strony",
+  "fields.agentSleep": "Maskotka zasypia po bezczynności",
+  "fields.agentNeverSleeps": "Nigdy"
 }

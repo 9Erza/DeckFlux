@@ -779,5 +779,7 @@
   "app.pageDrag": "Click to open. Drag to reorder.",
   "app.pageMoveLeft": "Left",
   "app.pageMoveRight": "Right",
-  "app.swipePages": "A swipe on the strip turns the page"
+  "app.swipePages": "A swipe on the strip turns the page",
+  "fields.agentSleep": "The mascot falls asleep after",
+  "fields.agentNeverSleeps": "Never"
 }

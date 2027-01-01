@@ -3,8 +3,10 @@
 use crate::agents::Phase;
 use std::{
     collections::BTreeMap,
+    collections::HashMap,
     future::Future,
     path::{Path, PathBuf},
+    sync::LazyLock,
     sync::mpsc::{Sender, channel},
     thread,
     time::{Duration, Instant, SystemTime},
@@ -455,7 +457,8 @@ async fn serve(
             // Keep slow readings (GPU, open programs, feeds) and worker updates outside the app lock.
             live.set_obs(obs_server);
             live.set_discord(discord_settings);
-            media_visible = ask_wanted.media || ask_wanted.agents;
+            // Agent tiles need no more than the half-second check and their own movement.
+            media_visible = ask_wanted.media;
             live.want(d.id, ask_wanted);
             motion = slots.iter().filter_map(moves).min();
             // Between the regular redraws only what moves is drawn again.
@@ -477,7 +480,7 @@ async fn serve(
             }
             let any = !screens.is_empty();
             for (control, screen, (width, height), face) in screens {
-                let from_picture = face.picture.as_ref().map(|p| fit_picture(p, width, height));
+                let from_picture = face.picture.as_ref().map(|p| fitted(p, width, height));
                 let mut picture = from_picture
                     .or_else(|| face.image.as_deref().and_then(decode_data_url))
                     .unwrap_or_else(|| DynamicImage::new_rgb8(width, height));
@@ -699,7 +702,7 @@ fn knob_bar(engine: &Engine, knob: u8) -> LevelBar {
 /// How often this screen's picture moves, if it does.
 fn moves(slot: &ScreenSlot) -> Option<Duration> {
     let action = slot.binding.as_ref()?.action.as_ref()?.resolve()?;
-    let Action::Agent { tool, mascot, view, still, .. } = action else { return None };
+    let Action::Agent { tool, mascot, view, still, sleep, .. } = action else { return None };
     if still || view == "usage" || mascot == "none" || slot.dial.is_some() {
         return None;
     }
@@ -708,7 +711,18 @@ fn moves(slot: &ScreenSlot) -> Option<Duration> {
         "chatgpt" => "codex",
         other => other,
     };
-    Some(crate::mascot::step(crate::agents::state(tool).phase))
+    let state = crate::agents::state(tool);
+    if asleep(&state, sleep) {
+        return Some(crate::mascot::SLEEPING);
+    }
+    Some(crate::mascot::step(state.phase))
+}
+
+/// Nothing has happened for `minutes`, and nobody is waited for; 0 is never.
+fn asleep(state: &crate::agents::AgentState, minutes: u32) -> bool {
+    matches!(state.phase, Phase::Idle | Phase::Done)
+        && minutes > 0
+        && state.updated.is_some_and(|at| at.elapsed().as_secs() >= u64::from(minutes) * 60)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -819,6 +833,30 @@ fn dial_face(
         picture: None,
         on: false,
     }
+}
+
+/// `fit_picture`, remembered for the last few covers: a now-playing screen is
+/// drawn again every second and scaling costs more than the rest of it.
+fn fitted(
+    picture: &std::sync::Arc<deckflux_platform::Picture>,
+    width: u32,
+    height: u32,
+) -> DynamicImage {
+    type Fitted = Vec<(std::sync::Arc<deckflux_platform::Picture>, u32, u32, DynamicImage)>;
+    static CACHE: std::sync::Mutex<Fitted> = std::sync::Mutex::new(Vec::new());
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let same = |(p, w, h, _): &&(_, u32, u32, _)| {
+        std::sync::Arc::ptr_eq(p, picture) && (*w, *h) == (width, height)
+    };
+    if let Some((_, _, _, image)) = cache.iter().find(same) {
+        return image.clone();
+    }
+    if cache.len() >= 4 {
+        cache.remove(0);
+    }
+    let image = fit_picture(picture, width, height);
+    cache.push((picture.clone(), width, height, image.clone()));
+    image
 }
 
 /// Cuts and scales a picture to cover a screen.
@@ -960,6 +998,7 @@ struct AgentLook<'a> {
     pool: &'a str,
     used: bool,
     still: bool,
+    sleep: u32,
 }
 
 fn agent_face(
@@ -967,7 +1006,7 @@ fn agent_face(
     language: Option<&str>,
     binding: Option<&deckflux_core::Binding>,
     tool: &str,
-    AgentLook { mascot, view, pool, used, still }: AgentLook,
+    AgentLook { mascot, view, pool, used, still, sleep }: AgentLook,
 ) -> Face {
     let word = |key: &str| i18n::text(language, &i18n::system_language(), key);
     // The desktop apps share their tool's account and events.
@@ -990,7 +1029,10 @@ fn agent_face(
         .map(|d| d.as_millis())
         .unwrap_or(0);
     let pulse = (millis / 500).is_multiple_of(2);
-    let alert = match state.phase {
+    // Asleep is the same drawing as before the first event, without a frame around it.
+    let sleeping = asleep(&state, sleep);
+    let looks = if sleeping { Phase::NoData } else { state.phase };
+    let alert = match looks {
         Phase::NoData | Phase::Idle => None,
         Phase::Working => Some(tile::ACCENT),
         Phase::Waiting => pulse.then_some(tile::WARN),
@@ -1047,7 +1089,7 @@ fn agent_face(
         agent: Some(tile::AgentOverlay {
             status,
             status_color: alert.unwrap_or([235; 3]),
-            mascot: shown.and_then(|name| crate::mascot::picture(name, state.phase, millis, still)),
+            mascot: shown.and_then(|name| crate::mascot::picture(name, looks, millis, still)),
             bars,
             note,
         }),
@@ -1090,8 +1132,9 @@ fn face(slot: &ScreenSlot, language: Option<&str>, lit: &[Control], load: &mut L
     if let Some(Action::NowPlaying { source, .. }) = &action {
         return now_playing_face(&slot.button, language, binding, source);
     }
-    if let Some(Action::Agent { tool, mascot, view, pool, count, still }) = &action {
-        let look = AgentLook { mascot, view, pool, used: count == "used", still: *still };
+    if let Some(Action::Agent { tool, mascot, view, pool, count, still, sleep }) = &action {
+        let used = count == "used";
+        let look = AgentLook { mascot, view, pool, used, still: *still, sleep: *sleep };
         return agent_face(&slot.button, language, binding, tool, look);
     }
     let tile = slot.tile.clone();
@@ -1354,9 +1397,22 @@ pub(crate) fn data_url(picture: &DynamicImage) -> Option<String> {
     Some(format!("data:image/png;base64,{}", STANDARD.encode(png.into_inner())))
 }
 
+/// A screen's own picture. Kept decoded, as a moving tile needs it for every frame.
 fn decode_data_url(url: &str) -> Option<DynamicImage> {
+    static CACHE: LazyLock<std::sync::Mutex<HashMap<String, DynamicImage>>> =
+        LazyLock::new(Default::default);
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(image) = cache.get(url) {
+        return Some(image.clone());
+    }
     let data = url.strip_prefix("data:image/png;base64,")?;
-    image::load_from_memory(&STANDARD.decode(data).ok()?).ok()
+    let image = image::load_from_memory(&STANDARD.decode(data).ok()?).ok()?;
+    // shortcut: forgotten all at once; a real LRU if people keep more pictures than this.
+    if cache.len() >= 64 {
+        cache.clear();
+    }
+    cache.insert(url.to_string(), image.clone());
+    Some(image)
 }
 
 #[cfg(test)]
@@ -1399,6 +1455,19 @@ mod tests {
         assert!(level(LevelBar::Never, now).shown().is_none());
         assert!(level(LevelBar::OnChange, None).shown().is_none());
         assert!(level(LevelBar::OnChange, now).shown().is_some());
+    }
+
+    #[test]
+    fn a_mascot_sleeps_after_a_long_quiet_spell() {
+        let quiet = |phase, minutes: u64| crate::agents::AgentState {
+            phase,
+            updated: Instant::now().checked_sub(Duration::from_secs(minutes * 60)),
+            ..Default::default()
+        };
+        assert!(asleep(&quiet(Phase::Done, 6), 5));
+        assert!(!asleep(&quiet(Phase::Done, 4), 5));
+        assert!(!asleep(&quiet(Phase::Waiting, 60), 5));
+        assert!(!asleep(&quiet(Phase::Idle, 60), 0));
     }
 
     #[test]
