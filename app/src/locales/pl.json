@@ -94,7 +94,7 @@
   "fields.chooseFile": "Wybierz plik…",
   "fields.programName": "Program",
   "fields.command": "Polecenie",
-  "fields.appVolumeHint": "Na liście są tylko programy, które odtwarzają dźwięk. „Głośniej” i „Ciszej” przypisz do pokrętła.",
+  "fields.appVolumeHint": "Na liście są tylko programy, które odtwarzają dźwięk. „Głośniej” i „Ciszej” przypisz do pokrętła. Zmiana programu obejmuje całe pokrętło.",
   "fields.outputHint": "Zmienia, gdzie system odtwarza dźwięk, np. z głośników na słuchawki. Zaznacz dwa urządzenia, a każde naciśnięcie przełączy na drugie. Zaznacz jedno, aby zawsze przełączać na nie.",
   "fields.inputHint": "Zmienia mikrofon, z którego nagrywają programy. Zaznacz dwa mikrofony, a każde naciśnięcie przełączy na drugi. Zaznacz jeden, aby zawsze przełączać na niego.",
   "fields.address": "Adres",
@@ -806,5 +806,6 @@
   "fields.programChoose": "Wybierz program…",
   "fields.programPlaying": "To, co gra w „Teraz gra”",
   "fields.programClosed": "{name} (teraz wyłączony)",
-  "fields.knobForSource": "Chcesz ściszać tylko {name}? Kliknij pokrętło, wybierz „Głośność programu” i wskaż {name}."
+  "fields.knobForSource": "Chcesz ściszać tylko {name}? Kliknij pokrętło, wybierz „Głośność programu” i wskaż {name}.",
+  "fields.volumeStep": "Krok głośności"
 }

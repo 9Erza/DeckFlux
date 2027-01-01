@@ -24,9 +24,6 @@ use deckflux_core::{Microphone, Volume};
 
 use crate::ExecuteError;
 
-/// One notch of a knob.
-const STEP: f32 = 0.05;
-
 fn enumerator() -> Result<IMMDeviceEnumerator, ExecuteError> {
     // SAFETY: COM calls with valid arguments. Initialising a thread twice is
     // harmless, and the threads that call this live as long as the program.
@@ -281,7 +278,7 @@ pub fn programs() -> Result<Vec<String>, ExecuteError> {
     Ok(names)
 }
 
-pub fn program_volume(program: &str, command: Volume) -> Result<(), ExecuteError> {
+pub fn program_volume(program: &str, command: Volume, step: u8) -> Result<(), ExecuteError> {
     let wanted = program.to_lowercase();
     let all = sessions()?;
     let found: Vec<_> = all.iter().filter(|s| s.name == wanted).collect();
@@ -296,12 +293,14 @@ pub fn program_volume(program: &str, command: Volume) -> Result<(), ExecuteError
         for session in &found {
             match command {
                 Volume::Mute => session.volume.SetMute(mute, std::ptr::null())?,
-                Volume::Up => {
-                    session.volume.SetMasterVolume((level + STEP).min(1.0), std::ptr::null())?
-                }
-                Volume::Down => {
-                    session.volume.SetMasterVolume((level - STEP).max(0.0), std::ptr::null())?
-                }
+                Volume::Up => session.volume.SetMasterVolume(
+                    (level + f32::from(step) / 100.0).min(1.0),
+                    std::ptr::null(),
+                )?,
+                Volume::Down => session.volume.SetMasterVolume(
+                    (level - f32::from(step) / 100.0).max(0.0),
+                    std::ptr::null(),
+                )?,
             }
         }
     }

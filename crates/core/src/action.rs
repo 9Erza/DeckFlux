@@ -3,6 +3,10 @@ use serde_json::{Value, json};
 
 /// An action as stored in the configuration. It is referenced by id and version
 /// so that actions from future plugins survive a load and save untouched.
+fn one() -> u8 {
+    1
+}
+
 fn five() -> u32 {
     5
 }
@@ -54,6 +58,9 @@ pub enum Action {
     AppVolume {
         program: String,
         command: Volume,
+        /// Percent of the scale per press or notch.
+        #[serde(default = "one")]
+        step: u8,
     },
     /// Makes one of these sound outputs the default, cycling if there are several.
     AudioOutput {

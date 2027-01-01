@@ -94,7 +94,7 @@
   "fields.chooseFile": "Choose a file…",
   "fields.programName": "Program",
   "fields.command": "Command",
-  "fields.appVolumeHint": "Only programs that are playing sound are listed. Put “Louder” and “Quieter” on a knob.",
+  "fields.appVolumeHint": "Only programs playing sound are listed. Put “Louder” and “Quieter” on a knob. Changing the program changes it for the whole knob.",
   "fields.outputHint": "Changes where the system plays sound, for example from speakers to headphones. Tick two devices and each press switches to the other one. Tick one to always switch to it.",
   "fields.inputHint": "Changes which microphone programs record from. Tick two microphones and each press switches to the other one. Tick one to always switch to it.",
   "fields.address": "Address",
@@ -806,5 +806,6 @@
   "fields.programChoose": "Choose a program…",
   "fields.programPlaying": "Whatever Now playing shows",
   "fields.programClosed": "{name} (not running)",
-  "fields.knobForSource": "Want to turn down only {name}? Click a knob, choose “Program volume” and pick {name}."
+  "fields.knobForSource": "Want to turn down only {name}? Click a knob, choose “Program volume” and pick {name}.",
+  "fields.volumeStep": "Volume step"
 }
