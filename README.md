@@ -96,6 +96,7 @@ Nothing, until you set something up that needs it:
 - **Discord** contacts `discord.com` only for OAuth2 PKCE token exchange, refresh and revoke;
   `cdn.discordapp.com` is contacted only if you opt into member avatars (kept in RAM only).
   All voice control uses local IPC.
+- Setting the address of a key that **opens a web page** asks that site for its icon.
 - A **weather** tile sends the town name to [Open-Meteo](https://open-meteo.com).
 - **Website status**, **web value**, **webhook** and **Home Assistant** actions contact the
   addresses you enter.

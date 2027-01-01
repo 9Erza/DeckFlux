@@ -8,14 +8,14 @@
   import AiSetup from "./AiSetup.svelte";
   import Icon from "./Icon.svelte";
   import Inspector from "./Inspector.svelte";
-  import { actionTitle, newAction, onLook, isTile, SIDE_ACTIONS } from "./actions.js";
+  import { actionTitle, newAction, onLook, SIDE_ACTIONS } from "./actions.js";
   import { open, save as saveDialog } from "@tauri-apps/plugin-dialog";
   import { addProfiles, effects } from "./profiles.js";
   import { createHistory } from "./history.js";
   import { PAGES, pageControls } from "./pages.js";
   import { STARTERS, applyStarters, supportKey } from "./starters.js";
   import { LANGUAGES, errorText, setLanguage, t } from "./i18n.svelte.js";
-  import { readIcon, renderImage } from "./render.js";
+  import { readIcon, renderImage, shrinkIcon } from "./render.js";
 
   // Shown while no deck is connected, so profiles can still be edited.
   const OFFLINE = { keys: 10, key_columns: 5, knobs: 4, strip: true, holds: true, side: 0 };
@@ -201,7 +201,25 @@
   }
 
   function update(patch) {
-    return put(selected, { ...controls[selected], ...patch }).catch((e) => (error = e.message));
+    const [control, name] = [selected, folder];
+    return put(control, { ...controls[control], ...patch })
+      .then(() => patch.action?.id === "open" && siteIcon(control, name, patch.action.params.target))
+      .catch((e) => (error = e.message));
+  }
+
+  // Icons fetched since the window opened, which a new address may replace.
+  const fetched = new Set();
+
+  /** Gives a key that opens a web page that site's icon, unless it has a picture of its own. */
+  async function siteIcon(control, name, url) {
+    if (!screenSize(control) || !/^https?:\/\/[^/]+\.[^/]/i.test(url ?? "")) return;
+    const data = await invoke("favicon", { url });
+    const binding = config.profiles[config.active_profile].folders[name]?.[control];
+    const own = binding?.icon && !binding.icon.startsWith("lucide:") && !fetched.has(binding.icon);
+    if (!data || binding?.action?.params?.target !== url || own) return;
+    const icon = await shrinkIcon(data);
+    fetched.add(icon);
+    await put(control, { ...binding, icon }, name);
   }
 
   // A knob that turns a volume shows it on the screen above; the user says when.

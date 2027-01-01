@@ -9,6 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::Value;
 
 use crate::ExecuteError;
@@ -62,6 +63,105 @@ pub fn url_status(url: &str) -> Result<(u16, Duration), ExecuteError> {
     let start = Instant::now();
     let response = agent().get(url).header("user-agent", "DeckFlux").call()?;
     Ok((response.status().as_u16(), start.elapsed()))
+}
+
+fn bytes(url: &str, limit: u64) -> Result<Vec<u8>, ExecuteError> {
+    let mut response = agent().get(url).header("user-agent", "DeckFlux").call()?;
+    if !response.status().is_success() {
+        return Err(format!("error.webhook|{}", response.status()).into());
+    }
+    let mut out = Vec::new();
+    response.body_mut().as_reader().take(limit).read_to_end(&mut out)?;
+    Ok(out)
+}
+
+/// The icon a web page names for itself, as a data URL. Only that site is asked.
+pub fn favicon(page: &str) -> Result<String, ExecuteError> {
+    let html = bytes(page, 256 * 1024).unwrap_or_default();
+    let mut places = icon_links(page, &String::from_utf8_lossy(&html));
+    places.extend(resolve(page, "/favicon.ico"));
+    for place in places.iter().take(3) {
+        let Ok(picture) = bytes(place, 512 * 1024) else { continue };
+        if let Some(kind) = picture_kind(&picture) {
+            return Ok(format!("data:{kind};base64,{}", STANDARD.encode(picture)));
+        }
+    }
+    Err("error.image".into())
+}
+
+/// The addresses of `<link rel="…icon…">` tags, the large touch icon first.
+fn icon_links(page: &str, html: &str) -> Vec<String> {
+    let lower = html.to_ascii_lowercase();
+    let mut found: Vec<(bool, String)> = lower
+        .match_indices("<link")
+        .filter_map(|(start, _)| {
+            let end = start + lower[start..].find('>')?;
+            let (tag, low) = (&html[start..end], &lower[start..end]);
+            let rel = attribute(tag, low, "rel")?.to_ascii_lowercase();
+            if !rel.contains("icon") || rel.contains("mask") {
+                return None;
+            }
+            let address = resolve(page, attribute(tag, low, "href")?)?;
+            Some((!rel.contains("apple"), address))
+        })
+        .collect();
+    found.sort_by_key(|(plain, _)| *plain);
+    found.into_iter().map(|(_, address)| address).collect()
+}
+
+/// The quoted value of `name` in a tag; `low` is the tag in lower case.
+fn attribute<'a>(tag: &'a str, low: &str, name: &str) -> Option<&'a str> {
+    let at = low.find(&format!(" {name}="))? + name.len() + 2;
+    let quote = tag[at..].chars().next().filter(|c| matches!(c, '"' | '\''))?;
+    let value = &tag[at + 1..];
+    Some(&value[..value.find(quote)?])
+}
+
+/// An address found on `page`, made whole. Nothing but web addresses comes out.
+fn resolve(page: &str, href: &str) -> Option<String> {
+    let (scheme, rest) = page.split_once("://")?;
+    if !matches!(scheme, "http" | "https") {
+        return None;
+    }
+    if href.starts_with("http://") || href.starts_with("https://") {
+        return Some(href.replace("&amp;", "&"));
+    }
+    let href = href.replace("&amp;", "&");
+    if href.contains(':') {
+        return None;
+    }
+    if let Some(other) = href.strip_prefix("//") {
+        return Some(format!("{scheme}://{other}"));
+    }
+    let path = rest.split(['?', '#']).next().unwrap_or_default();
+    let host = path.split('/').next().filter(|h| !h.is_empty())?;
+    if href.starts_with('/') {
+        return Some(format!("{scheme}://{host}{href}"));
+    }
+    let folder = path.rsplit_once('/').map_or(host, |(folder, _)| folder);
+    Some(format!("{scheme}://{folder}/{href}"))
+}
+
+/// What kind of picture the bytes are, if one the window can draw.
+fn picture_kind(data: &[u8]) -> Option<&'static str> {
+    let start = String::from_utf8_lossy(&data[..data.len().min(300)]).to_ascii_lowercase();
+    if data.starts_with(b"\x89PNG") {
+        Some("image/png")
+    } else if data.starts_with(&[0, 0, 1, 0]) {
+        Some("image/x-icon")
+    } else if data.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("image/jpeg")
+    } else if data.starts_with(b"GIF8") {
+        Some("image/gif")
+    } else if data.starts_with(b"RIFF") && data.get(8..12) == Some(b"WEBP") {
+        Some("image/webp")
+    } else if start.trim_start().starts_with("<svg")
+        || (start.starts_with("<?xml") && start.contains("<svg"))
+    {
+        Some("image/svg+xml")
+    } else {
+        None
+    }
 }
 
 fn json(url: &str) -> Result<Value, ExecuteError> {
@@ -215,4 +315,22 @@ mod tests {
         };
         assert_eq!(command_output(program, &args).unwrap(), "one\ntwo");
     }
+}
+
+#[cfg(test)]
+#[test]
+fn a_page_names_its_icon() {
+    let html = r#"<head><LINK rel="icon" href="img/a.png"><link rel='apple-touch-icon' href='//cdn.example/b.png'>
+        <link rel="mask-icon" href="/m.svg"><link rel="icon" href="javascript:1"><link rel="stylesheet" href="/c.css">"#;
+    assert_eq!(
+        icon_links("https://example.com/a/page?x=1", html),
+        ["https://cdn.example/b.png", "https://example.com/a/img/a.png"]
+    );
+    assert_eq!(
+        resolve("https://example.com", "/favicon.ico").unwrap(),
+        "https://example.com/favicon.ico"
+    );
+    assert_eq!(resolve("file:///c:/x", "/favicon.ico"), None);
+    assert_eq!(picture_kind(b"<html>"), None);
+    assert_eq!(picture_kind(&[0, 0, 1, 0, 1]), Some("image/x-icon"));
 }

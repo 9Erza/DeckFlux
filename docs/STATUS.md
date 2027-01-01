@@ -167,6 +167,13 @@ Spotify Web API (optional) needs each user's own client ID.
   program has a window with an icon.
 - AI tool tiles have no sound and one state per tool; see [AI-TOOLS.md](AI-TOOLS.md).
 
+Added on 2027-01-01 and not yet tried by hand:
+
+- Discord: the muted and deafened pictures on the deck, and the talking person's avatar on the
+  "Who's talking" tile.
+- A knob set to a chosen program or to what is playing; Discord and OBS on the FHOU side screen.
+- Opening the window from the tray icon.
+
 ## Asked for and not built yet
 
 Checked against the owner's requests on 2027-01-01:
