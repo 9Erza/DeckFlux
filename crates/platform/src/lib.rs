@@ -112,8 +112,16 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
                 open::that_detached(url)?;
             }
         }
-        Action::NowPlaying { source } => {
+        Action::NowPlaying { source, .. } => {
             media::command(MediaCommand::Toggle { source: source.clone() }).map_err(|e| -> ExecuteError { e.into() })?
+        }
+        Action::SkipTrack { source, next } => {
+            let command = if *next {
+                MediaCommand::Next { source: source.clone() }
+            } else {
+                MediaCommand::Previous { source: source.clone() }
+            };
+            media::command(command).map_err(|e| -> ExecuteError { e.into() })?
         }
         Action::DialTurn { dial, mode, steps } => dial::turn(dial, mode, *steps)?,
         Action::DialMixerNext { dial } => dial::mixer_next(dial)?,

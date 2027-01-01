@@ -610,6 +610,8 @@
   "fields.nowPlayingBoth": "Pozycja i długość",
   "fields.nowPlayingNoTime": "Brak",
   "fields.nowPlayingScroll": "Przewijaj długi tytuł",
+  "fields.nowPlayingSwipeTrack": "Przesunięcie po pasku zmienia utwór",
+  "fields.nowPlayingSwipeHint": "Na tej stronie przesunięcie nie zmienia już stron. Klawisze stron działają dalej.",
   "tile.nowPlayingNone": "Nic nie gra",
   "shape.now_playing.usual": "Auto",
   "shape.now_playing.art": "Okładka",
