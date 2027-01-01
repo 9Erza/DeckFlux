@@ -109,7 +109,8 @@
 
   let plugins = $state.raw([]);
   $effect(() => {
-    if (action?.id === "plugin") invoke("list_plugins").then((list) => (plugins = list));
+    // A list in the window only needs them; a dial or a step never browses.
+    if (browsing || action?.id === "plugin") invoke("list_plugins").then((list) => (plugins = list));
   });
 
   let soundDevices = $state.raw([]);
@@ -246,6 +247,20 @@
                 <span><b>{actionTitle(id)}</b><small>{t(`actionHint.${id}`)}</small></span>
               </button>
             {/each}
+            {#if group === "plugins"}
+              <!-- Installed plugins' actions, ready to drag like the built-in ones. -->
+              {#each plugins as p (p.id)}
+                {#each p.actions as a (a.id)}
+                  {@const made = () => ({ ...newAction("plugin"), params: { plugin: p.id, action: a.id, values: {} } })}
+                  <button {...carry(() => ({ action: made(), title: a.name }))} onclick={() => { query = ""; picking = false; onchange(made()); }}>
+                    <Icon name={ACTIONS.plugin.icon} />
+                    <span><b>{a.name}</b><small>{p.name}</small></span>
+                  </button>
+                {/each}
+              {/each}
+              <p class="hint">{t(plugins.length ? "fields.pluginsMore" : "fields.pluginsNone")}</p>
+              <button onclick={() => invoke("open_plugins")}>{t("fields.openPlugins")}</button>
+            {/if}
           </div>
         {/if}
       {/if}

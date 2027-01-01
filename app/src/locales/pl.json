@@ -799,5 +799,7 @@
   "app.runTour": "Uruchom samouczek",
   "page.ai": "Narzędzia AI",
   "page.discord": "Discord",
-  "page.streaming": "Streaming"
+  "page.streaming": "Streaming",
+  "fields.pluginsNone": "Nie masz jeszcze wtyczek. Włóż folder wtyczki do folderu poniżej. Obsługa wtyczek pisanych dla Elgato, Mirabox i AJAZZ jest w planach i jeszcze nie działa.",
+  "fields.pluginsMore": "Po dodaniu wtyczki otwórz listę ponownie."
 }
