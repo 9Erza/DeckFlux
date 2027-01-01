@@ -442,7 +442,75 @@ def jelly(state, frame):
         paws(state, frame, skin)
 
 
+def pixels(rows, u, top, skin, depth=0.36):
+    for r, row in enumerate(rows):
+        for c, cell in enumerate(row):
+            if cell != ".":
+                x = (c - (len(row) - 1) / 2) * u
+                box((x, 0, top - r * u), (u / 2, depth, u / 2), skin, 0.015)
+
+
+def pixel_crab(state, frame):
+    """A terracotta pixel crab, DeckFlux's mascot for Claude Code."""
+    skin, dark = "e0734f", "2b140d"
+    u = 0.23
+    up = {"waiting": 1, "done": 1}.get(state, 0)
+    # Claws: raised when it wants you or has finished, snapping while it works.
+    for side in (-1, 1):
+        snap = state == "working" and (side > 0) == (frame == 0)
+        lift = u * (2 if up else 0) + (u if up and frame else 0)
+        claw = ("#.#", "###", ".#.") if not snap else (".#.", "###", ".#.")
+        for r, row in enumerate(claw):
+            for c, cell in enumerate(row):
+                if cell != ".":
+                    x = side * (4.6 * u + (c - 1) * u)
+                    box((x, -0.1, 0.35 - r * u + lift), (u / 2, 0.3, u / 2), skin, 0.015)
+        box((side * 3.9 * u, 0, -0.3 + lift / 2), (u / 2, 0.24, u * (0.6 + lift)), "c85c3a", 0.015)
+    pixels(("..#####..", ".#######.", "#########", "#########", "#########", ".#######."), u, 0.55, skin)
+    for c, x in enumerate((-3.4, -1.6, 1.6, 3.4)):
+        step = u * 0.4 if state == "working" and (c + frame) % 2 else 0.0
+        box((x * u, 0, -0.98 + step), (u / 2, 0.3, u * 0.8), "c85c3a", 0.015)
+    y, z = -0.4, 0.55 - 1.7 * u
+    for side in (-1, 1):
+        x = side * 1.7 * u
+        if state == "nodata" or (state == "idle" and frame):
+            box((x, y, z - u / 4), (u * 0.62, 0.05, u / 6), dark, 0)
+        elif state == "done":
+            for dx, dz in ((-0.55, 0), (0, 0.5), (0.55, 0)):
+                box((x + dx * u, y, z + dz * u), (u * 0.3, 0.05, u * 0.3), dark, 0)
+        else:
+            h = {"working": 0.35, "waiting": 0.8}.get(state, 0.6)
+            box((x, y, z), (u * 0.45, 0.05, u * h), dark, 0)
+            box((x + u * 0.16, y - 0.06, z + u * h * 0.45), (u * 0.13, 0.02, u * 0.13), "ffffff", 0, glow=1.0)
+    mouth = {"waiting": (0.45, 0.5), "done": (1.0, 0.4)}.get(state, (0.6, 0.15))
+    box((0, y, z - 1.6 * u), (u * mouth[0], 0.05, u * mouth[1]), dark, 0)
+    blush(z - 1.2 * u, -0.38, 3.1 * u)
+
+
+def code_cloud(state, frame):
+    """A blue cloud with a little screen, DeckFlux's mascot for Codex."""
+    skin, deep = "5b8cff", "3f6fe8"
+    ball((0, 0.1, 0.1), (1.16, 0.78, 0.98), skin)
+    for i, (x, z, r) in enumerate(((-0.92, 0.45, 0.5), (-0.42, 0.98, 0.54), (0.42, 0.98, 0.54), (0.92, 0.45, 0.5), (-0.98, -0.3, 0.44), (0.98, -0.3, 0.44))):
+        puff = 0.05 if state == "working" and (i + frame) % 2 else 0.0
+        ball((x, 0.16, z), (r + puff, (r + puff) * 0.8, r + puff), skin)
+    for side in (-1, 1):
+        ball((side * 0.42, -0.2, -1.02), (0.28, 0.34, 0.24), deep)
+    box((0, -0.74, 0.12), (0.74, 0.08, 0.52), "101a33", 0.26)
+    ink, y = "ffffff", -0.86
+    if state == "working":
+        stroke([(-0.46, y, 0.34), (-0.22, y, 0.14), (-0.46, y, -0.06)], ink, 0.055, 2.2)
+        stroke([(0.02, y, -0.06), (0.44 if frame else 0.24, y, -0.06)], "7ff7de", 0.055, 2.4)
+    else:
+        glow = {"waiting": "ffc02e", "done": "7ff7a0", "nodata": "8fa3d8"}.get(state, ink)
+        face(state, frame, 0.2, y, 0.33, glow, 2.2, low=0.36, size=0.9)
+    if state == "working":
+        paws(state, frame, deep, spread=0.5)
+
+
 MASCOTS = {
+    "pixel_crab": pixel_crab,
+    "code_cloud": code_cloud,
     "cat": lambda s, f: cat(s, f, "f29b45", "fff0dc", "f59aa5", stripes="c96a1e"),
     "cat_black": lambda s, f: cat(s, f, "3b3944", "5a5766", "e78c9c", eyes="ffd84a"),
     "cat_grey": lambda s, f: cat(s, f, "8f97a8", "eef0f5", "f0a0ac", stripes="5b6273"),

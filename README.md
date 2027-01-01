@@ -46,7 +46,7 @@ stream decków (np. AJAZZ i klonów Mirabox), z interfejsem po polsku.*
 ## AI tool tiles
 
 Keys that show whether Claude Code, Codex, Antigravity or OpenCode is working, waiting for you or done, and
-how much of your limits is left or used, with 20 animated mascots to choose from. A guide in the
+how much of your limits is left or used, with 22 animated mascots, or your own GIF, to choose from. A guide in the
 settings takes you through connecting your own accounts ([details](docs/AI-TOOLS.md)). In the
 current source; not in a published release yet.
 

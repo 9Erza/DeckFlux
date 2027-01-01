@@ -627,8 +627,6 @@
   "agent.tool.antigravity": "Antigravity",
   "agent.tool.claude_app": "Claude",
   "agent.tool.chatgpt": "ChatGPT",
-  "agent.noData": "No data",
-  "agent.idle": "Ready",
   "agent.working": "Working…",
   "agent.waiting": "Needs you",
   "agent.done": "Done",
@@ -759,5 +757,11 @@
   "agent.tool.opencode": "OpenCode",
   "agent.noTokens": "No token count",
   "ai.signedInTokens": "The tokens are read.",
-  "ai.opencodeNote": "This is a small plugin in OpenCode's folder. OpenCode has no limits of its own, so the key shows the state and today's tokens."
+  "ai.opencodeNote": "This is a small plugin in OpenCode's folder. OpenCode has no limits of its own, so the key shows the state and today's tokens.",
+  "agent.mascot.pixel_crab": "Pixel crab",
+  "agent.mascot.code_cloud": "Code cloud",
+  "agent.tokens": "{n} tokens\ntoday",
+  "fields.agentOwn": "Your own mascot: make a folder inside the mascots folder with idle.gif or idle.png (working, waiting, done and nodata are optional).",
+  "fields.agentFolder": "Open mascots folder",
+  "fields.agentReload": "Reload the list"
 }
