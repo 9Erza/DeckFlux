@@ -301,7 +301,18 @@ fn write_settings(path: &Path, value: &Value) -> Result<(), String> {
     let mut text =
         serde_json::to_string_pretty(value).map_err(|e| format!("error.claudeSettings|{e}"))?;
     text.push('\n');
-    fs::write(path, text).map_err(|e| format!("error.claudeSettings|{e}"))
+    let temp = path.with_extension("json.tmp");
+    let result = (|| -> Result<(), String> {
+        let mut file = fs::File::create(&temp).map_err(|e| format!("error.claudeSettings|{e}"))?;
+        file.write_all(text.as_bytes()).map_err(|e| format!("error.claudeSettings|{e}"))?;
+        file.sync_all().map_err(|e| format!("error.claudeSettings|{e}"))?;
+        drop(file);
+        fs::rename(&temp, path).map_err(|e| format!("error.claudeSettings|{e}"))
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temp);
+    }
+    result
 }
 
 fn strip_hooks(settings: &mut Value, kind: &str) {
@@ -387,11 +398,23 @@ pub fn install_claude_statusline(path: &Path, backup: &Path, command: &str) -> R
     if !ours {
         let previous = settings.get("statusLine").cloned().unwrap_or(Value::Null);
         if let Some(parent) = backup.parent() {
-            let _ = fs::create_dir_all(parent);
+            fs::create_dir_all(parent).map_err(|e| format!("error.claudeSettings|{e}"))?;
         }
         let text =
             serde_json::to_string(&previous).map_err(|e| format!("error.claudeSettings|{e}"))?;
-        fs::write(backup, text).map_err(|e| format!("error.claudeSettings|{e}"))?;
+        let temp = backup.with_extension("json.tmp");
+        let result = (|| -> Result<(), String> {
+            let mut file =
+                fs::File::create(&temp).map_err(|e| format!("error.claudeSettings|{e}"))?;
+            file.write_all(text.as_bytes()).map_err(|e| format!("error.claudeSettings|{e}"))?;
+            file.sync_all().map_err(|e| format!("error.claudeSettings|{e}"))?;
+            drop(file);
+            fs::rename(&temp, backup).map_err(|e| format!("error.claudeSettings|{e}"))
+        })();
+        if result.is_err() {
+            let _ = fs::remove_file(&temp);
+        }
+        result?;
     }
     settings["statusLine"] = json!({ "type": "command", "command": command });
     write_settings(path, &settings)
@@ -412,16 +435,17 @@ pub fn remove_claude_statusline(path: &Path, backup: &Path) -> Result<(), String
         .and_then(Value::as_str)
         .is_some_and(|line| is_ours(line, "statusline"));
     if ours {
-        let previous = fs::read_to_string(backup)
-            .ok()
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+        let text = fs::read_to_string(backup)
+            .map_err(|_| "error.claudeSettings|status line backup is missing".to_string())?;
+        let previous: Value = serde_json::from_str(&text)
+            .map_err(|_| "error.claudeSettings|status line backup is damaged".to_string())?;
         match previous {
-            Some(Value::Null) | None => {
+            Value::Null => {
                 if let Some(object) = settings.as_object_mut() {
                     object.remove("statusLine");
                 }
             }
-            Some(value) => settings["statusLine"] = value,
+            value => settings["statusLine"] = value,
         }
     }
     write_settings(path, &settings)?;
@@ -570,6 +594,61 @@ mod tests {
         install_claude_statusline(&path, &backup, status_command).unwrap();
         remove_claude_statusline(&path, &backup).unwrap();
         assert!(read_settings(&path).unwrap().get("statusLine").is_none());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn writes_settings_through_a_temporary_file_without_leaving_it() {
+        let dir = temp_dir("atomic");
+        let path = dir.join(".claude").join("settings.json");
+        let value = json!({ "theme": "dark" });
+        write_settings(&path, &value).unwrap();
+        assert_eq!(read_settings(&path).unwrap(), value);
+        assert!(!path.with_extension("json.tmp").exists());
+
+        // A failed replacement leaves no temporary file and no half-written settings.
+        let blocked = dir.join("blocked.json");
+        fs::create_dir(&blocked).unwrap();
+        assert!(write_settings(&blocked, &value).is_err());
+        assert!(!blocked.with_extension("json.tmp").exists());
+        assert!(blocked.is_dir());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn removes_status_line_only_with_a_valid_backup() {
+        let dir = temp_dir("backup");
+        let path = dir.join(".claude").join("settings.json");
+        let backup = dir.join("backup.json");
+        let status_command = "\"C:\\DeckFlux\\deckflux.exe\" --agent 45870 tok statusline claude";
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let settings = json!({
+            "theme": "dark",
+            "statusLine": { "type": "command", "command": status_command }
+        });
+        write_settings(&path, &settings).unwrap();
+
+        // A missing backup is an error, not permission to delete the status line.
+        assert!(remove_claude_statusline(&path, &backup).is_err());
+        assert_eq!(read_settings(&path).unwrap(), settings);
+
+        // A damaged backup is also an error and leaves both files untouched.
+        fs::write(&backup, "{").unwrap();
+        assert!(remove_claude_statusline(&path, &backup).is_err());
+        assert_eq!(read_settings(&path).unwrap(), settings);
+        assert_eq!(fs::read_to_string(&backup).unwrap(), "{");
+
+        // A valid null backup removes our line.
+        fs::write(&backup, "null").unwrap();
+        remove_claude_statusline(&path, &backup).unwrap();
+        assert!(read_settings(&path).unwrap().get("statusLine").is_none());
+        assert!(!backup.exists());
+
+        // A valid earlier line is restored.
+        write_settings(&path, &settings).unwrap();
+        fs::write(&backup, r#"{"type":"command","command":"old-line"}"#).unwrap();
+        remove_claude_statusline(&path, &backup).unwrap();
+        assert_eq!(read_settings(&path).unwrap()["statusLine"]["command"], "old-line");
         let _ = fs::remove_dir_all(dir);
     }
 
