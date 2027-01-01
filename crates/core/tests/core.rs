@@ -194,6 +194,29 @@ fn a_profile_can_follow_programs_on_one_deck_only() {
 }
 
 #[test]
+fn a_countdown_with_a_sound_rings_once_unless_stopped_first() {
+    let mut config = Config::default();
+    let root = config.profiles.get_mut("default").unwrap().folders.get_mut(ROOT_FOLDER).unwrap();
+    let params = json!({ "minutes": 1, "sound": "bell.wav" });
+    let action = Some(action("timer", params));
+    root.insert(Control::Key(0), Binding { action, ..Binding::default() });
+    let mut engine = Engine::new(config);
+    let start = Instant::now();
+    let later = |s| start + Duration::from_secs(s);
+
+    engine.input(Control::Key(0), true, start);
+    assert!(engine.tick(later(59)).is_empty());
+    assert_eq!(engine.tick(later(60)).len(), 1);
+    assert!(engine.tick(later(600)).is_empty());
+
+    // Stopped, reset and started again, then stopped before the end.
+    for at in [601, 602, 603, 610] {
+        engine.input(Control::Key(0), true, later(at));
+    }
+    assert!(engine.tick(later(900)).is_empty());
+}
+
+#[test]
 fn a_timer_key_starts_stops_and_resets_a_countdown() {
     let mut config = Config::default();
     let root = config.profiles.get_mut("default").unwrap().folders.get_mut(ROOT_FOLDER).unwrap();

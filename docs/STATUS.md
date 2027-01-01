@@ -67,6 +67,7 @@ After alpha.2, to check:
 3. A clock with another time zone, and moving and duplicating pages, on a real deck.
 4. Quitting and reconnecting after a deck was unplugged mid-use. A deck that stops answering has
    never happened; only the time limit behind it is tested.
+5. A countdown with a sound file plays it when the time is up, also from another page.
 
 ## Known limits
 

@@ -447,6 +447,11 @@
     {t("fields.rest")}
     <input type="number" min="0" max="240" value={action.params.rest ?? 0} onchange={(e) => set("rest", whole(e, 0, 240))} />
   </label>
+  <label>
+    {t("fields.timerSound")}
+    <input value={action.params.sound ?? ""} onchange={(e) => set("sound", e.target.value.replace(/^"(.*)"$/, "$1") || undefined)} />
+  </label>
+  <button class="browse" onclick={() => browse("sound")}>{t("fields.chooseFile")}</button>
   <p>{t("fields.timerHint")}</p>
 {:else if action?.id === "monitor"}
   <label>

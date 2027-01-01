@@ -407,5 +407,6 @@
   "deck.screen": "On-screen deck",
   "app.panel": "Open the on-screen deck",
   "app.deletePage": "Delete page",
-  "app.panelSize": "Number of keys"
+  "app.panelSize": "Number of keys",
+  "fields.timerSound": "Sound when the time is up (a file, optional)"
 }

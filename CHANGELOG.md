@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A countdown can play a sound file when its time, or its rest, is up.
 - Fixed: quitting could hang if a deck had stopped answering while the application state was held.
 - A backup cut short no longer counts as the copy of that day.
 - Tidier editor: the tools of the open page or folder have their own row, and the welcome screen

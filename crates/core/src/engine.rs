@@ -85,6 +85,17 @@ pub struct Engine {
     /// Timers that are not at zero.
     timers: HashMap<String, Stopwatch>,
     counts: HashMap<String, u32>,
+    /// Sounds that running countdowns still owe, by button.
+    alarms: HashMap<String, Alarm>,
+}
+
+struct Alarm {
+    due: Instant,
+    sound: String,
+    /// Lengths of the countdown and of the rest; without a rest it rings once.
+    length: Duration,
+    rest: Duration,
+    resting: bool,
 }
 
 impl Engine {
@@ -96,6 +107,7 @@ impl Engine {
             toggled: HashSet::new(),
             timers: HashMap::new(),
             counts: HashMap::new(),
+            alarms: HashMap::new(),
         }
     }
 
@@ -220,7 +232,7 @@ impl Engine {
                 let count = self.counts.get(&self.button(control));
                 Some(Tile::Counter(count.copied().unwrap_or(0)))
             }
-            Action::Timer { minutes, rest } => {
+            Action::Timer { minutes, rest, .. } => {
                 let passed = match self.timers.get(&self.button(control)) {
                     Some(Stopwatch::Running(since)) => now.saturating_duration_since(*since),
                     Some(Stopwatch::Stopped(time)) => *time,
@@ -256,8 +268,12 @@ impl Engine {
         if pressed && matches!(self.tile(control, now), Some(Tile::Timer { .. })) {
             let button = self.button(control);
             match self.timers.remove(&button) {
-                None => self.timers.insert(button, Stopwatch::Running(now)),
+                None => {
+                    self.set_alarm(control, &button, now);
+                    self.timers.insert(button, Stopwatch::Running(now))
+                }
                 Some(Stopwatch::Running(since)) => {
+                    self.alarms.remove(&button);
                     self.timers.insert(button, Stopwatch::Stopped(now - since))
                 }
                 Some(Stopwatch::Stopped(_)) => None,
@@ -329,9 +345,23 @@ impl Engine {
         Vec::new()
     }
 
+    fn set_alarm(&mut self, control: Control, button: &str, now: Instant) {
+        let action = self.visible().and_then(|v| v.get(&control)?.action.as_ref()?.resolve());
+        let Some(Action::Timer { minutes, rest, sound }) = action else { return };
+        if minutes == 0 || sound.is_empty() {
+            return;
+        }
+        let length = Duration::from_secs(u64::from(minutes) * 60);
+        let rest = Duration::from_secs(u64::from(rest) * 60);
+        let alarm = Alarm { due: now + length, sound, length, rest, resting: false };
+        self.alarms.insert(button.to_string(), alarm);
+    }
+
     /// Whether [`Engine::tick`] has anything to wait for.
     pub fn pending(&self) -> bool {
-        !self.view.held.is_empty() || !self.view.waiting.is_empty()
+        !self.view.held.is_empty()
+            || !self.view.waiting.is_empty()
+            || self.alarms.values().any(|a| a.due <= Instant::now())
     }
 
     /// Runs the hold actions that are due, and single presses that stayed single.
@@ -345,6 +375,17 @@ impl Engine {
             let held = self.view.held.remove(i);
             out.extend(self.run(held.control, Some(held.hold)));
         }
+        self.alarms.retain(|_, alarm| {
+            if alarm.due > now {
+                return true;
+            }
+            let sound = Action::Sound { path: alarm.sound.clone(), device: String::new() };
+            out.push((0, sound));
+            // With a rest the two take turns until the timer is stopped.
+            alarm.resting = !alarm.resting;
+            alarm.due += if alarm.resting { alarm.rest } else { alarm.length };
+            !alarm.rest.is_zero()
+        });
         out
     }
 

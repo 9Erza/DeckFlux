@@ -407,5 +407,6 @@
   "deck.screen": "Deck na ekranie",
   "app.panel": "Otwórz deck na ekranie",
   "app.deletePage": "Usuń stronę",
-  "app.panelSize": "Liczba klawiszy"
+  "app.panelSize": "Liczba klawiszy",
+  "fields.timerSound": "Dźwięk po upływie czasu (plik, opcjonalnie)"
 }

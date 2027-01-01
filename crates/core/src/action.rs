@@ -91,6 +91,9 @@ pub enum Action {
         /// until stopped.
         #[serde(default)]
         rest: u32,
+        /// A sound file played when a countdown or a rest ends; empty is silent.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        sound: String,
     },
     /// A live tile that counts presses; holding the key, or `reset`, starts over.
     Counter {
