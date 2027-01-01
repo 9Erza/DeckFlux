@@ -331,6 +331,12 @@ fn open_programs() -> Vec<String> {
     deckflux_platform::open_programs()
 }
 
+/// The icon of the site a key opens.
+#[tauri::command(async)]
+fn favicon(url: String) -> Option<String> {
+    deckflux_platform::favicon(&url).ok()
+}
+
 /// A program's own icon as a picture for its key, if the file has one.
 #[tauri::command(async)]
 fn program_icon(path: String) -> Option<String> {
@@ -721,6 +727,7 @@ fn main() {
             audio_lists,
             open_programs,
             program_icon,
+            favicon,
             installed_programs,
             backups_folder,
             list_icons,

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A key that opens a web page takes that site's icon when the address is set, unless it has a
+  picture of its own. Only the site itself is asked.
 - The side screen of the FHOU deck can also show Discord and OBS, next to AI tools, Now playing and
   the other live tiles.
 - The program for a volume knob or key is picked from a list of those playing sound, stays after it
