@@ -629,6 +629,32 @@
       {/each}
     </select>
   </label>
+  <label>
+    {t("fields.agentView")}
+    <select value={action.params?.view ?? ""} onchange={(e) => set("view", e.target.value)}>
+      <option value="">{t("fields.agentViewMascot")}</option>
+      <option value="usage">{t("fields.agentViewUsage")}</option>
+    </select>
+  </label>
+  {#if action.params?.view !== "usage"}
+    <label>
+      {t("fields.agentMascot")}
+      <select value={action.params?.mascot ?? ""} onchange={(e) => set("mascot", e.target.value)}>
+        {#each ["", "fox", "robot", "jelly", "none"] as mascot (mascot)}
+          <option value={mascot}>{t(`agent.mascot.${mascot || "own"}`)}</option>
+        {/each}
+      </select>
+    </label>
+  {/if}
+  {#if action.params?.tool === "antigravity"}
+    <label>
+      {t("fields.agentPool")}
+      <select value={action.params?.pool ?? ""} onchange={(e) => set("pool", e.target.value)}>
+        <option value="">Gemini</option>
+        <option value="3p">Claude / GPT</option>
+      </select>
+    </label>
+  {/if}
   <p>{t("fields.agentHint")}</p>
 {:else if action?.id === "now_playing"}
   <label>

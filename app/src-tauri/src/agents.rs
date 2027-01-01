@@ -12,7 +12,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use serde::{Deserialize, Serialize};
@@ -35,19 +35,28 @@ pub enum Phase {
 pub struct Limit {
     pub label: String,
     pub percent: u32,
+    /// When the window starts over, in Unix seconds.
+    pub resets_at: Option<u64>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct AgentState {
     pub phase: Phase,
     pub limits: Vec<Limit>,
+    #[serde(skip)]
+    pub updated: Option<Instant>,
 }
+
+/// A tool that stopped reporting (closed window, crash) is not working for ever.
+const STALE: Duration = Duration::from_secs(3600);
 
 /// What Claude Code's settings currently hold of ours.
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct ClaudeState {
     pub hooks: bool,
     pub statusline: bool,
+    pub codex: bool,
+    pub antigravity: bool,
     pub error: Option<String>,
 }
 
@@ -73,7 +82,13 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 pub fn state(tool: &str) -> AgentState {
-    lock(&shared().states).get(tool).cloned().unwrap_or_default()
+    let mut state = lock(&shared().states).get(tool).cloned().unwrap_or_default();
+    // shortcut: sessions of one tool share a state, the last event wins; keep one
+    // per session id if people run several side by side.
+    if state.phase == Phase::Working && state.updated.is_some_and(|at| at.elapsed() > STALE) {
+        state.phase = Phase::Idle;
+    }
+    state
 }
 
 /// Starts, stops or moves the loopback endpoint that receives hooks.
@@ -237,6 +252,7 @@ pub fn apply(value: &Value) {
     let entry = states.entry(tool.to_string()).or_default();
     let mut changed = false;
     if let Some(phase) = value["phase"].as_str() {
+        entry.updated = Some(Instant::now());
         let next = match phase {
             "working" => Some(Phase::Working),
             "waiting" => Some(Phase::Waiting),
@@ -265,7 +281,7 @@ pub fn apply(value: &Value) {
                     return None;
                 }
                 let percent = item["percent"].as_f64()?.round().clamp(0.0, 999.0) as u32;
-                Some(Limit { label, percent })
+                Some(Limit { label, percent, resets_at: item["resets_at"].as_u64() })
             })
             .collect();
         if entry.limits != parsed {
@@ -284,9 +300,7 @@ pub fn apply(value: &Value) {
 
 /// Claude Code's user settings file.
 pub fn claude_settings_path() -> Option<PathBuf> {
-    let home =
-        if cfg!(windows) { std::env::var_os("USERPROFILE") } else { std::env::var_os("HOME") };
-    Some(PathBuf::from(home?).join(".claude").join("settings.json"))
+    Some(home()?.join(".claude").join("settings.json"))
 }
 
 const HOOK_EVENTS: [&str; 9] = [
@@ -301,8 +315,34 @@ const HOOK_EVENTS: [&str; 9] = [
     "SessionEnd",
 ];
 
-fn is_ours(command: &str, kind: &str) -> bool {
-    command.contains("--agent ") && command.contains(&format!(" {kind} claude"))
+const CODEX_EVENTS: [&str; 7] = [
+    "SessionStart",
+    "UserPromptSubmit",
+    "PreToolUse",
+    "PermissionRequest",
+    "PostToolUse",
+    "Stop",
+    "SessionEnd",
+];
+
+// No tool events: Antigravity reads their output as a permission decision.
+const ANTIGRAVITY_EVENTS: [&str; 3] = ["SessionStart", "PreInvocation", "Stop"];
+
+fn home() -> Option<PathBuf> {
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
+}
+
+pub fn codex_hooks_path() -> Option<PathBuf> {
+    let folder = std::env::var_os("CODEX_HOME").map(PathBuf::from);
+    Some(folder.or_else(|| Some(home()?.join(".codex")))?.join("hooks.json"))
+}
+
+pub fn antigravity_hooks_path() -> Option<PathBuf> {
+    Some(home()?.join(".gemini").join("config").join("hooks.json"))
+}
+
+fn is_ours(command: &str, kind: &str, tool: &str) -> bool {
+    command.contains("--agent ") && command.contains(&format!(" {kind} {tool}"))
 }
 
 fn read_settings(path: &Path) -> Result<Value, String> {
@@ -334,7 +374,7 @@ fn write_settings(path: &Path, value: &Value) -> Result<(), String> {
     result
 }
 
-fn strip_hooks(settings: &mut Value, kind: &str) {
+fn strip_hooks(settings: &mut Value, kind: &str, tool: &str) {
     let empty = {
         let Some(hooks) = settings.get_mut("hooks").and_then(Value::as_object_mut) else {
             return;
@@ -350,7 +390,7 @@ fn strip_hooks(settings: &mut Value, kind: &str) {
                         !hook
                             .get("command")
                             .and_then(Value::as_str)
-                            .is_some_and(|command| is_ours(command, kind))
+                            .is_some_and(|command| is_ours(command, kind, tool))
                     });
                 }
             }
@@ -368,11 +408,20 @@ fn strip_hooks(settings: &mut Value, kind: &str) {
 
 /// Adds our hooks to Claude Code's settings, keeping everything else there.
 pub fn install_claude_hooks(path: &Path, command: &str) -> Result<(), String> {
+    install_hooks(path, command, "claude", &HOOK_EVENTS)
+}
+
+/// Codex keeps its hooks in a file of the same shape.
+pub fn install_codex_hooks(path: &Path, command: &str) -> Result<(), String> {
+    install_hooks(path, command, "codex", &CODEX_EVENTS)
+}
+
+fn install_hooks(path: &Path, command: &str, tool: &str, events: &[&str]) -> Result<(), String> {
     let mut settings = read_settings(path)?;
     if !settings.is_object() {
         return Err("error.claudeSettings|settings are not a JSON object".into());
     }
-    strip_hooks(&mut settings, "hook");
+    strip_hooks(&mut settings, "hook", tool);
     let Some(object) = settings.as_object_mut() else {
         return Err("error.claudeSettings|settings are not a JSON object".into());
     };
@@ -380,18 +429,18 @@ pub fn install_claude_hooks(path: &Path, command: &str) -> Result<(), String> {
     let Some(hooks) = hooks.as_object_mut() else {
         return Err("error.claudeSettings|hooks is not a JSON object".into());
     };
-    for event in HOOK_EVENTS {
-        let list = hooks.entry(event).or_insert_with(|| json!([]));
+    for event in events {
+        let list = hooks.entry(*event).or_insert_with(|| json!([]));
         let Some(list) = list.as_array_mut() else {
             return Err(format!("error.claudeSettings|{event} is not an array"));
         };
-        list.push(json!({ "hooks": [ { "type": "command", "command": command } ] }));
+        list.push(json!({ "hooks": [ { "type": "command", "command": command, "timeout": 5 } ] }));
     }
     write_settings(path, &settings)
 }
 
-/// Removes only our hooks from Claude Code's settings.
-pub fn remove_claude_hooks(path: &Path) -> Result<(), String> {
+/// Removes only our hooks from a Claude Code or Codex file.
+pub fn remove_hooks(path: &Path, tool: &str) -> Result<(), String> {
     if !path.exists() {
         return Ok(());
     }
@@ -399,8 +448,36 @@ pub fn remove_claude_hooks(path: &Path) -> Result<(), String> {
     if !settings.is_object() {
         return Ok(());
     }
-    strip_hooks(&mut settings, "hook");
+    strip_hooks(&mut settings, "hook", tool);
     write_settings(path, &settings)
+}
+
+/// Antigravity groups hooks by a name, so ours are one entry of their own.
+pub fn install_antigravity_hooks(path: &Path, command: &str) -> Result<(), String> {
+    let mut settings = read_settings(path)?;
+    let Some(object) = settings.as_object_mut() else {
+        return Err("error.claudeSettings|settings are not a JSON object".into());
+    };
+    let mut ours = serde_json::Map::new();
+    for event in ANTIGRAVITY_EVENTS {
+        ours.insert(
+            event.into(),
+            json!([ { "type": "command", "command": command, "timeout": 5 } ]),
+        );
+    }
+    object.insert("deckflux".into(), Value::Object(ours));
+    write_settings(path, &settings)
+}
+
+pub fn remove_antigravity_hooks(path: &Path) -> Result<(), String> {
+    if !path.exists() {
+        return Ok(());
+    }
+    let mut settings = read_settings(path)?;
+    if settings.as_object_mut().and_then(|o| o.remove("deckflux")).is_some() {
+        write_settings(path, &settings)?;
+    }
+    Ok(())
 }
 
 /// Sets Claude Code's status line to our command, remembering what was there.
@@ -413,7 +490,7 @@ pub fn install_claude_statusline(path: &Path, backup: &Path, command: &str) -> R
         .get("statusLine")
         .and_then(|line| line.get("command"))
         .and_then(Value::as_str)
-        .is_some_and(|line| is_ours(line, "statusline"));
+        .is_some_and(|line| is_ours(line, "statusline", "claude"));
     if !ours {
         let previous = settings.get("statusLine").cloned().unwrap_or(Value::Null);
         if let Some(parent) = backup.parent() {
@@ -452,7 +529,7 @@ pub fn remove_claude_statusline(path: &Path, backup: &Path) -> Result<(), String
         .get("statusLine")
         .and_then(|line| line.get("command"))
         .and_then(Value::as_str)
-        .is_some_and(|line| is_ours(line, "statusline"));
+        .is_some_and(|line| is_ours(line, "statusline", "claude"));
     if ours {
         let text = fs::read_to_string(backup)
             .map_err(|_| "error.claudeSettings|status line backup is missing".to_string())?;
@@ -478,33 +555,38 @@ pub fn claude_state(path: &Path) -> ClaudeState {
         Ok(settings) => settings,
         Err(error) => return ClaudeState { error: Some(error), ..Default::default() },
     };
-    let hooks = settings.get("hooks").and_then(Value::as_object).is_some_and(|hooks| {
-        hooks.values().any(|list| {
-            list.as_array().is_some_and(|groups| {
-                groups.iter().any(|group| {
-                    group.get("hooks").and_then(Value::as_array).is_some_and(|hooks| {
-                        hooks.iter().any(|hook| {
-                            hook.get("command")
-                                .and_then(Value::as_str)
-                                .is_some_and(|command| is_ours(command, "hook"))
-                        })
-                    })
-                })
-            })
-        })
-    });
+    let hooks = has_hooks(&settings, "claude");
     let statusline = settings
         .get("statusLine")
         .and_then(|line| line.get("command"))
         .and_then(Value::as_str)
-        .is_some_and(|command| is_ours(command, "statusline"));
-    ClaudeState { hooks, statusline, error: None }
+        .is_some_and(|command| is_ours(command, "statusline", "claude"));
+    ClaudeState { hooks, statusline, ..Default::default() }
+}
+
+fn has_hooks(settings: &Value, tool: &str) -> bool {
+    settings.get("hooks").and_then(Value::as_object).is_some_and(|hooks| {
+        hooks
+            .values()
+            .filter_map(Value::as_array)
+            .flatten()
+            .filter_map(|group| group.get("hooks").and_then(Value::as_array))
+            .flatten()
+            .filter_map(|hook| hook.get("command").and_then(Value::as_str))
+            .any(|command| is_ours(command, "hook", tool))
+    })
+}
+
+/// Fills in what Codex's and Antigravity's files hold of ours.
+pub fn other_state(state: &mut ClaudeState) {
+    let read = |path: Option<PathBuf>| path.and_then(|p| read_settings(&p).ok());
+    state.codex = read(codex_hooks_path()).is_some_and(|s| has_hooks(&s, "codex"));
+    state.antigravity = read(antigravity_hooks_path()).is_some_and(|s| s.get("deckflux").is_some());
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Instant;
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir =
@@ -512,6 +594,27 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn adds_and_removes_codex_and_antigravity_hooks_beside_others() {
+        let dir = temp_dir("others");
+        let codex = dir.join("hooks.json");
+        let theirs = json!({ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "other" } ] } ] } });
+        write_settings(&codex, &theirs).unwrap();
+        install_codex_hooks(&codex, "\"d.exe\" --agent 1 t hook codex").unwrap();
+        assert!(has_hooks(&read_settings(&codex).unwrap(), "codex"));
+        assert!(!has_hooks(&read_settings(&codex).unwrap(), "claude"));
+        remove_hooks(&codex, "codex").unwrap();
+        assert_eq!(read_settings(&codex).unwrap(), theirs);
+
+        let gemini = dir.join("gemini.json");
+        write_settings(&gemini, &json!({ "mine": {} })).unwrap();
+        install_antigravity_hooks(&gemini, "x").unwrap();
+        assert!(read_settings(&gemini).unwrap()["deckflux"]["Stop"].is_array());
+        remove_antigravity_hooks(&gemini).unwrap();
+        assert_eq!(read_settings(&gemini).unwrap(), json!({ "mine": {} }));
+        let _ = fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -528,7 +631,10 @@ mod tests {
         assert_eq!(waiting.phase, Phase::Waiting);
         assert_eq!(
             waiting.limits,
-            [Limit { label: "5h".into(), percent: 23 }, Limit { label: "7d".into(), percent: 41 },]
+            [
+                Limit { label: "5h".into(), percent: 23, resets_at: None },
+                Limit { label: "7d".into(), percent: 41, resets_at: None },
+            ]
         );
         apply(&json!({ "tool": "test_phase", "phase": "working" }));
         assert_eq!(state("test_phase").phase, Phase::Working);
@@ -600,7 +706,7 @@ mod tests {
         remove_claude_statusline(&path, &backup).unwrap();
         assert_eq!(read_settings(&path).unwrap()["statusLine"]["command"], "old-line");
 
-        remove_claude_hooks(&path).unwrap();
+        remove_hooks(&path, "claude").unwrap();
         let settings: Value = read_settings(&path).unwrap();
         let submit = settings["hooks"]["UserPromptSubmit"].as_array().unwrap();
         assert_eq!(submit.len(), 1);
@@ -612,7 +718,7 @@ mod tests {
         // On settings that held only our hooks, removing leaves no empty hooks object.
         fs::write(&path, "{}").unwrap();
         install_claude_hooks(&path, hooks_command).unwrap();
-        remove_claude_hooks(&path).unwrap();
+        remove_hooks(&path, "claude").unwrap();
         assert!(read_settings(&path).unwrap().get("hooks").is_none());
 
         // A status line with no earlier one is removed without a trace.

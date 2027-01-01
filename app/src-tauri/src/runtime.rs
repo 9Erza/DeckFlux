@@ -1,5 +1,6 @@
 //! The background loop that owns the deck: it reconnects, draws and reacts to input.
 
+use crate::agents::Phase;
 use std::{
     collections::BTreeMap,
     future::Future,
@@ -878,51 +879,105 @@ fn agent_face(
     language: Option<&str>,
     binding: Option<&deckflux_core::Binding>,
     tool: &str,
+    (mascot, view, pool): (&str, &str, &str),
 ) -> Face {
     let word = |key: &str| i18n::text(language, &i18n::system_language(), key);
     let state = crate::agents::state(tool);
-    let tool_key = format!("agent.tool.{tool}");
-    let title = word(&tool_key);
-    let title = if title == tool_key { tool.to_string() } else { title };
+    let usage = crate::usage::get(tool, pool);
     let phase_key = match state.phase {
-        crate::agents::Phase::NoData => "agent.noData",
-        crate::agents::Phase::Idle => "agent.idle",
-        crate::agents::Phase::Working => "agent.working",
-        crate::agents::Phase::Waiting => "agent.waiting",
-        crate::agents::Phase::Done => "agent.done",
+        Phase::NoData => "agent.noData",
+        Phase::Idle => "agent.idle",
+        Phase::Working => "agent.working",
+        Phase::Waiting => "agent.waiting",
+        Phase::Done => "agent.done",
     };
-    let mut lines = vec![word(phase_key)];
-    for limit in &state.limits {
-        lines.push(format!("{} {}%", limit.label, limit.percent));
-    }
     let pulse = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map(|d| d.as_millis() / 500 % 2 == 0)
         .unwrap_or(true);
     let alert = match state.phase {
-        crate::agents::Phase::NoData | crate::agents::Phase::Idle => None,
-        crate::agents::Phase::Working => Some(tile::ACCENT),
-        crate::agents::Phase::Waiting => pulse.then_some(tile::WARN),
-        crate::agents::Phase::Done => Some(tile::GOOD),
+        Phase::NoData | Phase::Idle => None,
+        Phase::Working => Some(tile::ACCENT),
+        Phase::Waiting => pulse.then_some(tile::WARN),
+        Phase::Done => Some(tile::GOOD),
     };
     let style = binding.and_then(|b| b.style.as_ref());
     let part = |name: &str| style.and_then(|s| s[name].as_str()).unwrap_or_default();
+    let image = binding.and_then(|b| b.image.clone());
+    let detailed = view == "usage";
+    let name = word(&format!("agent.tool.{tool}"));
+    // Without a picture to tell the tools apart, the name stands with the state.
+    let shown = match mascot {
+        _ if detailed || image.is_some() => None,
+        "none" => None,
+        "fox" | "robot" | "jelly" => Some(mascot),
+        _ => match tool {
+            "claude" | "claude_app" => Some("fox"),
+            "codex" | "chatgpt" => Some("robot"),
+            "antigravity" => Some("jelly"),
+            _ => None,
+        },
+    };
+    let phase = word(phase_key);
+    let status = if shown.is_some() { phase } else { format!("{name} · {phase}") };
+    let now =
+        SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    // Claude Code's status line is fresher than what was last asked.
+    let limits = if state.limits.is_empty() { &usage.limits } else { &state.limits };
+    let bars = limits
+        .iter()
+        .map(|limit| {
+            let left = 100u32.saturating_sub(limit.percent) as u8;
+            let mut text = format!("{} {left}%", limit.label);
+            if let Some(at) = limit.resets_at.filter(|at| *at > now && (detailed || left == 0)) {
+                text = format!("{text} · {}", span(at - now));
+            }
+            (text, left)
+        })
+        .collect::<Vec<_>>();
+    let note = match usage.tokens {
+        Some(tokens) if detailed => Some(format!("{} tok", short_count(tokens))),
+        _ if bars.is_empty() => usage.problem.map(word),
+        _ => None,
+    };
     let overlay = Overlay {
-        text: Some(lines.join("\n")),
-        header: Some(title),
+        agent: Some(tile::AgentOverlay {
+            status,
+            status_color: alert.unwrap_or([235; 3]),
+            mascot: shown.and_then(|name| crate::mascot::picture(name, state.phase)),
+            bars,
+            note,
+        }),
         alert,
         typeface: Typeface::named(Some(part("font"))),
-        accent: Some(part("accent")).filter(|a| !a.is_empty()).map(|a| tile::color(Some(a))),
         ..Overlay::default()
     };
     Face {
         button: button.to_string(),
-        image: binding.and_then(|b| b.image.clone()),
+        image,
         overlay,
         color: tile::color(Some(part("text_color")).filter(|c| !c.is_empty())),
         level: None,
         picture: None,
         on: false,
+    }
+}
+
+/// `2d 4h`, `1h 21m` or `7m`.
+fn span(seconds: u64) -> String {
+    let minutes = seconds.div_ceil(60);
+    match (minutes / 1440, minutes / 60, minutes % 60) {
+        (0, 0, m) => format!("{m}m"),
+        (0, h, m) => format!("{h}h {m}m"),
+        (d, h, _) => format!("{d}d {}h", h % 24),
+    }
+}
+
+fn short_count(count: u64) -> String {
+    match count {
+        1_000_000.. => format!("{:.1}M", count as f64 / 1e6),
+        1_000.. => format!("{}k", count / 1000),
+        _ => count.to_string(),
     }
 }
 
@@ -932,8 +987,9 @@ fn face(slot: &ScreenSlot, language: Option<&str>, lit: &[Control], load: &mut L
     if let Some(Action::NowPlaying { source, .. }) = &action {
         return now_playing_face(&slot.button, language, binding, source);
     }
-    if let Some(Action::Agent { tool }) = &action {
-        return agent_face(&slot.button, language, binding, tool);
+    if let Some(Action::Agent { tool, mascot, view, pool }) = &action {
+        let look = (mascot.as_str(), view.as_str(), pool.as_str());
+        return agent_face(&slot.button, language, binding, tool, look);
     }
     let tile = slot.tile.clone();
     let live = action.as_ref().and_then(|a| deckflux_platform::live().state(a));

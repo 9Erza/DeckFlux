@@ -160,6 +160,18 @@ pub struct Overlay {
     pub icon: Option<std::sync::Arc<deckflux_platform::Picture>>,
     /// A now-playing tile, which has its own layout.
     pub media: Option<MediaOverlay>,
+    /// An AI tool tile: a state, a mascot and what is left of the limits.
+    pub agent: Option<AgentOverlay>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct AgentOverlay {
+    pub status: String,
+    pub status_color: [u8; 3],
+    pub mascot: Option<std::sync::Arc<deckflux_platform::Picture>>,
+    /// Text of a bar and how full it is: what is left of a limit.
+    pub bars: Vec<(String, u8)>,
+    pub note: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -186,6 +198,7 @@ impl Overlay {
             && self.header.is_none()
             && self.icon.is_none()
             && self.media.is_none()
+            && self.agent.is_none()
     }
 }
 
@@ -196,6 +209,15 @@ pub fn draw(image: DynamicImage, overlay: &Overlay, color: [u8; 3]) -> DynamicIm
     if let Some(media) = &overlay.media {
         if let Some(font) = font {
             draw_media(&mut image, media, font, color, accent.unwrap_or(ACCENT));
+        }
+        if let Some(alert) = overlay.alert {
+            frame(&mut image, alert);
+        }
+        return image.into();
+    }
+    if let Some(agent) = &overlay.agent {
+        if let Some(font) = font {
+            draw_agent(&mut image, agent, font, color);
         }
         if let Some(alert) = overlay.alert {
             frame(&mut image, alert);
@@ -251,6 +273,85 @@ pub fn draw(image: DynamicImage, overlay: &Overlay, color: [u8; 3]) -> DynamicIm
         }
     }
     image.into()
+}
+
+/// A wide screen has the mascot on the left, a square one between the state and
+/// the bars.
+fn draw_agent(image: &mut RgbaImage, agent: &AgentOverlay, font: &FontVec, color: [u8; 3]) {
+    let (width, height) = (image.width() as f32, image.height() as f32);
+    let margin = height * 0.05;
+    let wide = width > height * 1.3 && agent.mascot.is_some();
+    let left = if wide { height } else { margin };
+    let room = width - left - margin;
+    let row = height * 0.17;
+    let bars = &agent.bars[..agent.bars.len().min(2)];
+    // Beside a mascot on a square key the two bars share a row, which leaves it room.
+    let paired = agent.mascot.is_some() && !wide && bars.len() == 2 && agent.note.is_none();
+    let rows = if paired { 1 } else { bars.len() + usize::from(agent.note.is_some()) };
+    let below = height - margin - rows as f32 * (row + 2.0);
+    let middle = (left + room / 2.0, margin + row / 2.0);
+    centred(image, font, &agent.status, row, middle, room, agent.status_color);
+    if let Some(picture) = &agent.mascot {
+        let (x, y, size) = if wide {
+            (margin, margin, height - 2.0 * margin)
+        } else {
+            let size = (below - margin - row).min(room);
+            ((width - size) / 2.0, margin + row, size)
+        };
+        draw_smooth(image, picture, x, y, size);
+    }
+    // Without a mascot the rows sit under the state instead of at the bottom.
+    let top = if agent.mascot.is_some() && !wide { below } else { margin + row * 1.5 };
+    for (i, (text, percent)) in bars.iter().enumerate() {
+        let (x, y, long) = if paired {
+            let half = (room - 2.0) / 2.0;
+            (left + i as f32 * (half + 2.0), top, half)
+        } else {
+            (left, top + i as f32 * (row + 2.0), room)
+        };
+        let fill = match percent {
+            41.. => [22, 120, 66],
+            15..=40 => [150, 100, 10],
+            _ => [160, 40, 40],
+        };
+        let full = (long * f32::from(*percent) / 100.0) as i32;
+        for py in y as i32..(y + row) as i32 {
+            for px in 0..long as i32 {
+                let shade = if px < full { fill } else { [48, 48, 54] };
+                blend(image, x as i32 + px, py, shade, 1.0);
+            }
+        }
+        let at = (x + long / 2.0, y + row / 2.0);
+        centred(image, font, text, row * 0.9, at, long * 0.96, color);
+    }
+    if let Some(note) = &agent.note {
+        let at = (left + room / 2.0, top + bars.len() as f32 * (row + 2.0) + row / 2.0);
+        centred(image, font, note, row * 0.9, at, room, color);
+    }
+}
+
+/// Draws a picture scaled with smooth edges.
+fn draw_smooth(
+    image: &mut RgbaImage,
+    picture: &deckflux_platform::Picture,
+    x: f32,
+    y: f32,
+    size: f32,
+) {
+    let Some(source) = RgbaImage::from_raw(picture.width, picture.height, picture.rgba.clone())
+    else {
+        return;
+    };
+    if size < 8.0 {
+        return;
+    }
+    let scaled = image::imageops::resize(
+        &source,
+        size as u32,
+        size as u32,
+        image::imageops::FilterType::Triangle,
+    );
+    image::imageops::overlay(image, &scaled, x as i64, y as i64);
 }
 
 /// Mixes `color` into one pixel; outside the image nothing happens.
@@ -1120,4 +1221,35 @@ fn a_long_title_moves_when_it_scrolls() {
         draw(DynamicImage::new_rgb8(120, 120), &overlay, [255; 3]).into_rgba8()
     };
     assert_ne!(tile(0), tile(4));
+}
+
+/// Writes sample AI tool tiles to look at: `cargo test -p deckflux agent_samples -- --ignored`.
+#[cfg(test)]
+#[test]
+#[ignore = "only draws pictures"]
+fn agent_samples() {
+    use crate::agents::Phase;
+    let folder = std::env::temp_dir().join("deckflux-samples");
+    std::fs::create_dir_all(&folder).unwrap();
+    let cases = [
+        ("fox", Phase::Working, "Pracuje…", (112, 112), false),
+        ("fox", Phase::Waiting, "Czeka na Ciebie", (176, 112), false),
+        ("robot", Phase::Done, "Gotowe", (112, 112), false),
+        ("jelly", Phase::NoData, "Brak danych", (112, 112), false),
+        ("fox", Phase::Idle, "Codex · Gotowe", (112, 112), true),
+    ];
+    for (i, (name, phase, status, (w, h), usage)) in cases.into_iter().enumerate() {
+        let overlay = Overlay {
+            agent: Some(AgentOverlay {
+                status: status.into(),
+                status_color: [235; 3],
+                mascot: (!usage).then(|| crate::mascot::picture(name, phase)).flatten(),
+                bars: vec![("5h 83%".into(), 83), ("7d 12% · 5d 2h".into(), 12)],
+                note: usage.then(|| "13.8M tok".into()),
+            }),
+            ..Overlay::default()
+        };
+        let image = draw(DynamicImage::new_rgb8(w, h), &overlay, [255; 3]);
+        image.save(folder.join(format!("{i}.png"))).unwrap();
+    }
 }

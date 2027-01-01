@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- AI tool tiles for Claude Code, Codex and Antigravity: our own mascots for each state, bars with
+  what is left of the 5-hour and weekly limits, reset times, token counts, and one-button hooks for
+  all three. See [docs/AI-TOOLS.md](docs/AI-TOOLS.md).
 - A swipe on the touch strip can change the track of a Now playing tile on the strip
   (opt-in, off by default). An action assigned to the swipe wins, then the leftmost visible
   enabled tile (not one covered by a dial), then page turning; left is next and right is previous,

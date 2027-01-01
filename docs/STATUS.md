@@ -112,19 +112,9 @@ owner's Spotify was paused and was not started), a browser video with a timeline
 a session without a timeline, two programs playing with a chosen source, the four-tick scrolling
 on a physical deck, and the editor screen for the new style options.
 
-AI tools, checked by tests on 2027-01-01: hook/status-line mapping, the settings merge and removal
-(written through a temporary file and rename; a missing or damaged status-line backup refuses
-removal), the authenticated loopback endpoint (a wrong token is refused), and state/limit updates
-driving the tile. Tool state has a separate no-data state before any event, returns to Working
-after PostToolUse/PostToolUseFailure, and clears on SessionEnd; hooks follow the current Claude Code
-names SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, PostToolUse,
-PostToolUseFailure, Notification, Stop and SessionEnd. Not yet checked with real Claude Code hooks or its status line:
-the owner turns them on in Settings -> AI tools (add hooks, optionally add the usage status line)
-and sees the tile change while Claude works and waits. Codex and Antigravity have no automatic
-setup yet; the agent tile can be chosen for them and the endpoint accepts their events, but no
-hooks are written. The waiting pulse and the window-raise press were not checked on a deck or with
-a real tool window; a tool without its own window (a terminal Claude Code session) has no window
-for the press to raise.
+AI tool tiles (2027-01-01): see [AI-TOOLS.md](AI-TOOLS.md) for sources and what was verified. Hand
+checks owed: add the hooks in Settings -> AI tools and watch the tile while each tool works and
+waits; `claude auth login`, then see whether the Claude limits appear; the tiles on the deck.
 
 Spotify Web API (optional) needs each user's own client ID.
 
@@ -175,9 +165,7 @@ Spotify Web API (optional) needs each user's own client ID.
   the gesture codes were confirmed on the AKP05E with the probe (0x39 is left, 0x38 is right).
 - Media player artwork and program icons are shown only where the player publishes them or the
   program has a window with an icon.
-- AI tool tiles trust the state their hooks report; usage limits appear only where a tool reports
-  them (for Claude Code only when its status line is installed). A waiting tool does not play a
-  sound yet, and Codex/Antigravity hooks are not installed automatically.
+- AI tool tiles have no sound and one state per tool; see [AI-TOOLS.md](AI-TOOLS.md).
 
 ## Also check
 

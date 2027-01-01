@@ -8,11 +8,13 @@ mod feeds;
 mod i18n;
 mod icons;
 mod log;
+mod mascot;
 mod panel;
 mod readings;
 mod runtime;
 mod secrets;
 mod tile;
+mod usage;
 
 use std::{
     collections::BTreeMap,
@@ -367,20 +369,43 @@ fn agent_command(app: &App, kind: &str, tool: &str) -> Result<String, String> {
         return Err("error.agentsOff".into());
     }
     let exe = std::env::current_exe().map_err(|e| format!("error.claudeSettings|{e}"))?;
-    Ok(format!("\"{}\" --agent {} {} {kind} {tool}", exe.display(), settings.port, settings.token))
+    let exe = shell_word(&exe.display().to_string());
+    Ok(format!("{exe} --agent {} {} {kind} {tool}", settings.port, settings.token))
 }
 
-#[tauri::command]
-fn install_claude_hooks(app: State<'_, App>) -> Result<(), String> {
-    let path = agents::claude_settings_path().ok_or("error.claudeSettings|no home folder")?;
-    let command = agent_command(app.inner(), "hook", "claude")?;
-    agents::install_claude_hooks(&path, &command)
+/// A path as the hooks' shells take it. Without quotes where possible: PowerShell,
+/// which Claude Code uses without Git Bash, does not run a quoted program.
+fn shell_word(path: &str) -> String {
+    let path = if cfg!(windows) { path.replace('\\', "/") } else { path.to_string() };
+    if path.chars().all(|c| c.is_alphanumeric() || "_-./:".contains(c)) {
+        path
+    } else {
+        format!("\"{path}\"")
+    }
 }
 
+/// Adds or removes DeckFlux's hooks in one tool's own settings.
 #[tauri::command]
-fn remove_claude_hooks() -> Result<(), String> {
-    let path = agents::claude_settings_path().ok_or("error.claudeSettings|no home folder")?;
-    agents::remove_claude_hooks(&path)
+fn ai_hooks(app: State<'_, App>, tool: &str, install: bool) -> Result<(), String> {
+    let path = match tool {
+        "claude" => agents::claude_settings_path(),
+        "codex" => agents::codex_hooks_path(),
+        "antigravity" => agents::antigravity_hooks_path(),
+        _ => return Err("error.claudeSettings|unknown tool".into()),
+    }
+    .ok_or("error.claudeSettings|no home folder")?;
+    if !install {
+        return match tool {
+            "antigravity" => agents::remove_antigravity_hooks(&path),
+            _ => agents::remove_hooks(&path, tool),
+        };
+    }
+    let command = agent_command(app.inner(), "hook", tool)?;
+    match tool {
+        "claude" => agents::install_claude_hooks(&path, &command),
+        "codex" => agents::install_codex_hooks(&path, &command),
+        _ => agents::install_antigravity_hooks(&path, &command),
+    }
 }
 
 #[tauri::command]
@@ -401,7 +426,11 @@ fn remove_claude_statusline(app: State<'_, App>) -> Result<(), String> {
 #[tauri::command]
 fn claude_integration() -> agents::ClaudeState {
     match agents::claude_settings_path() {
-        Some(path) => agents::claude_state(&path),
+        Some(path) => {
+            let mut state = agents::claude_state(&path);
+            agents::other_state(&mut state);
+            state
+        }
         None => agents::ClaudeState {
             error: Some("error.claudeSettings|no home folder".into()),
             ..Default::default()
@@ -627,8 +656,7 @@ fn main() {
             find_places,
             previews,
             media_sources,
-            install_claude_hooks,
-            remove_claude_hooks,
+            ai_hooks,
             install_claude_statusline,
             remove_claude_statusline,
             claude_integration,
@@ -752,4 +780,13 @@ fn main() {
             api.prevent_exit();
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn quotes_a_hook_path_only_when_it_must() {
+        assert_eq!(super::shell_word("C:/Apps/deckflux.exe"), "C:/Apps/deckflux.exe");
+        assert_eq!(super::shell_word("C:/My Apps/d.exe"), "\"C:/My Apps/d.exe\"");
+    }
 }

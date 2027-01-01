@@ -565,10 +565,10 @@
       };
     }).then(() => refreshClaude());
   }
-  async function claudeAction(name) {
+  async function claudeAction(name, args) {
     let failure = "";
     try {
-      await invoke(name);
+      await invoke(name, args);
     } catch (e) {
       failure = String(e);
     }
@@ -877,11 +877,12 @@
             <p class="hint">{t("app.agentsClaudeHint")}</p>
             {#if claude.error}<p class="hint">{errorText(claude.error)}</p>{/if}
             <div class="agents-actions">
-              {#if claude.hooks}
-                <button onclick={() => claudeAction("remove_claude_hooks")}>{t("app.agentsRemoveHooks")}</button>
-              {:else}
-                <button onclick={() => claudeAction("install_claude_hooks")}>{t("app.agentsInstallHooks")}</button>
-              {/if}
+              {#each [["claude", "Claude Code"], ["codex", "Codex"], ["antigravity", "Antigravity"]] as [tool, name] (tool)}
+                {@const installed = tool === "claude" ? claude.hooks : claude[tool]}
+                <button onclick={() => claudeAction("ai_hooks", { tool, install: !installed })}>
+                  {t(installed ? "app.agentsRemoveHooks" : "app.agentsInstallHooks", { name })}
+                </button>
+              {/each}
               {#if claude.statusline}
                 <button onclick={() => claudeAction("remove_claude_statusline")}>{t("app.agentsRemoveStatusline")}</button>
               {:else}
