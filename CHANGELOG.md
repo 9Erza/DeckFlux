@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.2.0
+
+The first release that is not a pre-release.
+
 - New and duplicated pages get an opening key on the first page, if a key is free.
 - During the night hours a brightness knob or key changes the night level, and the knob says so.
 - A password or token the system refuses to store is no longer written to `config.json` unless

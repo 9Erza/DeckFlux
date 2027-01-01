@@ -53,10 +53,9 @@ jobs:
             exit 0
           fi
           cp target/release/bundle/nsis/*-setup.exe .
-          sha256sum *-setup.exe > SHA256SUMS.txt
           pre=""
           case "$TAG" in *-*) pre="--prerelease" ;; esac
           gh release create "$TAG" --draft $pre --target "$GITHUB_SHA" \
             --title "DeckFlux ${TAG#v}" \
             --notes-file "docs/releases/$TAG.md" \
-            *-setup.exe SHA256SUMS.txt THIRD-PARTY-NOTICES.txt
+            *-setup.exe

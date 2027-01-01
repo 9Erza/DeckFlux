@@ -271,7 +271,8 @@ pub fn draw(image: DynamicImage, overlay: &Overlay, color: [u8; 3]) -> DynamicIm
             header,
             height * 0.15,
             (width / 2.0, height * 0.2),
-            width * 0.9,
+            // Inside the alert frame, which has the same colour.
+            width * if overlay.alert.is_some() { 0.8 } else { 0.9 },
             color,
         );
     }
