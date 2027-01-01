@@ -87,7 +87,8 @@ The core imports no Tauri, operating system or HID library.
 - **Integrations are live while shown** (`crates/platform/src/live.rs`). Each deck reports what its
   visible keys and dials ask for; a worker thread starts only then and stops when nobody needs it.
   Workers keep a small snapshot under a mutex and bump a revision number; the deck loop never waits
-  on them. Live screens redraw at most ten times a second and only changed screens are sent.
+  on them. Live screens redraw up to twenty times a second for meters and speaking rings (thirty
+  for moving mascots) and only changed screens are sent.
 - **OBS holds one local session** while an OBS key or dial needs it. The optional
   [OBS Bridge](OBS.md) uses a C++ OBS frontend module and Windows named pipes. Rust owns
   transport choice, state, actions, dials, replay confirmation and reconnect. WebSocket 5

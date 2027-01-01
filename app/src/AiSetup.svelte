@@ -90,6 +90,7 @@
       </ol>
     </details>
   {/each}
+  {#if claude.stale}<p class="hint">{t("ai.staleHooks")}</p>{/if}
   {#if claude.error}<p class="hint">{errorText(claude.error)}</p>{/if}
 </div>
 

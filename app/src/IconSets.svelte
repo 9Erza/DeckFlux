@@ -59,6 +59,29 @@
 </div>
 
 <style>
+  .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 0.5rem;
+    margin-top: 0.75rem;
+  }
+  .icons {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 0.25rem;
+    margin-top: 0.6rem;
+  }
+  .icons button {
+    display: grid;
+    place-items: center;
+    padding: 0.4rem 0;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.5rem;
+  }
   img {
     width: 24px;
     height: 24px;

@@ -77,15 +77,132 @@ pub fn make_pkce() -> Result<(String, String), &'static str> {
     Ok((verifier, challenge))
 }
 
+pub fn is_discord_exe_name(name: &str) -> bool {
+    matches!(
+        name.to_ascii_lowercase().as_str(),
+        "discord.exe" | "discordptb.exe" | "discordcanary.exe" | "discorddevelopment.exe"
+    )
+}
+
 #[cfg(windows)]
 mod platform {
     use std::{
         fs::{File, OpenOptions},
         io::{self, Read, Write},
         os::windows::io::AsRawHandle,
+        path::Path,
         time::{Duration, Instant},
     };
-    use windows::Win32::{Foundation::HANDLE, System::Pipes::PeekNamedPipe};
+    use windows::{
+        Win32::{
+            Foundation::{CloseHandle, HANDLE},
+            Security::{EqualSid, GetTokenInformation, TOKEN_QUERY, TOKEN_USER, TokenUser},
+            System::{
+                Pipes::{GetNamedPipeServerProcessId, PeekNamedPipe},
+                Threading::{
+                    GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
+                    PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+                },
+            },
+        },
+        core::PWSTR,
+    };
+
+    struct OwnedHandle(HANDLE);
+    impl Drop for OwnedHandle {
+        fn drop(&mut self) {
+            // SAFETY: handle was returned by Win32 and is owned here.
+            unsafe {
+                let _ = CloseHandle(self.0);
+            }
+        }
+    }
+
+    fn token_user_sid(token: HANDLE) -> io::Result<Vec<u8>> {
+        let mut needed = 0u32;
+        // SAFETY: querying required buffer size for TokenUser.
+        let _ = unsafe { GetTokenInformation(token, TokenUser, None, 0, &mut needed) };
+        if needed == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let mut buf = vec![0u8; needed as usize];
+        // SAFETY: `buf` has `needed` bytes for TOKEN_USER.
+        unsafe {
+            GetTokenInformation(
+                token,
+                TokenUser,
+                Some(buf.as_mut_ptr().cast()),
+                needed,
+                &mut needed,
+            )
+            .map_err(|e| io::Error::other(e.to_string()))?;
+        }
+        Ok(buf)
+    }
+
+    fn same_user_as_current(process: HANDLE) -> io::Result<bool> {
+        let mut own_tok = HANDLE::default();
+        let mut peer_tok = HANDLE::default();
+        // SAFETY: opening process tokens with read-only TOKEN_QUERY.
+        unsafe {
+            OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut own_tok)
+                .map_err(|e| io::Error::other(e.to_string()))?;
+        }
+        let _own_guard = OwnedHandle(own_tok);
+        unsafe {
+            OpenProcessToken(process, TOKEN_QUERY, &mut peer_tok)
+                .map_err(|e| io::Error::other(e.to_string()))?;
+        }
+        let _peer_guard = OwnedHandle(peer_tok);
+        let own_buf = token_user_sid(own_tok)?;
+        let peer_buf = token_user_sid(peer_tok)?;
+        // SAFETY: buffers hold valid TOKEN_USER structs returned by GetTokenInformation.
+        unsafe {
+            let own_sid = (*own_buf.as_ptr().cast::<TOKEN_USER>()).User.Sid;
+            let peer_sid = (*peer_buf.as_ptr().cast::<TOKEN_USER>()).User.Sid;
+            Ok(EqualSid(own_sid, peer_sid).is_ok())
+        }
+    }
+
+    pub(super) fn verify_peer(file: &File) -> io::Result<()> {
+        let mut pid = 0u32;
+        // SAFETY: `file` handle is open and valid.
+        unsafe {
+            GetNamedPipeServerProcessId(HANDLE(file.as_raw_handle()), &mut pid)
+                .map_err(|e| io::Error::other(e.to_string()))?;
+        }
+        if pid == 0 || pid == std::process::id() {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "unexpected pipe peer"));
+        }
+        // SAFETY: opening server process strictly for limited identity queries.
+        let proc_handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
+            .map_err(|e| io::Error::other(e.to_string()))?;
+        let _proc_guard = OwnedHandle(proc_handle);
+        if !same_user_as_current(proc_handle)? {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "pipe user mismatch"));
+        }
+        let mut buf = [0u16; 1024];
+        let mut len = buf.len() as u32;
+        // SAFETY: `buf` is writable for `len` u16 code units.
+        unsafe {
+            QueryFullProcessImageNameW(
+                proc_handle,
+                PROCESS_NAME_WIN32,
+                PWSTR(buf.as_mut_ptr()),
+                &mut len,
+            )
+            .map_err(|e| io::Error::other(e.to_string()))?;
+        }
+        let exe = String::from_utf16_lossy(&buf[..len as usize]);
+        let name = Path::new(&exe).file_name().and_then(|s| s.to_str()).unwrap_or("");
+        if !super::is_discord_exe_name(name) {
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "pipe peer is not Discord",
+            ));
+        }
+        Ok(())
+    }
 
     pub struct Pipe {
         file: File,
@@ -98,7 +215,10 @@ mod platform {
             for index in 0..10 {
                 let path = format!(r"\\?\pipe\discord-ipc-{index}");
                 match OpenOptions::new().read(true).write(true).open(&path) {
-                    Ok(file) => return Ok(Self { file, index }),
+                    Ok(file) => match verify_peer(&file) {
+                        Ok(()) => return Ok(Self { file, index }),
+                        Err(e) => last = Some(e),
+                    },
                     Err(e) => last = Some(e),
                 }
             }
@@ -184,10 +304,17 @@ mod platform {
 
     impl Pipe {
         pub fn open() -> io::Result<Self> {
+            use std::os::unix::fs::MetadataExt;
+            let own_uid = std::fs::metadata("/proc/self").ok().map(|m| m.uid());
             let mut last = None;
             for dir in socket_dirs() {
                 for index in 0..10 {
                     let path = dir.join(format!("discord-ipc-{index}"));
+                    let Ok(meta) = std::fs::symlink_metadata(&path) else { continue };
+                    if meta.file_type().is_symlink() || own_uid.is_some_and(|uid| meta.uid() != uid)
+                    {
+                        continue;
+                    }
                     match UnixStream::connect(&path) {
                         Ok(stream) => {
                             stream.set_nonblocking(true)?;
@@ -324,5 +451,49 @@ mod tests {
         let (verifier, challenge) = make_pkce().unwrap();
         assert!((43..=128).contains(&verifier.len()));
         assert_eq!(challenge, URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes())));
+    }
+
+    #[test]
+    fn accepts_only_discord_executable_names() {
+        assert!(is_discord_exe_name("Discord.exe"));
+        assert!(is_discord_exe_name("discordptb.exe"));
+        assert!(is_discord_exe_name("DiscordCanary.exe"));
+        assert!(!is_discord_exe_name("evil.exe"));
+        assert!(!is_discord_exe_name("discord.exe.bat"));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn rejects_pipe_served_by_non_discord_process() {
+        use std::fs::OpenOptions;
+        use windows::{
+            Win32::{
+                Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
+                Storage::FileSystem::PIPE_ACCESS_DUPLEX,
+                System::Pipes::{CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_WAIT},
+            },
+            core::PCWSTR,
+        };
+        let name = format!(r"\\.\pipe\deckflux-test-ipc-{}", std::process::id());
+        let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
+        // SAFETY: local test pipe owned by this process and closed below.
+        let server = unsafe {
+            CreateNamedPipeW(
+                PCWSTR(wide.as_ptr()),
+                PIPE_ACCESS_DUPLEX,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
+                1,
+                1024,
+                1024,
+                0,
+                None,
+            )
+        };
+        assert_ne!(server, INVALID_HANDLE_VALUE);
+        let client = OpenOptions::new().read(true).write(true).open(&name).unwrap();
+        let err = platform::verify_peer(&client).unwrap_err();
+        assert_eq!(err.kind(), std::io::ErrorKind::PermissionDenied);
+        drop(client);
+        let _ = unsafe { CloseHandle(server) };
     }
 }

@@ -62,10 +62,11 @@ No user IDs, tokens, nicknames, avatars, or channel names were kept.
   never in `config.json`, backups, exports, logs, or command lines.
 - **Disconnect** calls `POST /oauth2/token/revoke` and removes the credential store entry.
 - Profile exports strip `config.discord` completely.
-- Channel member lists and avatars are **opt-in** (off by default). Avatars are fetched
-  only from Discord's CDN (`cdn.discordapp.com` / `media.discordapp.net`), capped at
-  1 MiB, scaled to 128×128 in RAM (max 64 entries), and cleared on disconnect or when
-  no visible key needs them.
+- Channel member lists and avatars are active while a member tile or dial is visible
+  and can be switched off in Settings (names/avatars are hidden when `hide_names` is
+  enabled). Avatars are fetched only from Discord's CDN (`cdn.discordapp.com` /
+  `media.discordapp.net`), capped at 1 MiB, scaled to 128×128 in RAM (max 64 entries),
+  and cleared on disconnect or when no visible key needs them.
 - **Network traffic:** `discord.com` only for OAuth2 exchange, refresh, and revoke;
   `cdn.discordapp.com` only when member avatars are opted in; all voice control stays
   on local IPC.

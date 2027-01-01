@@ -142,7 +142,7 @@
       {#each COLORS as color (color)}
         <button
           class:on={shown === swatch(color)}
-          aria-label={color ?? "black"}
+          aria-label={color ?? t("inspector.black")}
           aria-pressed={shown === swatch(color)}
           style:background={color ?? "#000"}
           onclick={() => change({ color: swatch(color) })}

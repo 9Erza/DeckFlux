@@ -188,7 +188,7 @@
     <label class="check">
       <input
         type="checkbox"
-        checked={!!settings?.show_members}
+        checked={settings?.show_members ?? true}
         onchange={(e) => update({ show_members: e.target.checked })}
       />
       {t("discord.showMembers")}
@@ -196,8 +196,8 @@
     <label class="check">
       <input
         type="checkbox"
-        checked={!!settings?.show_avatars}
-        disabled={!settings?.show_members}
+        checked={settings?.show_avatars ?? true}
+        disabled={!(settings?.show_members ?? true)}
         onchange={(e) => update({ show_avatars: e.target.checked })}
       />
       {t("discord.showAvatars")}

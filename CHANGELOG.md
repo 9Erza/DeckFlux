@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Stabilized configuration and integration handling: protected every save path against unreadable
+  or newer configuration files, added daily backups and secret rollback on failed saves, isolated
+  on-screen deck settings with delta updates and multi-touch support, expanded profile import
+  warnings and validation (including timer sounds and dial press actions), fixed editor modals,
+  folder references, locales and countdown reset behaviour, tightened Discord privacy/lifecycle/IPC
+  peer verification, moved DDC/CI monitor brightness reads off the device thread, bounded slow
+  action threads, unified media session selection and hardened AI hooks and OBS polling.
 - Starting sets also fill the knobs, the touch strip and the side screens, and no longer add
   OBS keys that do nothing. A [user guide](docs/GUIDE.md) was added.
 - "Save replay" has its own icon, a tape running back on itself, with its name under it.

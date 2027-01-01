@@ -271,6 +271,28 @@ fn a_timer_key_starts_stops_and_resets_a_countdown() {
 }
 
 #[test]
+fn a_finished_countdown_resets_on_first_press() {
+    let mut config = Config::default();
+    bind(&mut config, ROOT_FOLDER, Control::Key(0), action("timer", json!({ "minutes": 1 })));
+    let mut engine = Engine::new(config);
+    let start = Instant::now();
+    let later = |s| start + Duration::from_secs(s);
+    let left = |engine: &Engine, at| match engine.tile(Control::Key(0), at) {
+        Some(Tile::Timer { time, done, .. }) => (time.as_secs(), done),
+        other => panic!("{other:?}"),
+    };
+
+    engine.input(Control::Key(0), true, start);
+    assert_eq!(left(&engine, later(70)), (0, true));
+    // One press resets a finished countdown back to its preset.
+    engine.input(Control::Key(0), true, later(70));
+    assert_eq!(left(&engine, later(75)), (60, false));
+    // Next press starts it again.
+    engine.input(Control::Key(0), true, later(75));
+    assert_eq!(left(&engine, later(85)), (50, false));
+}
+
+#[test]
 fn swipes_turn_pages_and_a_held_counter_starts_over() {
     let mut config = Config::default();
     let profile = config.profiles.get_mut("default").unwrap();

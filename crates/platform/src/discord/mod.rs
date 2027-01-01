@@ -41,6 +41,7 @@ const COALESCE_INTERVAL: Duration = Duration::from_millis(50);
 const TARGET_LOCK_DURATION: Duration = Duration::from_secs(3);
 const MUTE_VERIFY_DELAY: Duration = Duration::from_millis(400);
 const MAX_AVATAR_CACHE: usize = 64;
+const AVATAR_RETRY_DELAY: Duration = Duration::from_secs(60);
 const MAX_MUTE_RETRIES: u8 = 3;
 
 /// Validates a Discord application Client ID (snowflake: digits only).
@@ -60,6 +61,8 @@ pub enum DiscordStatus {
     Offline,
     Connecting,
     Ready,
+    /// Authorized with tokens stored, idle because no Discord key/dial is visible.
+    Standby,
     Error,
 }
 
@@ -134,6 +137,8 @@ pub struct DiscordState {
     pub speaking: bool,
     /// Other members (or all members, self last) when member subscription is active.
     pub members: Vec<DiscordMember>,
+    /// Voice channel member count (even when member details are disabled).
+    pub member_count: usize,
     /// Whether the app has a token pair stored (checked at worker start / auth changes).
     pub authorized: bool,
     /// Last user_id currently locked for dial adjustments (never logged).
@@ -147,6 +152,7 @@ impl DiscordState {
         self.ping_ms = None;
         self.speaking = false;
         self.members.clear();
+        self.member_count = 0;
         self.locked_user_id = None;
     }
 
@@ -196,7 +202,7 @@ impl From<&DiscordState> for DiscordStatusView {
             error: s.error,
             authorized: s.authorized,
             in_channel: s.in_channel,
-            member_count: s.members.len(),
+            member_count: s.members.len().max(s.member_count),
             ping_ms: s.ping_ms,
             pipe_index: s.pipe_index,
         }
@@ -283,7 +289,7 @@ pub fn live_state(
                 ..LiveState::default()
             };
         }
-        DiscordStatus::Ready => {}
+        DiscordStatus::Ready | DiscordStatus::Standby => {}
     }
 
     let mut live = LiveState { online: Some(true), ..LiveState::default() };
@@ -309,7 +315,7 @@ pub fn live_state(
                 live.on = Some(true);
                 live.text = Some(match state.ping_ms {
                     Some(ms) => format!("{ms} ms"),
-                    None => state.members.len().to_string(),
+                    None => state.members.len().max(state.member_count).to_string(),
                 });
             } else {
                 live.on = Some(false);
@@ -513,6 +519,10 @@ pub fn authorize(
             return Err(key);
         }
     };
+    if !oauth::has_scopes(&bundle.scope, &SCOPES) {
+        set_status(DiscordStatus::Error, Some("error.discordScopes"));
+        return Err("error.discordScopes");
+    }
     if !store.write(&bundle) {
         set_status(DiscordStatus::Error, Some("error.discordVault"));
         return Err("error.discordVault");
@@ -566,7 +576,8 @@ pub enum Request {
     AdjustMic { delta: f32, reply: SyncSender<Result<(), String>> },
     AdjustOutput { delta: f32, reply: SyncSender<Result<(), String>> },
     AdjustMember { slot: usize, delta: f32, reply: SyncSender<Result<(), String>> },
-    ReloadAuth,
+    ReloadAuth(SyncSender<()>),
+    Disconnect(SyncSender<()>),
 }
 
 #[derive(Default)]
@@ -691,6 +702,7 @@ struct Session {
     pending_self: PendingSelf,
     target_lock: Option<TargetLock>,
     avatars: HashMap<(String, String), Arc<Picture>>,
+    failed_avatars: HashMap<(String, String), Instant>,
     inflight_avatars: HashSet<(String, String)>,
     avatar_tx: SyncSender<AvatarResult>,
     avatar_rx: Receiver<AvatarResult>,
@@ -805,11 +817,15 @@ impl Session {
         if !want_avatars {
             return;
         }
+        let now = Instant::now();
         for m in &mut state.members {
             let Some(hash) = m.avatar_hash.clone() else { continue };
             let key = (m.user_id.clone(), hash.clone());
             if let Some(pic) = self.avatars.get(&key) {
                 m.avatar = Some(pic.clone());
+                continue;
+            }
+            if self.failed_avatars.get(&key).is_some_and(|until| now < *until) {
                 continue;
             }
             if self.inflight_avatars.len() >= 2 || !self.inflight_avatars.insert(key.clone()) {
@@ -918,6 +934,7 @@ impl Session {
         msg: &Value,
         state: &Arc<Mutex<DiscordState>>,
         changed: &Arc<AtomicU64>,
+        want_members: bool,
         want_avatars: bool,
     ) -> Option<i64> {
         let nonce = msg.get("nonce").and_then(Value::as_str);
@@ -940,7 +957,13 @@ impl Session {
                     }
                 }
                 ReplyKind::SelectedChannel => {
-                    self.apply_selected_channel(msg.get("data"), state, changed, want_avatars);
+                    self.apply_selected_channel(
+                        msg.get("data"),
+                        state,
+                        changed,
+                        want_members,
+                        want_avatars,
+                    );
                 }
                 ReplyKind::UserMuteCheck(uid, expected) => {
                     let confirmed = msg.pointer("/data/mute").and_then(Value::as_bool);
@@ -991,6 +1014,10 @@ impl Session {
                 let cid = data.get("channel_id").and_then(Value::as_str).map(str::to_string);
                 if cid != self.channel_id {
                     self.channel_id = cid.clone();
+                    self.avatars.clear();
+                    self.failed_avatars.clear();
+                    self.pending_users.clear();
+                    self.target_lock = None;
                     update(state, changed, |s| {
                         s.clear_channel();
                         s.in_channel = cid.is_some();
@@ -1005,6 +1032,9 @@ impl Session {
                 }
             }
             "VOICE_STATE_CREATE" | "VOICE_STATE_UPDATE" => {
+                if !want_members {
+                    return None;
+                }
                 if let Some(member) = parse_member(data, &self.own_id) {
                     update(state, changed, |s| {
                         if let Some(existing) =
@@ -1020,6 +1050,7 @@ impl Session {
                         } else {
                             s.members.push(member);
                         }
+                        s.member_count = s.members.len();
                         self.queue_avatars(want_avatars, s);
                     });
                 }
@@ -1031,6 +1062,11 @@ impl Session {
                             s.speaking = false;
                         }
                         s.members.retain(|m| m.user_id != uid);
+                        s.member_count = if want_members {
+                            s.members.len()
+                        } else {
+                            s.member_count.saturating_sub(1)
+                        };
                         if s.locked_user_id.as_deref() == Some(uid) {
                             s.locked_user_id = None;
                         }
@@ -1073,6 +1109,7 @@ impl Session {
         data: Option<&Value>,
         state: &Arc<Mutex<DiscordState>>,
         changed: &Arc<AtomicU64>,
+        want_members: bool,
         want_avatars: bool,
     ) {
         let Some(data) = data.filter(|v| !v.is_null()) else {
@@ -1082,9 +1119,18 @@ impl Session {
         };
         let cid = data.get("id").and_then(Value::as_str).map(str::to_string);
         self.channel_id = cid;
-        let members: Vec<DiscordMember> = data
-            .get("voice_states")
-            .and_then(Value::as_array)
+        let states = data.get("voice_states").and_then(Value::as_array);
+        let raw_count = states.map_or(0, Vec::len);
+        if !want_members {
+            update(state, changed, |s| {
+                s.in_channel = self.channel_id.is_some();
+                s.member_count = raw_count;
+                s.members.clear();
+                s.locked_user_id = None;
+            });
+            return;
+        }
+        let members: Vec<DiscordMember> = states
             .map(|arr| arr.iter().filter_map(|v| parse_member(v, &self.own_id)).collect())
             .unwrap_or_default();
         update(state, changed, |s| {
@@ -1096,6 +1142,7 @@ impl Session {
                 if m.is_self { myself.push(m) } else { others.push(m) }
             }
             others.extend(myself);
+            s.member_count = others.len();
             s.members = others;
             self.queue_avatars(want_avatars, s);
         });
@@ -1232,6 +1279,7 @@ fn connect_session(
         pending_self: PendingSelf::default(),
         target_lock: None,
         avatars: HashMap::new(),
+        failed_avatars: HashMap::new(),
         inflight_avatars: HashSet::new(),
         avatar_tx,
         avatar_rx,
@@ -1356,11 +1404,47 @@ fn worker(
     let mut backoff = Duration::from_secs(1);
     let mut next_try = Instant::now();
     let mut needs_auth_park = false;
+    let mut prev_members = false;
+    let mut prev_avatars = false;
 
     while !stop.load(Ordering::Relaxed) {
         let want_speaking = want.speaking.load(Ordering::Relaxed);
         let want_members = want.members.load(Ordering::Relaxed);
         let want_avatars = want.avatars.load(Ordering::Relaxed);
+
+        if !want_members && prev_members {
+            if let Some(s) = session.as_mut() {
+                s.avatars.clear();
+                s.failed_avatars.clear();
+                s.pending_users.clear();
+                s.target_lock = None;
+            }
+            update(&state, &changed, |s| {
+                s.members.clear();
+                s.locked_user_id = None;
+            });
+        } else if want_members
+            && !prev_members
+            && let Some(s) = session.as_mut()
+            && s.channel_id.is_some()
+            && s.send_cmd("GET_SELECTED_VOICE_CHANNEL", json!({}), ReplyKind::SelectedChannel)
+                .is_err()
+        {
+            session = None;
+        }
+        if !want_avatars && prev_avatars {
+            if let Some(s) = session.as_mut() {
+                s.avatars.clear();
+                s.failed_avatars.clear();
+            }
+            update(&state, &changed, |s| {
+                for m in &mut s.members {
+                    m.avatar = None;
+                }
+            });
+        }
+        prev_members = want_members;
+        prev_avatars = want_avatars;
 
         // Drain incoming commands/requests.
         for _ in 0..16 {
@@ -1368,11 +1452,36 @@ fn worker(
             if stop.load(Ordering::Relaxed) {
                 break;
             }
-            if matches!(req, Request::ReloadAuth) {
-                needs_auth_park = false;
-                backoff = Duration::from_secs(1);
-                next_try = Instant::now();
-                continue;
+            match req {
+                Request::ReloadAuth(reply) => {
+                    session = None;
+                    needs_auth_park = false;
+                    backoff = Duration::from_secs(1);
+                    next_try = Instant::now();
+                    update(&state, &changed, |s| {
+                        s.clear_channel();
+                    });
+                    let _ = reply.send(());
+                    continue;
+                }
+                Request::Disconnect(reply) => {
+                    session = None;
+                    needs_auth_park = true;
+                    update(&state, &changed, |s| {
+                        *s = DiscordState {
+                            status: if is_valid_client_id(&client_id) {
+                                DiscordStatus::NeedsAuth
+                            } else {
+                                DiscordStatus::NotConfigured
+                            },
+                            authorized: false,
+                            ..DiscordState::default()
+                        };
+                    });
+                    let _ = reply.send(());
+                    continue;
+                }
+                _ => {}
             }
             if at.elapsed() > MAX_AGE {
                 continue;
@@ -1485,7 +1594,7 @@ fn worker(
                     });
                     let _ = reply.send(Ok(()));
                 }
-                Request::ReloadAuth => {}
+                Request::ReloadAuth(_) | Request::Disconnect(_) => {}
             }
         }
 
@@ -1538,7 +1647,11 @@ fn worker(
             // Pull completed RAM-only avatar downloads.
             while let Ok((key, pic)) = s.avatar_rx.try_recv() {
                 s.inflight_avatars.remove(&key);
+                if !want_avatars {
+                    continue;
+                }
                 if let Some(pic) = pic {
+                    s.failed_avatars.remove(&key);
                     if s.avatars.len() >= MAX_AVATAR_CACHE {
                         s.avatars.clear();
                     }
@@ -1550,6 +1663,8 @@ fn worker(
                             m.avatar = Some(pic.clone());
                         }
                     });
+                } else {
+                    s.failed_avatars.insert(key, Instant::now() + AVATAR_RETRY_DELAY);
                 }
             }
 
@@ -1574,7 +1689,8 @@ fn worker(
                         drop_session = Some((DiscordStatus::Offline, map_rpc_error(code)));
                     }
                     Ok(Some((OP_FRAME, msg))) => {
-                        if let Some(code) = s.apply_frame(&msg, &state, &changed, want_avatars)
+                        if let Some(code) =
+                            s.apply_frame(&msg, &state, &changed, want_members, want_avatars)
                             && code == 4009
                         {
                             drop_session =
@@ -1729,5 +1845,21 @@ mod tests {
         assert!(!json.contains("Bob"));
         assert!(!json.contains("123"));
         assert!(json.contains("\"member_count\":1"));
+    }
+
+    #[test]
+    fn disables_member_details_without_storing_names_while_keeping_status_count() {
+        let mut s = DiscordState {
+            status: DiscordStatus::Ready,
+            in_channel: true,
+            member_count: 3,
+            ..DiscordState::default()
+        };
+        let status = live_state(&s, DiscordCmd::Status, false, false);
+        assert_eq!(status.text.as_deref(), Some("3"));
+        assert!(s.members.is_empty());
+
+        s.ping_ms = Some(15);
+        assert_eq!(live_state(&s, DiscordCmd::Status, false, false).text.as_deref(), Some("15 ms"));
     }
 }

@@ -12,15 +12,16 @@ function send(phase) {
   }).catch(() => {})
 }
 
-function seen({ type, data }) {
-  if (type === "session.execution.started") running.add(data.sessionID)
-  else if (type.startsWith("session.execution.")) {
+function seen(event) {
+  const { type, data } = event ?? {}
+  if (type === "session.execution.started" && data?.sessionID) running.add(data.sessionID)
+  else if (type?.startsWith("session.execution.") && data?.sessionID) {
     running.delete(data.sessionID)
     for (const ask of asking) if (ask.startsWith(data.sessionID + " ")) asking.delete(ask)
-  } else if (type === "permission.asked") asking.add(data.sessionID + " " + data.id)
-  else if (type === "permission.replied") asking.delete(data.sessionID + " " + data.requestID)
-  else if (type === "form.created") asking.add(data.form.sessionID + " " + data.form.id)
-  else if (type === "form.replied" || type === "form.cancelled") asking.delete(data.sessionID + " " + data.id)
+  } else if (type === "permission.asked" && data?.sessionID) asking.add(data.sessionID + " " + data.id)
+  else if (type === "permission.replied" && data?.sessionID) asking.delete(data.sessionID + " " + data.requestID)
+  else if (type === "form.created" && data?.form?.sessionID) asking.add(data.form.sessionID + " " + data.form.id)
+  else if ((type === "form.replied" || type === "form.cancelled") && data?.sessionID) asking.delete(data.sessionID + " " + data.id)
   else return
   // A subagent that ends leaves the others working.
   const interrupted = type === "session.execution.interrupted"
@@ -32,7 +33,11 @@ export default {
   async setup(ctx) {
     const stop = new AbortController()
     void (async () => {
-      for await (const event of ctx.event.subscribe({ signal: stop.signal })) seen(event)
+      for await (const event of ctx.event.subscribe({ signal: stop.signal })) {
+        try {
+          seen(event)
+        } catch {}
+      }
     })().catch(() => {})
     return () => stop.abort()
   },

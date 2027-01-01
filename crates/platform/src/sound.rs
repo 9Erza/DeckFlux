@@ -44,7 +44,10 @@ pub fn play(path: &str, device: &str) -> Result<(), ExecuteError> {
         STOPS.fetch_add(1, Ordering::Relaxed);
         return Ok(());
     }
-    // Read the file first, so a wrong one is reported.
+    // Read the file first, so a wrong one is reported (and non-files are never opened).
+    if !std::fs::metadata(path).is_ok_and(|m| m.is_file()) {
+        return Err("error.noFile".into());
+    }
     let file = File::open(path).map_err(|_| "error.noFile")?;
     let source = Decoder::try_from(file).map_err(|_| "error.notSound")?;
     let device = device.to_string();

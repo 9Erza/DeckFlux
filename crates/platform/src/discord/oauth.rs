@@ -47,6 +47,15 @@ impl TokenBundle {
     }
 }
 
+/// Validates a scope string returned by OAuth2 when present.
+pub fn has_scopes(scope: &str, required: &[&str]) -> bool {
+    let trimmed = scope.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    let granted: Vec<&str> = trimmed.split_whitespace().collect();
+    required.iter().all(|req| granted.contains(req))
+}
 /// Abstracts the OS credential store so `crates/platform` stays testable and
 /// independent of `keyring`.
 pub trait TokenStore: Send + Sync {
@@ -260,5 +269,13 @@ mod tests {
         assert!(download_avatar("evil.example.com", "123", "abc").is_none());
         assert!(download_avatar("cdn.discordapp.com", "../etc", "abc").is_none());
         assert!(download_avatar("cdn.discordapp.com", "123", "a/b").is_none());
+    }
+
+    #[test]
+    fn validates_returned_oauth_scopes() {
+        let req = ["identify", "rpc", "rpc.voice.read", "rpc.voice.write"];
+        assert!(has_scopes("identify rpc rpc.voice.read rpc.voice.write", &req));
+        assert!(has_scopes("", &req));
+        assert!(!has_scopes("identify rpc", &req));
     }
 }

@@ -85,11 +85,40 @@ impl TrayItems {
 pub struct App(Arc<Mutex<Shared>>);
 
 impl Shared {
+    /// Writes `config` to disk (keeping secrets in `vault` and making a daily
+    /// backup), refusing to overwrite when loading failed.
+    fn save_with(
+        &self,
+        config: &Config,
+        before: &Config,
+        vault: &impl secrets::Vault,
+    ) -> Result<(), String> {
+        if let Some(error) = &self.load_error {
+            return Err(error.clone());
+        }
+        let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+        if let Err(e) = Config::back_up(&self.path, &today, 10) {
+            log::line(&format!("cannot back up the configuration: {e}"));
+        }
+        let staged = secrets::prepare(config, before, vault);
+        let res = staged.disk.save(&self.path).map_err(|e| e.to_string());
+        staged.finish(res.is_ok(), vault);
+        res
+    }
+
     /// Writes the configuration, its secrets going to the system's store.
     /// `before` is what it replaces.
     pub fn save(&self, before: &Config) -> Result<(), String> {
-        let disk = secrets::stash(self.engine.config(), before, &secrets::System);
-        disk.save(&self.path).map_err(|e| e.to_string())
+        self.save_with(self.engine.config(), before, &secrets::System)
+    }
+
+    /// Validates, backs up, stashes secrets, saves `config` to disk, and only
+    /// on success applies it to the engine.
+    pub fn save_config(&mut self, config: Config) -> Result<(), String> {
+        let before = self.engine.config().clone();
+        self.save_with(&config, &before, &secrets::System)?;
+        self.engine.set_config(config);
+        Ok(())
     }
 }
 
@@ -142,22 +171,15 @@ fn save_config(
     tray: State<'_, TrayItems>,
     config: Config,
 ) -> Result<(), String> {
-    tray.translate(config.language.as_deref());
-    let mut shared = app.lock();
-    if let Some(error) = &shared.load_error {
-        return Err(error.clone());
-    }
-    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-    if let Err(e) = Config::back_up(&shared.path, &today, 10) {
-        log::line(&format!("cannot back up the configuration: {e}"));
-    }
-    let before = shared.engine.config().clone();
-    shared.engine.set_config(config);
-    shared.save(&before)?;
-    let agents = shared.engine.config().agents.clone().unwrap_or_default();
-    agents::configure(agents.port, agents.token.clone(), agents.enabled);
-    shared.first_run = false;
-    shared.revision += 1;
+    let agents = {
+        let mut shared = app.lock();
+        shared.save_config(config)?;
+        tray.translate(shared.engine.config().language.as_deref());
+        shared.first_run = false;
+        shared.revision += 1;
+        shared.engine.config().agents.clone().unwrap_or_default()
+    };
+    agents::configure(agents.port, agents.token, agents.enabled);
     Ok(())
 }
 
@@ -173,9 +195,10 @@ fn live(app: State<'_, App>) -> BTreeMap<String, String> {
 #[tauri::command]
 fn select_deck(app: State<'_, App>, id: String) -> Result<(), String> {
     let mut shared = app.lock();
+    let before = shared.engine.config().clone();
     shared.engine.select_deck(&id);
     if shared.load_error.is_none() {
-        shared.save(shared.engine.config())?;
+        shared.save(&before)?;
     }
     Ok(())
 }
@@ -408,13 +431,8 @@ fn ai_status(refresh: bool) -> Vec<AiTool> {
     ["claude", "codex", "antigravity", "opencode"]
         .into_iter()
         .map(|id| {
-            let checking = !usage::answered(id);
-            AiTool {
-                id,
-                installed: usage::installed(id),
-                problem: usage::get(id, "").problem,
-                checking,
-            }
+            let (usage, checking) = usage::status(id);
+            AiTool { id, installed: usage::installed(id), problem: usage.problem, checking }
         })
         .collect()
 }
@@ -489,11 +507,12 @@ fn remove_claude_statusline(app: State<'_, App>) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn claude_integration() -> agents::ClaudeState {
+fn claude_integration(app: State<'_, App>) -> agents::ClaudeState {
+    let settings = app.lock().engine.config().agents.clone().unwrap_or_default();
     match agents::claude_settings_path() {
         Some(path) => {
-            let mut state = agents::claude_state(&path);
-            agents::other_state(&mut state);
+            let mut state = agents::claude_state_for(&path, settings.port, &settings.token);
+            agents::other_state_for(&mut state, settings.port, &settings.token);
             state
         }
         None => agents::ClaudeState {
@@ -521,13 +540,11 @@ fn discord_connect(app: State<'_, App>, client_id: String) -> Result<(), String>
     }
     let settings = {
         let mut shared = app.lock();
-        let before = shared.engine.config().clone();
-        let mut cfg = before.clone();
+        let mut cfg = shared.engine.config().clone();
         let mut discord = cfg.discord.unwrap_or_default();
         discord.client_id = client_id.clone();
         cfg.discord = Some(discord.clone());
-        shared.engine.set_config(cfg);
-        shared.save(&before)?;
+        shared.save_config(cfg)?;
         shared.revision += 1;
         discord
     };
@@ -569,8 +586,13 @@ fn export_config(app: State<'_, App>, path: PathBuf) -> Result<(), String> {
 /// Reads such a file. Nothing changes until the window saves what the user accepts.
 #[tauri::command]
 fn read_export(path: PathBuf) -> Result<Config, String> {
-    if !path.is_file() {
+    const MAX_EXPORT_BYTES: u64 = 16 * 1024 * 1024;
+    let meta = std::fs::metadata(&path).map_err(|_| "error.noFile".to_string())?;
+    if !meta.is_file() {
         return Err("error.noFile".into());
+    }
+    if meta.len() > MAX_EXPORT_BYTES {
+        return Err("error.fileTooLarge".into());
     }
     Config::load(&path).map_err(|e| e.to_string())
 }
@@ -869,9 +891,113 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+    use crate::secrets::Vault;
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    #[derive(Default)]
+    struct MockVault(RefCell<HashMap<String, String>>);
+    impl secrets::Vault for MockVault {
+        fn read(&self, name: &str) -> Option<String> {
+            self.0.borrow().get(name).cloned()
+        }
+        fn write(&self, name: &str, value: &str) -> bool {
+            self.0.borrow_mut().insert(name.into(), value.into());
+            true
+        }
+        fn delete(&self, name: &str) {
+            self.0.borrow_mut().remove(name);
+        }
+    }
+
+    fn temp_path(tag: &str) -> (PathBuf, PathBuf) {
+        let dir = std::env::temp_dir().join(format!(
+            "deckflux-main-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.json");
+        (dir, path)
+    }
+
     #[test]
     fn quotes_a_hook_path_only_when_it_must() {
         assert_eq!(super::shell_word("C:/Apps/deckflux.exe"), "C:/Apps/deckflux.exe");
         assert_eq!(super::shell_word("C:/My Apps/d.exe"), "\"C:/My Apps/d.exe\"");
+    }
+
+    #[test]
+    fn refuses_save_when_load_error_is_set_and_preserves_file_and_vault() {
+        let (dir, path) = temp_path("load-err");
+        std::fs::write(&path, r#"{"version":99}"#).unwrap();
+        let vault = MockVault::default();
+        vault.write("obs-password", "keep");
+        let shared = Shared {
+            engine: Engine::new(Config::default()),
+            decks: BTreeMap::new(),
+            values: BTreeMap::new(),
+            quitting: false,
+            failed: BTreeMap::new(),
+            revision: 1,
+            path: path.clone(),
+            load_error: Some("newer version".into()),
+            deck_errors: BTreeMap::new(),
+            first_run: false,
+        };
+        let next = Config { brightness: 90, ..Default::default() };
+        assert!(shared.save_with(&next, shared.engine.config(), &vault).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), r#"{"version":99}"#);
+        assert_eq!(vault.read("obs-password").as_deref(), Some("keep"));
+        assert!(!dir.join("backups").exists());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn shared_save_creates_daily_backup_and_keeps_engine_unchanged_on_disk_error() {
+        let (dir, path) = temp_path("backup");
+        Config::default().save(&path).unwrap();
+        let vault = MockVault::default();
+        let shared = Shared {
+            engine: Engine::new(Config::default()),
+            decks: BTreeMap::new(),
+            values: BTreeMap::new(),
+            quitting: false,
+            failed: BTreeMap::new(),
+            revision: 1,
+            path: path.clone(),
+            load_error: None,
+            deck_errors: BTreeMap::new(),
+            first_run: false,
+        };
+        let next = Config { brightness: 42, ..Default::default() };
+        shared.save_with(&next, shared.engine.config(), &vault).unwrap();
+        let backups: Vec<_> = std::fs::read_dir(dir.join("backups")).unwrap().collect();
+        assert_eq!(backups.len(), 1);
+
+        // Saving to a directory fails and leaves engine & vault consistent.
+        let blocked = Shared { path: dir.clone(), ..shared };
+        let with_obs = Config {
+            obs: Some(deckflux_core::ObsServer {
+                mode: deckflux_core::ObsMode::Websocket,
+                port: 4455,
+                password: "secret".into(),
+            }),
+            ..Default::default()
+        };
+        assert!(blocked.save_with(&with_obs, blocked.engine.config(), &vault).is_err());
+        assert_eq!(vault.read("obs-password"), None);
+        assert_eq!(blocked.engine.config().brightness, 60);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn rejects_oversized_export_files() {
+        let (dir, path) = temp_path("oversized");
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(16 * 1024 * 1024 + 1).unwrap();
+        assert_eq!(read_export(path).unwrap_err(), "error.fileTooLarge");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

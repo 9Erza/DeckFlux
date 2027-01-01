@@ -269,7 +269,9 @@ impl Live {
         }
         if let Some(worker) = &inner.discord {
             let members = merged.discord_members && inner.discord_settings.show_members;
-            let avatars = members && inner.discord_settings.show_avatars;
+            let avatars = members
+                && inner.discord_settings.show_avatars
+                && !inner.discord_settings.hide_names;
             worker.set_wants(merged.discord_speaking, members, avatars);
         }
         crate::media::set_wanted(merged.media, self.changed.clone());
@@ -344,7 +346,7 @@ impl Live {
             status: if !configured {
                 DiscordStatus::NotConfigured
             } else if has_token {
-                DiscordStatus::Offline
+                DiscordStatus::Standby
             } else {
                 DiscordStatus::NeedsAuth
             },
@@ -371,20 +373,32 @@ impl Live {
         if res.is_ok()
             && let Some(tx) = tx
         {
-            let _ = tx.try_send((std::time::Instant::now(), discord::Request::ReloadAuth));
+            let (reply, rx) = std::sync::mpsc::sync_channel(1);
+            if tx.try_send((std::time::Instant::now(), discord::Request::ReloadAuth(reply))).is_ok()
+            {
+                let _ = rx.recv_timeout(std::time::Duration::from_millis(500));
+            }
         }
         res
     }
 
     pub fn discord_disconnect(&self) {
-        let (client_id, store, state_arc) = {
+        let (client_id, store, state_arc, tx) = {
             let inner = lock(&self.inner);
             (
                 inner.discord_settings.client_id.clone(),
                 inner.discord_store.clone(),
                 lock(&self.discord_state).clone(),
+                inner.discord_tx.clone(),
             )
         };
+        if let Some(tx) = tx {
+            let (reply, rx) = std::sync::mpsc::sync_channel(1);
+            if tx.try_send((std::time::Instant::now(), discord::Request::Disconnect(reply))).is_ok()
+            {
+                let _ = rx.recv_timeout(std::time::Duration::from_millis(1000));
+            }
+        }
         if let Some(store) = store {
             discord::disconnect(&client_id, store.as_ref(), Some(&state_arc), Some(&self.changed));
         }
@@ -535,5 +549,33 @@ mod tests {
         live.want("deck", Wanted::default());
         assert!(!live.discord_running.load(Ordering::Relaxed));
         assert!(live.discord_snapshot().is_none());
+    }
+
+    #[test]
+    fn discord_status_reports_standby_when_authorized_and_idle() {
+        struct TokenPresent;
+        impl TokenStore for TokenPresent {
+            fn read(&self) -> Option<discord::TokenBundle> {
+                Some(discord::TokenBundle {
+                    access_token: "a".into(),
+                    refresh_token: None,
+                    expires_at: u64::MAX,
+                    scope: "identify rpc rpc.voice.read rpc.voice.write".into(),
+                })
+            }
+            fn write(&self, _: &discord::TokenBundle) -> bool {
+                true
+            }
+            fn delete(&self) {}
+        }
+        let live = Live::new();
+        live.set_discord_store(Arc::new(TokenPresent));
+        live.set_discord(DiscordSettings {
+            client_id: "123456789012345678".into(),
+            show_members: true,
+            show_avatars: true,
+            hide_names: true,
+        });
+        assert_eq!(live.discord_status().status, DiscordStatus::Standby);
     }
 }

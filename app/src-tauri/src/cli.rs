@@ -41,8 +41,10 @@ pub fn run(args: &[String]) -> i32 {
             let (line, limits) = statusline(&stdin, tool);
             let _ = writeln!(std::io::stdout(), "{line}");
             let _ = std::io::stdout().flush();
-            let body = json!({ "tool": tool, "limits": limits });
-            let _ = post(port, token, &body);
+            if std::env::var_os(crate::usage::POLL_ENV).is_none() && !limits.is_empty() {
+                let body = json!({ "tool": tool, "limits": limits });
+                let _ = post(port, token, &body);
+            }
         }
         _ => {}
     }

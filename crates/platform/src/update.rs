@@ -25,11 +25,14 @@ fn newest(releases: &Value, current: &str) -> Option<String> {
         .filter(|r| r["draft"] != true)
         .filter_map(|r| {
             let tag = r["tag_name"].as_str()?;
-            Some((parse(tag)?, tag))
+            let pre = r["prerelease"] == true;
+            Some((parse(tag)?, pre, tag))
         })
-        .filter(|(v, _)| *v > current && (v.pre.is_empty() || !current.pre.is_empty()))
+        .filter(|(v, pre, _)| {
+            *v > current && ((!pre && v.pre.is_empty()) || !current.pre.is_empty())
+        })
         .max_by(|a, b| a.0.cmp(&b.0))
-        .map(|(_, tag)| tag.to_string())
+        .map(|(_, _, tag)| tag.to_string())
 }
 
 /// The latest release, if it is newer than `current`.
@@ -52,12 +55,14 @@ mod tests {
         let list = json!([
             { "tag_name": "v0.3.0-alpha.1" },
             { "tag_name": "v0.2.0" },
+            { "tag_name": "v0.4.0", "prerelease": true },
             { "tag_name": "v0.10.0", "draft": true },
             { "tag_name": "nightly" },
         ]);
-        assert_eq!(newest(&list, "0.2.0-alpha.1").as_deref(), Some("v0.3.0-alpha.1"));
+        assert_eq!(newest(&list, "0.2.0-alpha.1").as_deref(), Some("v0.4.0"));
         assert_eq!(newest(&list, "0.1.0").as_deref(), Some("v0.2.0"));
         assert_eq!(newest(&list, "0.2.0"), None);
-        assert_eq!(newest(&list, "0.3.0-alpha.1"), None);
+        assert_eq!(newest(&list, "0.3.0-alpha.1").as_deref(), Some("v0.4.0"));
+        assert_eq!(newest(&list, "0.4.0"), None);
     }
 }
