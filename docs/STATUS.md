@@ -79,11 +79,19 @@ After alpha.2, to check:
 
 Checked by tests and on this computer, not yet by hand on the decks:
 
-- The OBS session was tested against a stand-in server (events, mute, meters, no blocking). The real
-  OBS on this computer has its WebSocket server off (port 4455 not listening), so nothing has been
-  checked against OBS itself. To check: in OBS open Tools -> WebSocket Server Settings, enable it
-  (port 4455), copy the password into DeckFlux settings (Integrations -> OBS server password), then
-  put an OBS key and an OBS level key on a page and change mute/scene/recording in OBS.
+- [OBS Bridge](OBS.md), Windows x64. Production DLL opened by libobs 33.1.0, separate
+  test module initialized with a fake frontend. Synthetic audio tested mute, volume,
+  peaks, meter removal and reconnection. Replay signals were simulated. WebSocket was
+  tested against a stand-in. The installer logic was tested in temporary storage.
+  The settings dialog was checked headlessly in English and Polish at 900×600 and
+  1180×760 with mocked Tauri commands.
+- Still unverified in OBS Studio itself. With OBS closed install Bridge, reopen OBS with
+  WebSocket disabled, verify detection, external mute/scene/visibility changes, audio
+  levels, speaking ring, recording/pause and elapsed time, studio transition and virtual
+  camera. Check replay toggle and save against a playable file. Restart each application
+  independently, then check removal and WebSocket fallback. On AKP05E verify the two
+  OBS dial modes, fast turns, strip responsiveness and meter removal on page switch.
+  No live stream was started. Check stream state passively during a normal session.
 - Dial functions checked on this computer with a momentary change that was put back: system volume
   (one step up or down and restored), monitor brightness on the primary monitor through DDC/CI
   (50% -> 55% -> 50%), and seeking paused Spotify (one step forward and back). The microphone gain
@@ -91,7 +99,7 @@ Checked by tests and on this computer, not yet by hand on the decks:
 - The dial strip display, acceleration and timer logic are covered by core tests and generated
   pictures; nobody has turned a physical knob on the AJAZZ yet. Turn slowly and fast, press to
   change modes, check the zone above each knob reads the mode, value and bar.
-- No OBS level meter subscription is active while no OBS meter/speaking key is visible; the tray
+- OBS meter subscriptions follow visible meters, speaking rings and the active volume dial. The tray
   figures with live keys were measured after this change (see ARCHITECTURE.md).
 
 Now playing, checked on 2027-01-01 against the owner's paused Spotify through Windows media
@@ -114,8 +122,7 @@ endpoint accepts their events, but no hooks are written. The waiting pulse and t
 press were not checked on a deck or with a real tool window; a tool without its own window (a
 terminal Claude Code session) has no window for the press to raise.
 
-OBS setup still needed from the owner: enable the WebSocket server in OBS and enter its password in
-DeckFlux settings. Spotify Web API (optional) needs each user's own client ID. Discord still needs
+Spotify Web API (optional) needs each user's own client ID. Discord still needs
 an application created in the Discord Developer Portal (and the `rpc`/voice scopes verified with a
 spike) before its integration can be built.
 
@@ -127,8 +134,13 @@ spike) before its integration can be built.
 - Sound, program following, locking and idle detection are Windows only (see [MACOS.md](MACOS.md)).
 - Dial functions for Spotify (volume, seek) and Discord (input/output volumes) are not built yet.
 - Monitor brightness uses the primary monitor only and works only where DDC/CI does.
-- The OBS meter subscription sends high-rate events while a meter or speaking ring is shown; CPU
-  with such a key on a deck has not been measured yet.
+- CPU with an actual OBS meter on a physical deck still needs a tray measurement.
+  In a separate headless run, a synthetic libobs host and debug Rust client used
+  0.1% / 0.0% of one core disconnected, 0.4% / 0.0% connected without meters and
+  0.8% / 0.3% with one meter (12 seconds sampled per state, rounded to 0.1%).
+  Private working sets were 2.43–2.46 and 1.16–1.25 MiB respectively. Median request
+  round trip was 5.025 ms, p95 7.529 ms over 100 reads. Excludes OBS GUI, real outputs,
+  DeckFlux rendering and USB. The host generates audio even when disconnected.
 - Dials are displayed on the strip zones of the deck that has four knobs; the strip-wide widgets
   (now playing bar, VU meter, status) are not built yet.
 - Now playing follows any session Windows publishes; choosing a followed session by its source id

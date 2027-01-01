@@ -20,6 +20,12 @@ jobs:
       # The app crate embeds the built interface.
       - run: npm ci && npm run build && npm test
         working-directory: app
+      - name: Build and test OBS Bridge
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./obs-bridge/build.ps1 -Test
+          "DECKFLUX_OBS_BRIDGE=$PWD/target/obs/deckflux-obs.dll" >> $env:GITHUB_ENV
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked

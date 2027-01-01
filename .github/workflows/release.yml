@@ -25,6 +25,12 @@ jobs:
       - run: npm ci && npm test
         working-directory: app
       - run: python scripts/notices.py THIRD-PARTY-NOTICES.txt
+      - name: Build and test OBS Bridge
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          ./obs-bridge/build.ps1 -Test
+          "DECKFLUX_OBS_BRIDGE=$PWD/target/obs/deckflux-obs.dll" >> $env:GITHUB_ENV
       # The licences travel with the program.
       - run: >-
           npm run tauri build -- --config

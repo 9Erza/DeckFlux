@@ -62,6 +62,13 @@ DeckFlux keeps its settings in `%APPDATA%\io.github.9erza.deckflux`, its log in
 `%LOCALAPPDATA%\io.github.9erza.deckflux\logs`, and the OBS password and Home Assistant token in
 Windows Credential Manager.
 
+## OBS Studio
+
+In builds that include [DeckFlux OBS Bridge](docs/OBS.md), close OBS, choose Automatic
+or OBS Bridge only under Settings → Integrations and install Bridge. Reopen OBS.
+The plugin targets OBS 33.1 on Windows x64. No WebSocket setup is needed with Bridge.
+Existing WebSocket configurations keep their transport.
+
 ## What goes over the network
 
 Nothing, until you set something up that needs it:

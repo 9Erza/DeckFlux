@@ -54,8 +54,6 @@ The core imports no Tauri, operating system or HID library.
   DeckFlux does not ship; it reads LibreHardwareMonitor's local web server if the user runs it.
 - **Weather** is from [Open-Meteo](https://open-meteo.com) (no key, free for non-commercial
   use). The town name is sent there only while a weather tile is shown.
-- **OBS control is built in** (obs-websocket 5, in the platform layer): one short connection per
-  press, to this computer only. Tested against a stand-in server, not yet against OBS itself.
 - **A locked computer turns the deck dark** and ignores its keys; after sleep every screen is
   drawn again. Lock detection is Windows only.
 - **A knob that changes a volume shows it** as a bar on the strip zone above, read once a second
@@ -84,11 +82,11 @@ The core imports no Tauri, operating system or HID library.
   visible keys and dials ask for; a worker thread starts only then and stops when nobody needs it.
   Workers keep a small snapshot under a mutex and bump a revision number; the deck loop never waits
   on them. Live screens redraw at most ten times a second and only changed screens are sent.
-- **OBS holds one session** (`obs.rs`) while an OBS key or dial is visible: it subscribes to scenes,
-  inputs, outputs and scene items, and to the high-rate level meters only while a meter or speaking
-  ring is shown. A press is sent through the session and waits at most briefly; when OBS is off or
-  wrong the key says so and other keys are not held up. A short one-shot connection remains as a
-  fallback for the editor's name lists and tests.
+- **OBS holds one local session** while an OBS key or dial needs it. The optional
+  [OBS Bridge](OBS.md) uses a C++ OBS frontend module and Windows named pipes. Rust owns
+  transport choice, state, actions, dials, replay confirmation and reconnect. WebSocket 5
+  remains available on loopback. Editor lists reuse live state when possible. The deck
+  loop reads snapshots only. Audio and DDC/CI dial queries run outside the shared app lock.
 - **Media sessions** (`media.rs`) are read from Windows' media transport controls by a worker while
   a now-playing key or a seek/track dial is visible. It keeps every session a key could follow,
   downscales album art to 160 px, looks up the program's icon by its running window and caches both.

@@ -7,6 +7,7 @@ Instructions for every AI agent working in this repository, regardless of vendor
 DeckFlux is a planned open-source desktop application for Elgato Stream Deck devices and similar macro decks. See [README.md](README.md) for goals and status.
 
 - Released as an alpha for Windows: a Rust core with a Tauri 2 and Svelte 5 interface. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+- The optional C++ OBS Bridge for Windows x64 and its isolated test are in [docs/OBS.md](docs/OBS.md).
 - Device support and what has been verified is listed in [docs/DEVICES.md](docs/DEVICES.md).
 - Hand checks still owed, known limits and next steps are in [docs/STATUS.md](docs/STATUS.md).
 - What to build next is in [docs/ROADMAP.md](docs/ROADMAP.md).
