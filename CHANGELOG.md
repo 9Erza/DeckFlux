@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Pages can be moved and duplicated.
 - A key whose action fails gets a red frame for a moment.
 - A deck that stops answering is dropped and opened again instead of staying frozen.
 

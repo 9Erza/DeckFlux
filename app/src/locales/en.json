@@ -397,5 +397,8 @@
   "icons.refresh": "Refresh",
   "fields.installed": "Installed programs",
   "fields.chooseInstalled": "Choose one…",
-  "app.restore": "Restore profiles from a backup…"
+  "app.restore": "Restore profiles from a backup…",
+  "app.pageEarlier": "Move page earlier",
+  "app.pageLater": "Move page later",
+  "app.copyPage": "Duplicate page"
 }

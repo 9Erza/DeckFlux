@@ -397,5 +397,8 @@
   "icons.refresh": "Odśwież",
   "fields.installed": "Zainstalowane programy",
   "fields.chooseInstalled": "Wybierz…",
-  "app.restore": "Przywróć profile z kopii…"
+  "app.restore": "Przywróć profile z kopii…",
+  "app.pageEarlier": "Przesuń stronę wcześniej",
+  "app.pageLater": "Przesuń stronę dalej",
+  "app.copyPage": "Powiel stronę"
 }

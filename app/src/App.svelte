@@ -345,6 +345,24 @@
     }).then(() => (folder = name));
   }
 
+  /** Moves the open page one place earlier or later; the first page stays first. */
+  function movePage(step) {
+    const from = pages.indexOf(folder);
+    edit((_, p) => p.pages.splice(from + step, 0, ...p.pages.splice(from, 1)));
+  }
+
+  /** A copy of the open page, right after it. */
+  function copyPage() {
+    const source = folder;
+    let i = 2;
+    while (profile.folders[`${source} (${i})`]) i++;
+    const name = `${source} (${i})`;
+    edit((_, p) => {
+      p.folders[name] = structuredClone(p.folders[source]);
+      p.pages.splice(p.pages.indexOf(source) + 1, 0, name);
+    }).then(() => (folder = name));
+  }
+
   /** The first click arms the button, the second one deletes. */
   function confirmed(what) {
     if (confirming !== what) {
@@ -833,6 +851,11 @@
         </select>
         {#if folder !== "root"}
           <input aria-label={t("app.folderName")} title={t("app.renameFolder")} value={folder} onchange={renameFolder} />
+          {#if pages.includes(folder)}
+            <button title={t("app.pageEarlier")} aria-label={t("app.pageEarlier")} disabled={pages[0] === folder} onclick={() => movePage(-1)}>‹</button>
+            <button title={t("app.pageLater")} aria-label={t("app.pageLater")} disabled={pages.at(-1) === folder} onclick={() => movePage(1)}>›</button>
+            <button onclick={copyPage}>{t("app.copyPage")}</button>
+          {/if}
           <button onclick={deleteFolder} onblur={() => (confirming = "")}>
             {t(confirming === "folder" ? "app.confirmDelete" : "app.deleteFolder")}
           </button>
