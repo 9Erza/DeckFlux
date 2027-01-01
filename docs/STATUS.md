@@ -117,8 +117,8 @@ AI tools, checked by tests on 2027-01-01: hook/status-line mapping, the settings
 removal), the authenticated loopback endpoint (a wrong token is refused), and state/limit updates
 driving the tile. Tool state has a separate no-data state before any event, returns to Working
 after PostToolUse/PostToolUseFailure, and clears on SessionEnd; hooks follow the current Claude Code
-names SessionStart, UserPromptSubmit, PermissionRequest, PostToolUse, PostToolUseFailure,
-Notification, Stop and SessionEnd. Not yet checked with real Claude Code hooks or its status line:
+names SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, PostToolUse,
+PostToolUseFailure, Notification, Stop and SessionEnd. Not yet checked with real Claude Code hooks or its status line:
 the owner turns them on in Settings -> AI tools (add hooks, optionally add the usage status line)
 and sees the tile change while Claude works and waits. Codex and Antigravity have no automatic
 setup yet; the agent tile can be chosen for them and the endpoint accepts their events, but no

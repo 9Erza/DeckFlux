@@ -122,8 +122,8 @@ The core imports no Tauri, operating system or HID library.
   the user's button through a temporary file and rename, preserves everything else, is reversible
   (status line restored from a small backup beside the configuration; a missing or damaged backup
   refuses removal) and is never touched at startup. Hooks cover the current Claude Code lifecycle:
-  SessionStart, UserPromptSubmit, PermissionRequest, PostToolUse, PostToolUseFailure, Notification,
-  Stop and SessionEnd. A tool with no data yet shows that instead of Ready; finishing a tool returns
+  SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest, PostToolUse, PostToolUseFailure,
+  Notification, Stop and SessionEnd. A tool with no data yet shows that instead of Ready; finishing a tool returns
   it to Working and closing the session clears its state and limits.
 
 ## Resource use

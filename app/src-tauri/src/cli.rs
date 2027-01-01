@@ -53,7 +53,7 @@ fn hook_phase(stdin: &str) -> Option<&'static str> {
     let value: Value = serde_json::from_str(stdin).ok()?;
     match value["hook_event_name"].as_str()? {
         "SessionStart" => Some("idle"),
-        "UserPromptSubmit" | "PostToolUse" | "PostToolUseFailure" => Some("working"),
+        "UserPromptSubmit" | "PreToolUse" | "PostToolUse" | "PostToolUseFailure" => Some("working"),
         "PermissionRequest" => Some("waiting"),
         "Stop" => Some("done"),
         "SessionEnd" => Some("clear"),
@@ -163,7 +163,7 @@ mod tests {
             hook_phase(r#"{"hook_event_name":"Notification","notification_type":"idle_prompt"}"#),
             Some("done")
         );
-        assert_eq!(hook_phase(r#"{"hook_event_name":"PreToolUse"}"#), None);
+        assert_eq!(hook_phase(r#"{"hook_event_name":"PreToolUse"}"#), Some("working"));
         assert_eq!(hook_phase("not json"), None);
     }
 

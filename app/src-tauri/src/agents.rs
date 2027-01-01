@@ -289,9 +289,10 @@ pub fn claude_settings_path() -> Option<PathBuf> {
     Some(PathBuf::from(home?).join(".claude").join("settings.json"))
 }
 
-const HOOK_EVENTS: [&str; 8] = [
+const HOOK_EVENTS: [&str; 9] = [
     "SessionStart",
     "UserPromptSubmit",
+    "PreToolUse",
     "PermissionRequest",
     "PostToolUse",
     "PostToolUseFailure",
