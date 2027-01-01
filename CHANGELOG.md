@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Opening the window from the tray no longer flashes white.
 - The volume bar choice is also offered at the strip zone the bar shows on, and the bar follows the
   knob without a delay. A message such as "set up Discord" no longer draws over a key's icon.
 - Installed plugins' actions are listed on their own under "Your plugins".
