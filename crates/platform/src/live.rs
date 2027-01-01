@@ -359,6 +359,16 @@ impl Live {
         }
     }
 
+    /// Forgets the Discord worker and its state so a stuck session cannot publish.
+    fn reset_discord(&self, inner: &mut Inner) {
+        if let Some(worker) = inner.discord.take() {
+            worker.stop();
+        }
+        inner.discord_tx = None;
+        self.discord_running.store(false, Ordering::Relaxed);
+        self.clear_discord();
+    }
+
     pub fn discord_authorize(&self, client_id: &str) -> Result<(), &'static str> {
         let (store, state_arc, tx) = {
             let inner = lock(&self.inner);
@@ -374,33 +384,47 @@ impl Live {
             && let Some(tx) = tx
         {
             let (reply, rx) = std::sync::mpsc::sync_channel(1);
-            if tx.try_send((std::time::Instant::now(), discord::Request::ReloadAuth(reply))).is_ok()
-            {
-                let _ = rx.recv_timeout(std::time::Duration::from_millis(500));
+            let confirmed = tx
+                .try_send((std::time::Instant::now(), discord::Request::ReloadAuth(reply)))
+                .is_ok()
+                && rx.recv_timeout(std::time::Duration::from_millis(500)).is_ok();
+            if !confirmed {
+                // A busy session must not keep the old credentials; start a fresh worker.
+                let mut inner = lock(&self.inner);
+                self.reset_discord(&mut inner);
+                self.apply(&mut inner);
             }
         }
         res
     }
 
     pub fn discord_disconnect(&self) {
-        let (client_id, store, state_arc, tx) = {
+        let (client_id, store, tx) = {
             let inner = lock(&self.inner);
             (
                 inner.discord_settings.client_id.clone(),
                 inner.discord_store.clone(),
-                lock(&self.discord_state).clone(),
                 inner.discord_tx.clone(),
             )
         };
-        if let Some(tx) = tx {
+        let confirmed = if let Some(tx) = tx {
             let (reply, rx) = std::sync::mpsc::sync_channel(1);
-            if tx.try_send((std::time::Instant::now(), discord::Request::Disconnect(reply))).is_ok()
-            {
-                let _ = rx.recv_timeout(std::time::Duration::from_millis(1000));
-            }
+            tx.try_send((std::time::Instant::now(), discord::Request::Disconnect(reply))).is_ok()
+                && rx.recv_timeout(std::time::Duration::from_millis(1000)).is_ok()
+        } else {
+            false
+        };
+        if !confirmed {
+            let mut inner = lock(&self.inner);
+            self.reset_discord(&mut inner);
         }
+        let state_arc = lock(&self.discord_state).clone();
         if let Some(store) = store {
             discord::disconnect(&client_id, store.as_ref(), Some(&state_arc), Some(&self.changed));
+        }
+        if !confirmed {
+            let mut inner = lock(&self.inner);
+            self.apply(&mut inner);
         }
     }
 

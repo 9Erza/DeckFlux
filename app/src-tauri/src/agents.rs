@@ -181,8 +181,9 @@ fn serve(
         match listener.accept() {
             Ok((stream, _)) => {
                 let token = lock(&token).clone();
-                if active.load(Ordering::Relaxed) < 8 {
-                    active.fetch_add(1, Ordering::Relaxed);
+                let slot = active
+                    .try_update(Ordering::Relaxed, Ordering::Relaxed, |n| (n < 8).then_some(n + 1));
+                if slot.is_ok() {
                     let active = active.clone();
                     let _ =
                         thread::Builder::new().name("deckflux-agent-req".into()).spawn(move || {
