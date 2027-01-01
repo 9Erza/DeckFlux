@@ -430,13 +430,13 @@ fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> 
     let text = |text| Overlay { text: Some(text), ..Overlay::default() };
     let mut overlay = match tile {
         None => Overlay::default(),
-        Some(Tile::Clock { seconds, date }) => {
+        Some(Tile::Clock { seconds, date, zone }) => {
             let format = match (date, seconds) {
                 (true, _) => "%d.%m",
                 (false, true) => "%H:%M:%S",
                 (false, false) => "%H:%M",
             };
-            text(chrono::Local::now().format(format).to_string())
+            text(time_in(&zone, chrono::Utc::now(), format))
         }
         Some(Tile::Timer { time, rest, .. }) => {
             Overlay { alert: rest.then_some(tile::GOOD), ..text(duration(time)) }
@@ -458,6 +458,18 @@ fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> 
     let style = binding.and_then(|b| b.style.as_ref());
     let color = tile::color(style.and_then(|s| s["text_color"].as_str()));
     Face { button: engine.button(control), image, overlay, color, level: None }
+}
+
+/// The time in `zone`, the computer's own when none is named. A name nobody
+/// knows shows a question mark rather than a wrong time.
+fn time_in(zone: &str, now: chrono::DateTime<chrono::Utc>, format: &str) -> String {
+    if zone.is_empty() {
+        return now.with_timezone(&chrono::Local).format(format).to_string();
+    }
+    match zone.parse::<chrono_tz::Tz>() {
+        Ok(zone) => now.with_timezone(&zone).format(format).to_string(),
+        Err(_) => "?".into(),
+    }
 }
 
 /// `4:05`, or `1:02:03` from an hour up. A started second counts, so a countdown
@@ -546,4 +558,17 @@ fn data_url(picture: &DynamicImage) -> Option<String> {
 fn decode_data_url(url: &str) -> Option<DynamicImage> {
     let data = url.strip_prefix("data:image/png;base64,")?;
     image::load_from_memory(&STANDARD.decode(data).ok()?).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tells_the_time_of_a_named_zone() {
+        let noon = "2027-01-01T12:00:00Z".parse().unwrap();
+        assert_eq!(time_in("Asia/Tokyo", noon, "%H:%M"), "21:00");
+        assert_eq!(time_in("America/New_York", noon, "%H:%M"), "07:00");
+        assert_eq!(time_in("Nowhere/At_all", noon, "%H:%M"), "?");
+    }
 }

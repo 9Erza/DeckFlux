@@ -9,6 +9,8 @@
 
   let { action, profiles, folders, onchange, onnewfolder, onpreset, onicon, nested = false, only } = $props();
 
+  const ZONES = Intl.supportedValuesOf("timeZone");
+
   const GROUPS = {
     basics: ["hotkey", "text", "media", "run", "open", "close_program"],
     sound: ["microphone", "audio_input", "app_volume", "audio_output", "system", "mouse"],
@@ -420,6 +422,15 @@
   <label class="check">
     <input type="checkbox" checked={!!action.params.date} onchange={(e) => set("date", e.target.checked)} />
     {t("fields.date")}
+  </label>
+  <label>
+    {t("fields.zone")}
+    <select value={action.params.zone ?? ""} onchange={(e) => set("zone", e.target.value || undefined)}>
+      <option value="">{t("fields.zoneOwn")}</option>
+      {#each ZONES as zone (zone)}
+        <option value={zone}>{zone.replaceAll("_", " ")}</option>
+      {/each}
+    </select>
   </label>
 {:else if action?.id === "timer"}
   <label>

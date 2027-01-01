@@ -12,6 +12,7 @@ tauri-build = { version = "2", features = [] }
 ab_glyph = "0.2"
 base64 = "0.22"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+chrono-tz = { version = "0.10", default-features = false }
 deckflux-core = { path = "../../crates/core" }
 deckflux-devices = { path = "../../crates/devices" }
 deckflux-platform = { path = "../../crates/platform" }

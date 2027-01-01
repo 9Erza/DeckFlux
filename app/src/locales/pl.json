@@ -400,5 +400,7 @@
   "app.restore": "Przywróć profile z kopii…",
   "app.pageEarlier": "Przesuń stronę wcześniej",
   "app.pageLater": "Przesuń stronę dalej",
-  "app.copyPage": "Powiel stronę"
+  "app.copyPage": "Powiel stronę",
+  "fields.zone": "Strefa czasowa",
+  "fields.zoneOwn": "Tego komputera"
 }

@@ -78,6 +78,9 @@ pub enum Action {
         /// Show the day and month instead.
         #[serde(default)]
         date: bool,
+        /// A time zone such as `Asia/Tokyo`; empty means the computer's own.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        zone: String,
     },
     /// A live tile: a countdown from `minutes`, or a stopwatch for 0. Presses
     /// start, stop and reset it.

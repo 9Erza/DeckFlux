@@ -400,5 +400,7 @@
   "app.restore": "Restore profiles from a backup…",
   "app.pageEarlier": "Move page earlier",
   "app.pageLater": "Move page later",
-  "app.copyPage": "Duplicate page"
+  "app.copyPage": "Duplicate page",
+  "fields.zone": "Time zone",
+  "fields.zoneOwn": "This computer's"
 }

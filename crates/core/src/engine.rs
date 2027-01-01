@@ -22,6 +22,7 @@ pub enum Tile {
     Clock {
         seconds: bool,
         date: bool,
+        zone: String,
     },
     /// Time left for a countdown, time passed for a stopwatch.
     Timer {
@@ -206,7 +207,7 @@ impl Engine {
     /// The live tile on a control, if it has one.
     pub fn tile(&self, control: Control, now: Instant) -> Option<Tile> {
         match self.visible()?.get(&control)?.action.as_ref()?.resolve()? {
-            Action::Clock { seconds, date } => Some(Tile::Clock { seconds, date }),
+            Action::Clock { seconds, date, zone } => Some(Tile::Clock { seconds, date, zone }),
             Action::Monitor { source, gauge, warn, alarm } => {
                 Some(Tile::Monitor { source, gauge, warn, alarm })
             }

@@ -76,5 +76,5 @@ After alpha.2, to check:
 
 ## Ideas for next time
 
-- Twitch, Spotify and Philips Hue actions; a deck on the screen; world clock with time zones.
+- Twitch, Spotify and Philips Hue actions; a deck on the screen.
 - Twitch actions need an application registered by the owner.
