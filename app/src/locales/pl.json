@@ -370,6 +370,7 @@
   "page.browser": "Przeglądarka",
   "page.windows": "Windows",
   "settings.general": "Ogólne",
+  "settings.secretsPlain": "Systemowy magazyn haseł odmówił zapisu hasła lub tokenu, więc został zapisany w config.json.",
   "settings.deck": "Urządzenie",
   "settings.integrations": "Integracje",
   "app.night": "Przyciemniaj w nocy",

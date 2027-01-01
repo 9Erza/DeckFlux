@@ -370,6 +370,7 @@
   "page.browser": "Browser",
   "page.windows": "Windows",
   "settings.general": "General",
+  "settings.secretsPlain": "The system credential store refused a password or token, so it is saved in config.json instead.",
   "settings.deck": "Deck",
   "settings.integrations": "Integrations",
   "app.night": "Dim the deck at night",

@@ -102,6 +102,11 @@ pub struct Staged {
 }
 
 impl Staged {
+    /// Whether `disk` still carries a secret because the store refused it.
+    pub fn keeps_plain(&self) -> bool {
+        !secret(&self.disk, OBS).is_empty() || !secret(&self.disk, HOME).is_empty()
+    }
+
     pub fn finish(self, saved: bool, vault: &impl Vault) {
         if saved {
             for name in self.deletes {
@@ -119,6 +124,11 @@ impl Staged {
     }
 }
 
+/// Whether a configuration holds a secret in plain text.
+pub fn holds_plain(config: &Config) -> bool {
+    !secret(config, OBS).is_empty() || !secret(config, HOME).is_empty()
+}
+
 /// Stages secrets into `vault` and returns the stripped `disk` config. Call
 /// [`Staged::finish`] after the disk write succeeds or fails.
 pub fn prepare(config: &Config, before: &Config, vault: &impl Vault) -> Staged {
@@ -132,14 +142,19 @@ pub fn prepare(config: &Config, before: &Config, vault: &impl Vault) -> Staged {
             if !prev.is_empty() {
                 deletes.push(name);
             }
-        } else if vault.write(name, value) {
-            if value != prev {
-                rollback.push((name, prev.to_string()));
+            continue;
+        }
+        let stored = vault.read(name);
+        if stored.as_deref() != Some(value) {
+            if !vault.write(name, value) {
+                // The store refused, so the secret stays in the file.
+                continue;
             }
-            match name {
-                OBS => disk.obs.iter_mut().for_each(|s| s.password.clear()),
-                _ => disk.home_assistant.iter_mut().for_each(|s| s.token.clear()),
-            }
+            rollback.push((name, stored.unwrap_or_default()));
+        }
+        match name {
+            OBS => disk.obs.iter_mut().for_each(|s| s.password.clear()),
+            _ => disk.home_assistant.iter_mut().for_each(|s| s.token.clear()),
         }
     }
     Staged { disk, rollback, deletes }
@@ -273,5 +288,39 @@ mod tests {
         staged.finish(true, &vault);
         assert_eq!(vault.read(OBS).as_deref(), Some("new-p"));
         assert_eq!(vault.read(HOME), None);
+    }
+
+    #[test]
+    fn unchanged_secrets_already_in_the_store_are_not_written_again() {
+        struct Counting {
+            inner: Memory,
+            writes: std::cell::Cell<usize>,
+        }
+        impl Vault for Counting {
+            fn read(&self, name: &str) -> Option<String> {
+                self.inner.read(name)
+            }
+            fn write(&self, name: &str, value: &str) -> bool {
+                self.writes.set(self.writes.get() + 1);
+                self.inner.write(name, value)
+            }
+            fn delete(&self, name: &str) {
+                self.inner.delete(name)
+            }
+        }
+        let vault = Counting { inner: Memory::default(), writes: Default::default() };
+        let config = with_secrets();
+        stash(&config, &config, &vault);
+        assert_eq!(vault.writes.get(), 2);
+        let staged = prepare(&config, &config, &vault);
+        assert_eq!(vault.writes.get(), 2);
+        assert!(!staged.keeps_plain());
+        assert!(!holds_plain(&staged.disk));
+        staged.finish(true, &vault);
+
+        let broken = Memory { broken: true, ..Memory::default() };
+        let staged = prepare(&config, &Config::default(), &broken);
+        assert!(staged.keeps_plain());
+        assert!(holds_plain(&staged.disk));
     }
 }

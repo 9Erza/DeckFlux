@@ -319,6 +319,18 @@ impl Config {
             fs::create_dir_all(parent)?;
         }
         let temp = path.with_extension("json.tmp");
+        // May hold fallback secrets, so keep it private to the user.
+        #[cfg(unix)]
+        let mut file = {
+            use std::os::unix::fs::OpenOptionsExt;
+            fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(&temp)?
+        };
+        #[cfg(not(unix))]
         let mut file = fs::File::create(&temp)?;
         file.write_all(&serde_json::to_vec_pretty(self)?)?;
         file.sync_all()?;

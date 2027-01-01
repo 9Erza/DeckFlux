@@ -19,8 +19,11 @@ mod usage;
 use std::{
     collections::BTreeMap,
     path::PathBuf,
-    sync::{Arc, Mutex, MutexGuard},
-    time::Duration,
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -63,7 +66,14 @@ pub struct Shared {
     pub deck_errors: BTreeMap<&'static str, String>,
     /// There was no configuration yet, so the window offers a starting point.
     first_run: bool,
+    /// A change made on a deck, waiting for the input to settle before writing.
+    pending_save: Option<(Config, Instant)>,
+    /// Whether config.json holds a secret in plain text because the store refused.
+    plain_secrets: AtomicBool,
 }
+
+/// How long after the last deck change the configuration is written.
+const SAVE_QUIET: Duration = Duration::from_millis(400);
 
 /// The tray menu entries, kept to change their language.
 struct TrayItems {
@@ -101,8 +111,16 @@ impl Shared {
             log::line(&format!("cannot back up the configuration: {e}"));
         }
         let staged = secrets::prepare(config, before, vault);
+        let plain = staged.keeps_plain();
         let res = staged.disk.save(&self.path).map_err(|e| e.to_string());
-        staged.finish(res.is_ok(), vault);
+        let saved = res.is_ok();
+        staged.finish(saved, vault);
+        if saved {
+            let was = self.plain_secrets.swap(plain, Ordering::Relaxed);
+            if plain && !was {
+                log::line("the credential store refused a secret; it stays in config.json");
+            }
+        }
         res
     }
 
@@ -118,7 +136,37 @@ impl Shared {
         let before = self.engine.config().clone();
         self.save_with(&config, &before, &secrets::System)?;
         self.engine.set_config(config);
+        self.pending_save = None;
         Ok(())
+    }
+
+    /// Keeps a deck change in memory and writes it once the input settles.
+    pub fn defer_save(&mut self, before: Config) {
+        match &mut self.pending_save {
+            Some((_, at)) => *at = Instant::now(),
+            None => self.pending_save = Some((before, Instant::now())),
+        }
+    }
+
+    pub fn pending_save_due(&self) -> bool {
+        self.pending_save.as_ref().is_some_and(|(_, at)| at.elapsed() >= SAVE_QUIET)
+    }
+
+    pub fn discard_pending_save(&mut self) {
+        self.pending_save = None;
+    }
+
+    pub fn flush_pending_save(&mut self) {
+        if let Some((before, _)) = self.pending_save.take() {
+            let config = self.engine.config().clone();
+            if let Err(e) = self.save_with(&config, &before, &secrets::System) {
+                log::line(&e);
+            }
+        }
+    }
+
+    pub fn secrets_in_file(&self) -> bool {
+        self.plain_secrets.load(Ordering::Relaxed)
     }
 }
 
@@ -137,6 +185,7 @@ struct Snapshot {
     load_error: Option<String>,
     deck_error: Option<String>,
     first_run: bool,
+    secrets_in_file: bool,
     system_language: String,
     version: &'static str,
 }
@@ -160,6 +209,7 @@ fn get_state(app: State<'_, App>) -> Snapshot {
         load_error: shared.load_error.clone(),
         deck_error: shared.deck_errors.values().next().cloned(),
         first_run: shared.first_run,
+        secrets_in_file: shared.secrets_in_file(),
         version: env!("CARGO_PKG_VERSION"),
         system_language: i18n::system_language(),
     }
@@ -170,17 +220,17 @@ fn save_config(
     app: State<'_, App>,
     tray: State<'_, TrayItems>,
     config: Config,
-) -> Result<(), String> {
-    let agents = {
+) -> Result<bool, String> {
+    let (agents, plain) = {
         let mut shared = app.lock();
         shared.save_config(config)?;
         tray.translate(shared.engine.config().language.as_deref());
         shared.first_run = false;
         shared.revision += 1;
-        shared.engine.config().agents.clone().unwrap_or_default()
+        (shared.engine.config().agents.clone().unwrap_or_default(), shared.secrets_in_file())
     };
     agents::configure(agents.port, agents.token, agents.enabled);
-    Ok(())
+    Ok(plain)
 }
 
 /// The live screens of the deck being edited, by button; the window asks while it is shown.
@@ -198,7 +248,11 @@ fn select_deck(app: State<'_, App>, id: String) -> Result<(), String> {
     let before = shared.engine.config().clone();
     shared.engine.select_deck(&id);
     if shared.load_error.is_none() {
-        shared.save(&before)?;
+        if let Err(e) = shared.save(&before) {
+            shared.engine.set_config(before);
+            return Err(e);
+        }
+        shared.discard_pending_save();
     }
     Ok(())
 }
@@ -707,6 +761,7 @@ fn darken(handle: &AppHandle) {
     while std::time::Instant::now() < end {
         if let Ok(mut shared) = app.0.try_lock() {
             shared.quitting = true;
+            shared.flush_pending_save();
             asked = true;
             if shared.decks.is_empty() {
                 return;
@@ -794,16 +849,20 @@ fn main() {
             mascot::set_folder(path.with_file_name("mascots"));
             log::start(&app.path().app_log_dir()?);
             log::line(&format!("DeckFlux {} started", env!("CARGO_PKG_VERSION")));
+            let mut plain_secrets = false;
             let (config, load_error) = match Config::load(&path) {
                 Ok(mut config) => {
                     // A file from an earlier version still holds its secrets.
                     if secrets::restore(&mut config, &secrets::System) {
                         let disk = secrets::stash(&config, &config, &secrets::System);
+                        plain_secrets = secrets::holds_plain(&disk);
                         if disk != config {
                             match disk.save(&path) {
                                 Ok(()) => secrets::scrub(&path.with_file_name("backups")),
                                 Err(e) => log::line(&format!("cannot save: {e}")),
                             }
+                        } else if plain_secrets {
+                            secrets::scrub(&path.with_file_name("backups"));
                         }
                     }
                     (config, None)
@@ -829,6 +888,8 @@ fn main() {
                 load_error,
                 deck_errors: BTreeMap::new(),
                 first_run,
+                pending_save: None,
+                plain_secrets: AtomicBool::new(plain_secrets),
             };
             app.manage(Arc::new(panel::Panel::new(&shared.path)));
             let state = App(Arc::new(Mutex::new(shared)));
@@ -945,6 +1006,8 @@ mod tests {
             load_error: Some("newer version".into()),
             deck_errors: BTreeMap::new(),
             first_run: false,
+            pending_save: None,
+            plain_secrets: AtomicBool::new(false),
         };
         let next = Config { brightness: 90, ..Default::default() };
         assert!(shared.save_with(&next, shared.engine.config(), &vault).is_err());
@@ -970,6 +1033,8 @@ mod tests {
             load_error: None,
             deck_errors: BTreeMap::new(),
             first_run: false,
+            pending_save: None,
+            plain_secrets: AtomicBool::new(false),
         };
         let next = Config { brightness: 42, ..Default::default() };
         shared.save_with(&next, shared.engine.config(), &vault).unwrap();
@@ -989,6 +1054,37 @@ mod tests {
         assert!(blocked.save_with(&with_obs, blocked.engine.config(), &vault).is_err());
         assert_eq!(vault.read("obs-password"), None);
         assert_eq!(blocked.engine.config().brightness, 60);
+        let _ = std::fs::remove_file(dir.with_extension("json.tmp"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn deck_changes_are_batched_until_the_input_settles() {
+        let (dir, path) = temp_path("deferred");
+        let mut shared = Shared {
+            engine: Engine::new(Config::default()),
+            decks: BTreeMap::new(),
+            values: BTreeMap::new(),
+            quitting: false,
+            failed: BTreeMap::new(),
+            revision: 1,
+            path: path.clone(),
+            load_error: None,
+            deck_errors: BTreeMap::new(),
+            first_run: false,
+            pending_save: None,
+            plain_secrets: AtomicBool::new(false),
+        };
+        let first = shared.engine.config().clone();
+        shared.engine.set_config(Config { brightness: 55, ..shared.engine.config().clone() });
+        shared.defer_save(first);
+        shared.engine.set_config(Config { brightness: 70, ..shared.engine.config().clone() });
+        shared.defer_save(Config { brightness: 55, ..shared.engine.config().clone() });
+        assert!(!path.exists());
+        assert!(!shared.pending_save_due());
+        shared.flush_pending_save();
+        assert_eq!(Config::load(&path).unwrap().brightness, 70);
+        assert!(!shared.pending_save_due());
         let _ = std::fs::remove_dir_all(dir);
     }
 

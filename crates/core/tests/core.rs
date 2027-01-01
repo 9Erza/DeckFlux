@@ -337,6 +337,17 @@ fn swipe_on_a_track_tile_reports_its_button_for_failure_marks() {
     assert_eq!(engine.swipe_track_control(Control::SwipeLeft), None);
 }
 
+#[cfg(unix)]
+#[test]
+fn config_file_is_private_to_the_user() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = std::env::temp_dir().join(format!("deckflux-perms-{}", std::process::id()));
+    let path = folder.join("config.json");
+    Config::default().save(&path).unwrap();
+    assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+    fs::remove_dir_all(folder).unwrap();
+}
+
 #[test]
 fn keeps_one_backup_a_day_and_only_the_newest() {
     let folder = std::env::temp_dir().join(format!("deckflux-backup-{}", std::process::id()));
