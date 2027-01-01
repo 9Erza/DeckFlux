@@ -75,7 +75,8 @@ podłączenie własnych kont ([szczegóły, po angielsku](docs/AI-TOOLS.md)).
 
 <a href="docs/images/pl/ai-tiles.png"><img src="docs/images/pl/ai-tiles.png" alt="Kafelki AI na decku i wybór maskotki w edytorze" width="100%"></a>
 
-DeckFlux ma 22 własne animowane maskotki, a można też dodać własny GIF:
+DeckFlux ma 22 własne animowane maskotki, wymodelowane i wyrenderowane w Blenderze, a można też dodać
+własny GIF:
 
 ![22 maskotki DeckFlux](docs/images/mascots.png)
 

@@ -75,7 +75,8 @@ connecting your own accounts ([details](docs/AI-TOOLS.md)).
 
 <a href="docs/images/en/ai-tiles.png"><img src="docs/images/en/ai-tiles.png" alt="AI tool tiles on a deck and the mascot picker in the editor" width="100%"></a>
 
-There are 22 animated mascots of DeckFlux's own, or you can use your own GIF:
+There are 22 animated mascots of DeckFlux's own, modelled and rendered in Blender, or you can use your
+own GIF:
 
 ![The 22 DeckFlux mascots](docs/images/mascots.png)
 
