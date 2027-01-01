@@ -17,12 +17,15 @@ function flatValues(value) {
 
 /** Every action in a binding's action, sequences, toggles and dial presses opened up. */
 function* steps(action) {
-  if (!action) return;
-  const p = action.params ?? {};
-  if (action.id === "sequence") for (const step of p.steps ?? []) yield* steps(step);
-  else if (action.id === "toggle") yield* [...steps(p.first), ...steps(p.second)];
+  if (!action || typeof action !== "object") return;
+  const p = action.params && typeof action.params === "object" ? action.params : {};
+  if (action.id === "sequence" && Array.isArray(p.steps)) {
+    for (const step of p.steps) yield* steps(step);
+  } else if (action.id === "toggle") yield* [...steps(p.first), ...steps(p.second)];
   else if (action.id === "dial") {
-    const modes = (p.modes ?? []).filter((m) => m && !DIAL_HARMLESS.has(m.function));
+    const modes = (Array.isArray(p.modes) ? p.modes : []).filter(
+      (m) => m && typeof m === "object" && !DIAL_HARMLESS.has(m.function),
+    );
     if (modes.length) yield { id: "dial", params: { modes } };
     if (p.press) yield* steps(p.press);
   } else yield action;
@@ -49,8 +52,8 @@ export function effects(profiles) {
 
 /** Walks every nested action (`sequence`, `toggle`, `dial.press`) and transforms it. */
 export function mapAction(action, fn) {
-  if (!action) return action;
-  const p = action.params;
+  if (!action || typeof action !== "object") return action;
+  const p = action.params && typeof action.params === "object" ? action.params : null;
   if (action.id === "sequence" && Array.isArray(p?.steps)) {
     p.steps = p.steps.map((s) => mapAction(s, fn)).filter(Boolean);
   } else if (action.id === "toggle" && p) {
@@ -92,29 +95,46 @@ export function updateFolderRefs(profile, from, to) {
  */
 export function addProfiles(config, incoming, newId = () => crypto.randomUUID()) {
   if (!incoming || typeof incoming !== "object") return [];
-  const ids = Object.fromEntries(Object.keys(incoming).map((id) => [id, newId()]));
+  const ids = Object.fromEntries(
+    Object.keys(incoming)
+      .filter((id) => incoming[id] && typeof incoming[id] === "object" && !Array.isArray(incoming[id]))
+      .map((id) => [id, newId()]),
+  );
   const relink = (action) =>
     mapAction(action, (a) => {
       if (a.id === "switch_profile" && a.params) a.params.profile = ids[a.params.profile] ?? "";
       return a;
     });
   const names = new Set(Object.values(config.profiles).map((p) => p.name));
+  const added = [];
   for (const [id, source] of Object.entries(incoming)) {
-    if (!source || typeof source !== "object") continue;
+    const key = ids[id];
+    if (!key) continue;
     const profile = structuredClone(source);
     delete profile.apps;
-    profile.folders ??= { root: {} };
+    if (!profile.folders || typeof profile.folders !== "object" || Array.isArray(profile.folders)) {
+      profile.folders = { root: {} };
+    }
+    for (const folder of Object.keys(profile.folders)) {
+      const controls = profile.folders[folder];
+      if (!controls || typeof controls !== "object" || Array.isArray(controls)) {
+        profile.folders[folder] = {};
+      }
+    }
     profile.folders.root ??= {};
-    let name = profile.name || id;
-    for (let i = 2; names.has(name); i++) name = `${profile.name || id} (${i})`;
+    const base = typeof profile.name === "string" && profile.name.trim() ? profile.name : id;
+    let name = base;
+    for (let i = 2; names.has(name); i++) name = `${base} (${i})`;
     names.add((profile.name = name));
     for (const controls of Object.values(profile.folders))
-      for (const binding of Object.values(controls ?? {})) {
+      for (const binding of Object.values(controls)) {
+        if (!binding || typeof binding !== "object") continue;
         if (binding.action) relink(binding.action);
         if (binding.long_action) relink(binding.long_action);
         if (binding.double_action) relink(binding.double_action);
       }
-    config.profiles[ids[id]] = profile;
+    config.profiles[key] = profile;
+    added.push(key);
   }
-  return Object.values(ids);
+  return added;
 }

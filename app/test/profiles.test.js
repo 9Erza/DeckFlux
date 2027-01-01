@@ -78,3 +78,49 @@ assert.deepEqual(addProfiles(config, incoming, () => "new"), ["new"]);
 assert.equal(config.profiles.new.name, "Default (2)");
 assert.equal(config.profiles.new.apps, undefined);
 assert.equal(config.profiles.new.folders.root["key:0"].action.params.steps[1].params.profile, "new");
+
+// Odd payloads neither crash the preview nor add broken profiles or folders.
+assert.deepEqual(
+  effects({
+    a: {
+      folders: {
+        root: { "key:0": { action: { id: "dial", params: { modes: "x", press: 5 } } } },
+      },
+    },
+  }),
+  [],
+);
+const odd = {
+  bad: null,
+  list: [],
+  weird: { name: 7, folders: [] },
+  partial: { name: "", folders: { root: "broken", side: [] } },
+};
+const target = { profiles: {} };
+let counter = 0;
+const added = addProfiles(target, odd, () => `id${++counter}`);
+assert.deepEqual(added, ["id1", "id2"]);
+assert.deepEqual(target.profiles.id1.folders, { root: {} });
+assert.deepEqual(target.profiles.id1.name, "weird");
+assert.deepEqual(target.profiles.id2.folders, { root: {}, side: {} });
+assert.deepEqual(target.profiles.id2.name, "partial");
+
+const nested = {
+  folders: {
+    root: {
+      "key:0": {
+        action: {
+          id: "toggle",
+          params: {
+            first: { id: "sequence", params: { steps: [{ id: "open_folder", params: { folder: "Old" } }, timerSound] } },
+            second: { id: "open_folder", params: { folder: "Old" } },
+          },
+        },
+      },
+    },
+  },
+};
+updateFolderRefs(nested, "Old", null);
+assert.equal(nested.folders.root["key:0"].action.params.first.params.steps.length, 1);
+assert.equal(nested.folders.root["key:0"].action.params.first.params.steps[0].id, "timer");
+assert.equal(nested.folders.root["key:0"].action.params.second, undefined);

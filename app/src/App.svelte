@@ -24,6 +24,7 @@
   let deck = $state.raw(null);
   let decks = $state.raw([]);
   let loadError = $state("");
+  let secretsInFile = $state(false);
   let error = $state("");
   let folder = $state("root");
   let selected = $state("key:0");
@@ -111,6 +112,7 @@
     deck = state.deck;
     decks = state.decks ?? [];
     loadError = state.load_error ?? "";
+    secretsInFile = state.secrets_in_file ?? false;
     deckError = state.deck_error ?? "";
     firstRun = state.first_run;
     version = state.version;
@@ -180,7 +182,7 @@
 
   async function save(next, record = true) {
     try {
-      await invoke("save_config", { config: next });
+      secretsInFile = await invoke("save_config", { config: next });
       if (record) {
         history.record(config, next);
         undoable = history.size;
@@ -205,13 +207,13 @@
 
   /** Stores a binding, redrawing its screen; an empty one is removed. */
   async function put(control, binding, name = folder) {
-    if (!control) return;
+    if (!control) return false;
     const next = { ...binding };
     const size = screenSize(control);
     delete next.image;
     delete next.on_image;
     if (size) await draw(next, size);
-    await edit((_, p) => {
+    return edit((_, p) => {
       const used = ["label", "icon", "color", "style", "action", "long_action", "double_action"].some((k) => next[k]);
       if (used) p.folders[name][control] = next;
       else delete p.folders[name][control];
@@ -242,12 +244,13 @@
   function update(patch) {
     const [control, name] = [selected, folder];
     const others = sameKnob(control, patch.action);
-    return put(control, { ...controls[control], ...patch })
-      .then(async () => {
-        for (const [other, binding] of others) await put(other, binding, name);
-      })
-      .then(() => patch.action?.id === "open" && siteIcon(control, name, patch.action.params.target))
-      .catch((e) => (error = e.message));
+    return (async () => {
+      if (!(await put(control, { ...controls[control], ...patch }))) return;
+      for (const [other, binding] of others) {
+        if (!(await put(other, binding, name))) return;
+      }
+      if (patch.action?.id === "open") await siteIcon(control, name, patch.action.params.target);
+    })().catch((e) => (error = e.message));
   }
 
   // Icons fetched since the window opened, which a new address may replace.
@@ -318,7 +321,7 @@
     if (from === to || !controls[from]) return;
     const [source, target, name] = [controls[from], controls[to], folder];
     selected = to;
-    await put(to, source, name);
+    if (!(await put(to, source, name))) return;
     await put(from, target ?? {}, name);
   }
 
@@ -329,7 +332,7 @@
     for (const control of Object.keys(controls)) {
       if (!control.startsWith("key:") || control === selected) continue;
       const current = config.profiles[config.active_profile].folders[name][control];
-      await put(control, { ...current, color, style }, name);
+      if (!(await put(control, { ...current, color, style }, name))) break;
     }
   }
 
@@ -388,12 +391,13 @@
   function keydown(event) {
     const modalOpen = Boolean(settings || incoming || tour || (firstRun && !loadError));
     if (event.key === "Escape") {
-      // A dialog closes first.
+      // Editing a field ends first, then a dialog closes.
+      if (event.target.closest?.("input, textarea, select")) return void event.target.blur();
       if (incoming) return void (incoming = null);
       if (settings) return void (settings = false);
       if (tour && tour !== "pick") return void (tour = "");
       if (menu) return void (menu = null);
-      if (!modalOpen && !event.target.closest("input, textarea, select")) selected = "";
+      if (!modalOpen) selected = "";
       return;
     }
     if (modalOpen || event.target.closest("input, textarea, select")) return;
@@ -411,7 +415,7 @@
     while (profile.folders[t("app.folderNumber", { n: i })]) i++;
     const name = t("app.folderNumber", { n: i });
     const [control, from] = [selected, folder];
-    await edit((_, p) => (p.folders[name] = {}));
+    if (!(await edit((_, p) => (p.folders[name] = {})))) return;
     await put("key:0", { label: t("action.back"), action: newAction("back") }, name);
     const action = { ...newAction("open_folder"), params: { folder: name } };
     await put(control, { ...config.profiles[config.active_profile].folders[from][control], action }, from);
@@ -435,7 +439,7 @@
     const opener = { label: name, icon: "lucide:layers", action: { ...newAction("open_folder"), params: { folder: name } } };
     for (const [control, binding] of Object.entries(made)) await draw(binding, screenSize(control));
     await draw(opener, screenSize("key:0"));
-    await edit((_, p) => {
+    const ok = await edit((_, p) => {
       p.folders[name] = made;
       p.pages = [...(p.pages ?? []), name];
       // A key on the first page that leads there, for a deck without swipes.
@@ -443,7 +447,7 @@
       const free = Array.from({ length: layout.keys }, (_, i) => `key:${i}`).find((k) => !root[k]);
       if (free) root[free] = opener;
     });
-    openFolder(name);
+    if (ok) openFolder(name);
   }
 
   function newPage() {
@@ -453,7 +457,7 @@
     edit((_, p) => {
       p.folders[name] = {};
       p.pages = [...(p.pages ?? []), name];
-    }).then(() => openFolder(name));
+    }).then((ok) => ok && openFolder(name));
   }
 
   /** Moves the open page one place earlier or later; the first page stays first. */
@@ -471,7 +475,7 @@
     edit((_, p) => {
       p.folders[name] = structuredClone(p.folders[source]);
       p.pages.splice(p.pages.indexOf(source) + 1, 0, name);
-    }).then(() => openFolder(name));
+    }).then((ok) => ok && openFolder(name));
   }
 
   /** The first click arms the button, the second one deletes. */
@@ -484,15 +488,15 @@
     return true;
   }
 
-  function deleteFolder() {
+  async function deleteFolder() {
     if (!confirmed("folder")) return;
     const name = folder;
-    openFolder("root");
-    edit((_, p) => {
+    const ok = await edit((_, p) => {
       delete p.folders[name];
       if (p.pages) p.pages = p.pages.filter((n) => n !== name);
       updateFolderRefs(p, name, null);
     });
+    if (ok) openFolder("root");
   }
 
   async function addProfile(copyOf) {
@@ -560,8 +564,10 @@
     incoming = null;
     const next = structuredClone(config);
     for (const id of addProfiles(next, profiles)) {
+      const profile = next.profiles[id];
+      if (!profile) continue;
       // Draw the screens again, so each shows what it really holds.
-      for (const controls of Object.values(next.profiles[id].folders))
+      for (const controls of Object.values(profile.folders))
         for (const [control, b] of Object.entries(controls)) {
           const size = screenSize(control);
           // Never keep a picture that came with the file.
@@ -761,6 +767,11 @@
     <div>
       <h2 id="welcome-title">{t("welcome.title")}</h2>
       <p>{t("welcome.text")}</p>
+      {#if loadError || error}
+        <p class="error" role="alert">
+          {loadError ? t("error.config", { detail: loadError }) : errorText(error)}
+        </p>
+      {/if}
       {#each Object.keys(STARTERS) as id (id)}
         <label class="check card">
           <input type="checkbox" bind:group={starters} value={id} />
@@ -777,6 +788,11 @@
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tour-title">
     <div>
       <h2 id="tour-title">{t(`welcome.${tour}Title`)}</h2>
+      {#if loadError || error}
+        <p class="error" role="alert">
+          {loadError ? t("error.config", { detail: loadError }) : errorText(error)}
+        </p>
+      {/if}
       {#if tour === "ai"}
         {#if config.agents?.enabled}
           <AiSetup {claude} onaction={claudeAction} />
@@ -837,6 +853,9 @@
         <p class="error" role="alert">
           {loadError ? t("error.config", { detail: loadError }) : errorText(error)}
         </p>
+      {/if}
+      {#if secretsInFile}
+        <p class="hint" role="status">{t("settings.secretsPlain")}</p>
       {/if}
       <div class="columns">
         <section>
