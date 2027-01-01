@@ -265,6 +265,10 @@ async fn serve(
     // The live state revision and time of the last redraw, to cap the redraw rate.
     let mut last_live = 0;
     let mut last_redraw = Instant::now();
+    // The same for redraws of everything; a moving picture must not hold these back.
+    let mut last_whole = Instant::now();
+    // Whether a speaking ring or a level meter is on show, which asks for quicker looks.
+    let mut listening = false;
     // Whether a tile that moves by itself (now playing, a waiting agent) is visible.
     let mut media_visible = false;
     // How often the moving pictures on show want to be drawn.
@@ -323,9 +327,9 @@ async fn serve(
         // Nothing is written to a sleeping deck, as that could light it again.
         let live = deckflux_platform::live();
         let live_rev = live.revision();
-        // The fast path for meters and speaking rings, capped at ten redraws a second.
-        let live_due = live_rev != last_live && last_redraw.elapsed() >= Duration::from_millis(100);
-        let media_due = media_visible && last_redraw.elapsed() >= Duration::from_millis(250);
+        // The fast path for meters and speaking rings, capped at twenty redraws a second.
+        let live_due = live_rev != last_live && last_whole.elapsed() >= Duration::from_millis(50);
+        let media_due = media_visible && last_whole.elapsed() >= Duration::from_millis(250);
         let motion_due = motion.is_some_and(|step| last_redraw.elapsed() >= step);
         let moving_only;
         // A knob's bar follows the turn at once, not at the next half-second.
@@ -462,6 +466,7 @@ async fn serve(
             live.set_discord(discord_settings);
             // Agent tiles need no more than the half-second check and their own movement.
             media_visible = ask_wanted.media;
+            listening = ask_wanted.discord_speaking || ask_wanted.obs_meters;
             live.want(d.id, ask_wanted);
             motion = slots.iter().filter_map(moves).min();
             // Between the regular redraws only what moves is drawn again.
@@ -482,6 +487,7 @@ async fn serve(
                 lamp = Some(brightness);
             }
             let any = !screens.is_empty();
+            let mut changed_here = false;
             for (control, screen, (width, height), face) in screens {
                 let from_picture = face.picture.as_ref().map(|p| fitted(p, width, height));
                 let mut picture = from_picture
@@ -509,17 +515,25 @@ async fn serve(
                         Some(url) => values.insert(face.button, url),
                         None => values.remove(&face.button),
                     };
+                    changed_here = true;
                 }
                 within(deck.set_image(screen, picture)).await?;
             }
             if any {
                 within(deck.flush()).await?;
             }
+            // Tells the window at once rather than at its next look.
+            if changed_here {
+                let _ = handle.emit("live", d.id);
+            }
         }
         if redrew {
-            last_live = live_rev;
             // From when it began, so that drawing does not slow the pace.
             last_redraw = started;
+            if !moving_only {
+                last_live = live_rev;
+                last_whole = started;
+            }
         }
 
         if app.lock().quitting {
@@ -529,7 +543,8 @@ async fn serve(
         // Input ends the wait at once; the timeout only paces redraws and holds.
         let pending = app.lock().engine.on_deck(d.id, |e| e.pending());
         let live_pending = deckflux_platform::live().revision() != last_live;
-        let mut wait = Duration::from_millis(if pending || live_pending { 25 } else { 100 });
+        let idle = if listening { 40 } else { 100 };
+        let mut wait = Duration::from_millis(if pending || live_pending { 25 } else { idle });
         if let Some(step) = motion.filter(|_| !sleeping) {
             wait =
                 wait.min(step.saturating_sub(last_redraw.elapsed()).max(Duration::from_millis(1)));

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The speaking ring follows your voice without the delay that moving mascots caused.
 - A key that opens a web page takes that site's icon when the address is set, unless it has a
   picture of its own. Only the site itself is asked.
 - The side screen of the FHOU deck can also show Discord and OBS, next to AI tools, Now playing and
