@@ -42,6 +42,7 @@ export const ACTIONS = {
     icon: "circle-dot",
     params: () => ({ modes: [newDialMode("volume")], press: null }),
   },
+  agent: { icon: "bot", params: () => ({ tool: "claude" }) },
   // Only offered inside a sequence.
   wait: { icon: "moon", params: () => ({ ms: 500 }), stepOnly: true },
 };
@@ -148,6 +149,7 @@ export const isTile = (action) => TILES.includes(action?.id);
 
 export const TILES = [
   "clock", "timer", "monitor", "counter", "weather", "now_playing", "status", "value", "command",
+  "agent",
 ];
 
 export const STATS = [
@@ -163,6 +165,7 @@ export function sample(action) {
   if (action.id === "counter") return "0";
   if (action.id === "weather") return "21°C";
   if (action.id === "now_playing") return "♪";
+  if (action.id === "agent") return "…";
   if (action.id === "status") return "24 ms";
   if (action.id === "value" || action.id === "command") return "…";
   const unit = { gpu_temp: "54°C", cpu_temp: "48°C", ram_used: "11.2 GB", vram: "3.1 GB",
@@ -275,6 +278,11 @@ export function summary(action, profiles = {}) {
       return t("summary.steps", { n: p.steps?.length ?? 0 });
     case "dial":
       return (p.modes ?? []).map((m) => t(`dial.${m.function}`)).join(" → ") || fallback;
+    case "agent": {
+      const key = `agent.tool.${p.tool}`;
+      const name = t(key);
+      return name === key ? fallback : name;
+    }
     default:
       return fallback;
   }

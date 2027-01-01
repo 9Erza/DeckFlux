@@ -104,6 +104,15 @@ The core imports no Tauri, operating system or HID library.
   sends signed turns (`DialTurn`) to the platform, which changes volumes, media, OBS, monitor
   brightness or shortcuts. The strip zone above the knob is drawn from `Engine::dial` and the
   platform's reading. Monitor brightness uses DDC/CI through the primary physical monitor.
+- **AI tool states come from hooks** (`app/src-tauri/src/agents.rs`). An opt-in loopback endpoint
+  on `127.0.0.1` accepts small JSON events only with this computer's token; it keeps only a phase
+  and numeric limits per tool (never prompts, paths or tokens of the tool). A tile is drawn from
+  that state (`Action::Agent`), pulses while waiting and pressing raises the tool's window by its
+  process name. Installed hooks and the status line are commands that run
+  `deckflux.exe --agent <port> <token> ...` (`cli.rs`, handled before Tauri starts so they never
+  open a window or a second instance). Claude Code's `~/.claude/settings.json` is changed only on
+  the user's button, preserves everything else, is reversible (status line restored from a small
+  backup beside the configuration) and is never touched at startup.
 
 ## Resource use
 

@@ -516,6 +516,39 @@
     edit((c) => (c.obs = { port: 4455, password: "", ...c.obs, ...patch }));
   }
 
+  let claude = $state.raw({ hooks: false, statusline: false, error: "" });
+  async function refreshClaude() {
+    try {
+      claude = await invoke("claude_integration");
+    } catch (e) {
+      claude = { hooks: false, statusline: false, error: String(e) };
+    }
+  }
+  $effect(() => {
+    if (settings) refreshClaude();
+  });
+  function toggleAgents(event) {
+    const on = event.target.checked;
+    edit((c) => {
+      const old = c.agents ?? { port: 45870, token: "" };
+      c.agents = {
+        ...old,
+        enabled: on,
+        token: old.token || crypto.randomUUID().replaceAll("-", ""),
+      };
+    }).then(() => refreshClaude());
+  }
+  async function claudeAction(name) {
+    let failure = "";
+    try {
+      await invoke(name);
+    } catch (e) {
+      failure = String(e);
+    }
+    await refreshClaude();
+    if (failure) claude = { ...claude, error: failure };
+  }
+
   async function toggleAutostart(event) {
     try {
       await (event.target.checked ? enable() : disable());
@@ -750,6 +783,46 @@
               onchange={(e) => setHome({ token: e.target.value.trim() })}
             />
           </label>
+        </section>
+        <section>
+          <h3>{t("settings.agents")}</h3>
+          <label class="check">
+            <input type="checkbox" checked={!!config.agents?.enabled} onchange={toggleAgents} />
+            {t("app.agentsEnabled")}
+          </label>
+          {#if config.agents?.enabled}
+            <label>
+              {t("app.agentsPort")}
+              <input
+                type="number"
+                min="1"
+                max="65535"
+                value={config.agents.port}
+                onchange={(e) =>
+                  edit((c) => {
+                    c.agents = {
+                      ...c.agents,
+                      port: Math.min(65535, Math.max(1, Math.round(Number(e.target.value)) || 45870)),
+                    };
+                  })}
+              />
+            </label>
+            <p class="hint">{t("app.agentsHint", { port: config.agents.port })}</p>
+            <p class="hint">{t("app.agentsClaudeHint")}</p>
+            {#if claude.error}<p class="hint">{errorText(claude.error)}</p>{/if}
+            <div class="agents-actions">
+              {#if claude.hooks}
+                <button onclick={() => claudeAction("remove_claude_hooks")}>{t("app.agentsRemoveHooks")}</button>
+              {:else}
+                <button onclick={() => claudeAction("install_claude_hooks")}>{t("app.agentsInstallHooks")}</button>
+              {/if}
+              {#if claude.statusline}
+                <button onclick={() => claudeAction("remove_claude_statusline")}>{t("app.agentsRemoveStatusline")}</button>
+              {:else}
+                <button onclick={() => claudeAction("install_claude_statusline")}>{t("app.agentsInstallStatusline")}</button>
+              {/if}
+            </div>
+          {/if}
         </section>
       </div>
     </div>
@@ -1030,6 +1103,11 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0.5rem;
+  }
+  .agents-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
   }
   .mirror {
     display: inline-flex;

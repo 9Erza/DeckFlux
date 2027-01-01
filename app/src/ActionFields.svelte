@@ -13,6 +13,7 @@
 
   const GROUPS = {
     knobs: ["dial"],
+    agents: ["agent"],
     basics: ["hotkey", "text", "media", "run", "open", "close_program"],
     sound: ["microphone", "audio_input", "app_volume", "audio_output", "system", "mouse"],
     live: ["monitor", "clock", "timer", "counter", "weather", "now_playing"],
@@ -585,6 +586,16 @@
     </label>
   {/if}
   <p>{t("fields.weatherHint")}</p>
+{:else if action?.id === "agent"}
+  <label>
+    {t("fields.agentTool")}
+    <select value={action.params?.tool ?? "claude"} onchange={(e) => set("tool", e.target.value)}>
+      {#each ["claude", "codex", "antigravity", "claude_app", "chatgpt"] as tool (tool)}
+        <option value={tool}>{t(`agent.tool.${tool}`)}</option>
+      {/each}
+    </select>
+  </label>
+  <p>{t("fields.agentHint")}</p>
 {:else if action?.id === "now_playing"}
   <label>
     {t("fields.nowPlayingSource")}

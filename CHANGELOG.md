@@ -19,6 +19,12 @@
   bar or ring, and playing or paused. Several programs playing can be chosen; long titles wrap or
   scroll; the look is chosen from four shapes and folded options (program, artist, time, scrolling).
   A program that publishes no timeline shows none.
+- AI tool tiles (`agent`): a key shows whether Claude Code, Codex, Antigravity, Claude or ChatGPT is
+  ready, working, waiting for you or done, and the usage limits a tool reports. A waiting key pulses
+  amber; pressing brings the tool's own window forward. Tiles read state from an opt-in loopback
+  endpoint protected by a private token; Claude Code hooks and its usage status line can be added
+  and removed with one button in Settings → AI tools, changing only DeckFlux's own entries in
+  Claude Code's settings.
 - Live tiles have styles: five clocks (also analog and flip), three dates, three countdowns, a drawn
   weather sky and a needle gauge for statistics, each previewed before it is chosen, with a choice
   of lettering and accent colour.

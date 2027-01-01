@@ -116,6 +116,7 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         }
         Action::DialTurn { dial, mode, steps } => dial::turn(dial, mode, *steps)?,
         Action::DialMixerNext { dial } => dial::mixer_next(dial)?,
+        Action::Agent { tool } => raise_agent(tool)?,
         Action::SwitchProfile { .. }
         | Action::OpenFolder { .. }
         | Action::Back
@@ -292,6 +293,23 @@ fn named(program: &str) -> Result<String, ExecuteError> {
         return Ok(program.into());
     }
     Ok(foreground_program().ok_or("error.noProgram")?)
+}
+
+/// Brings the AI tool's own window forward, when it has one.
+fn raise_agent(tool: &str) -> Result<(), ExecuteError> {
+    let candidates: &[&str] = match tool {
+        "claude" | "claude_app" => &["claude.exe"],
+        "codex" => &["codex.exe"],
+        "antigravity" => &["antigravity.exe"],
+        "chatgpt" => &["chatgpt.exe"],
+        _ => &[],
+    };
+    for program in candidates {
+        if switch_to(program)? {
+            return Ok(());
+        }
+    }
+    Err("error.agentWindow".into())
 }
 
 /// Brings up the program's window if it has one.

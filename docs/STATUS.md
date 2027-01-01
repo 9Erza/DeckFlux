@@ -104,6 +104,16 @@ owner's Spotify was paused and was not started), a browser video with a timeline
 a session without a timeline, two programs playing with a chosen source, the four-tick scrolling
 on a physical deck, and the editor screen for the new style options.
 
+AI tools, checked by tests on 2027-01-01: hook/status-line mapping, the settings merge and removal
+(leaving other hooks, settings and an earlier status line untouched), the authenticated loopback
+endpoint (a wrong token is refused), and state/limit updates driving the tile. Not yet checked with
+real Claude Code hooks or its status line: the owner turns them on in Settings -> AI tools (add
+hooks, optionally add the usage status line) and sees the tile change while Claude works and waits.
+Codex and Antigravity have no automatic setup yet; the agent tile can be chosen for them and the
+endpoint accepts their events, but no hooks are written. The waiting pulse and the window-raise
+press were not checked on a deck or with a real tool window; a tool without its own window (a
+terminal Claude Code session) has no window for the press to raise.
+
 OBS setup still needed from the owner: enable the WebSocket server in OBS and enter its password in
 DeckFlux settings. Spotify Web API (optional) needs each user's own client ID. Discord still needs
 an application created in the Discord Developer Portal (and the `rpc`/voice scopes verified with a
@@ -125,6 +135,9 @@ spike) before its integration can be built.
   is supported in the action and editor, and seeking/skipping dials use the player Windows shows.
 - Media player artwork and program icons are shown only where the player publishes them or the
   program has a window with an icon.
+- AI tool tiles trust the state their hooks report; usage limits appear only where a tool reports
+  them (for Claude Code only when its status line is installed). A waiting tool does not play a
+  sound yet, and Codex/Antigravity hooks are not installed automatically.
 
 ## Also check
 
