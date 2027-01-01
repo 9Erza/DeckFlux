@@ -19,7 +19,7 @@ Update this section when any of it changes.
 ## Before you start
 
 - Read this file, the README, [docs/STATUS.md](docs/STATUS.md), [docs/ROADMAP.md](docs/ROADMAP.md) and any documentation relevant to the task.
-- Read `HANDOFF.local.md` if it exists. It holds rules for the owner's computer and is not committed.
+- Read `MACHINE.local.md` if it exists. It holds rules for the owner's computer and is not committed.
 - Run `git status` and review recent commits and uncommitted changes.
 - Never overwrite, revert, or delete changes made by the owner or another agent.
 
