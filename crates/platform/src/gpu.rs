@@ -1,7 +1,7 @@
 //! Graphics card readings, as Task Manager gets them: any maker's card, no
 //! administrator rights and no extra driver.
 
-use std::collections::HashMap;
+use std::{collections::HashMap, ffi::c_void, mem::transmute};
 
 use ::windows::{
     Wdk::Graphics::Direct3D::{
@@ -10,12 +10,13 @@ use ::windows::{
         D3DKMTQueryAdapterInfo, KMTQAITYPE_ADAPTERPERFDATA, KMTQAITYPE_GETSEGMENTSIZE,
         KMTQUERYADAPTERINFOTYPE,
     },
+    Win32::System::LibraryLoader::{GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW},
     Win32::System::Performance::{
         PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_HCOUNTER, PDH_HQUERY,
         PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData, PdhGetFormattedCounterArrayW,
         PdhOpenQueryW,
     },
-    core::{PCWSTR, w},
+    core::{PCWSTR, s, w},
 };
 
 /// A performance counter, opened on first use.
@@ -27,6 +28,8 @@ struct Counter(PDH_HQUERY, PDH_HCOUNTER);
 pub struct Gpu {
     engine: Option<Counter>,
     memory: Option<Counter>,
+    /// AMD's library, looked for on first use; `None` inside when there is none.
+    amd: Option<Option<Amd>>,
 }
 
 impl Gpu {
@@ -40,6 +43,11 @@ impl Gpu {
             return None;
         };
         busiest(counter.read()?.into_iter())
+    }
+
+    /// Watts an AMD card draws.
+    pub fn watts(&mut self) -> Option<u32> {
+        self.amd.get_or_insert_with(Amd::open).as_ref()?.watts()
     }
 
     /// Bytes of its own memory the fullest card uses.
@@ -188,6 +196,95 @@ pub fn card() -> Card {
     best
 }
 
+/// AMD's display library, which comes with the driver and needs no rights. The
+/// numbers and layouts are from `adl_defines.h` and `adl_structures.h` of its SDK.
+struct Amd {
+    context: *mut c_void,
+    count: Count,
+    query: Query,
+    destroy: Destroy,
+}
+
+type Found = unsafe extern "system" fn() -> isize;
+type Count = unsafe extern "system" fn(*mut c_void, *mut i32) -> i32;
+type Query = unsafe extern "system" fn(*mut c_void, i32, *mut Sensors) -> i32;
+type Destroy = unsafe extern "system" fn(*mut c_void) -> i32;
+
+/// `ADLPMLogDataOutput`: for every sensor whether it is there, and its value.
+#[repr(C)]
+struct Sensors {
+    size: i32,
+    all: [[i32; 2]; 256],
+}
+
+/// `ADL_PMLOG_ASIC_POWER` and `ADL_PMLOG_BOARD_POWER`, whole card last.
+const POWER: [usize; 2] = [73, 23];
+
+unsafe extern "C" {
+    fn malloc(size: usize) -> *mut c_void;
+}
+
+/// The library asks its caller for memory.
+unsafe extern "system" fn allocate(size: i32) -> *mut c_void {
+    // SAFETY: plain allocation of the size asked for.
+    unsafe { malloc(size.max(0) as usize) }
+}
+
+impl Amd {
+    fn open() -> Option<Self> {
+        type Create = unsafe extern "system" fn(
+            unsafe extern "system" fn(i32) -> *mut c_void,
+            i32,
+            *mut *mut c_void,
+        ) -> i32;
+        // SAFETY: loaded from the system folder only; each function is given the
+        // signature the SDK declares for it.
+        unsafe {
+            let library =
+                LoadLibraryExW(w!("atiadlxx.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).ok()?;
+            let find = |name| GetProcAddress(library, name);
+            let create = transmute::<Found, Create>(find(s!("ADL2_Main_Control_Create"))?);
+            let count = transmute::<Found, Count>(find(s!("ADL2_Adapter_NumberOfAdapters_Get"))?);
+            let query = transmute::<Found, Query>(find(s!("ADL2_New_QueryPMLogData_Get"))?);
+            let destroy = transmute::<Found, Destroy>(find(s!("ADL2_Main_Control_Destroy"))?);
+            let mut context = std::ptr::null_mut();
+            // 1: only adapters that are present.
+            if create(allocate, 1, &mut context) != 0 {
+                return None;
+            }
+            Some(Self { context, count, query, destroy })
+        }
+    }
+
+    fn watts(&self) -> Option<u32> {
+        let mut adapters = 0;
+        // SAFETY: a context from `open`, and a number to write.
+        if unsafe { (self.count)(self.context, &mut adapters) } != 0 {
+            return None;
+        }
+        // One card shows up once for each of its outputs, and an integrated one
+        // draws less than the real card, so the largest figure is taken.
+        (0..adapters.min(32))
+            .filter_map(|adapter| {
+                let mut data = Sensors { size: size_of::<Sensors>() as i32, all: [[0; 2]; 256] };
+                // SAFETY: the structure is ours and of the size it names.
+                if unsafe { (self.query)(self.context, adapter, &mut data) } != 0 {
+                    return None;
+                }
+                let sensor = POWER.iter().map(|i| data.all[*i]).find(|s| s[0] != 0)?;
+                u32::try_from(sensor[1]).ok()
+            })
+            .max()
+    }
+}
+
+impl Drop for Amd {
+    fn drop(&mut self) {
+        // SAFETY: created in `open`, destroyed once.
+        unsafe { (self.destroy)(self.context) };
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -214,7 +311,7 @@ mod tests {
             let usage = (gpu.usage(), gpu.memory_used());
             let middle = std::time::Instant::now();
             let c = card();
-            let heat = (c.temperature, c.power, c.fan, c.memory);
+            let heat = (c.temperature, c.power, gpu.watts(), c.fan, c.memory);
             println!(
                 "usage {usage:?} {:?}, temperature {heat:?} {:?}",
                 middle - start,

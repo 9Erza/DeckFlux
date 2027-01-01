@@ -50,6 +50,20 @@ pub struct Overlay {
     pub alert: Option<[u8; 3]>,
     /// A small mark in the corner: the program is open.
     pub dot: bool,
+    /// A sheet of a calendar, which covers the whole screen.
+    pub page: Option<Page>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Page {
+    /// On the coloured top, and under it the day of the week.
+    pub month: String,
+    pub weekday: String,
+    pub day: u32,
+    pub occasion: Option<String>,
+    pub band: [u8; 3],
+    /// A Sunday or a day off, whose number is in the band's colour too.
+    pub free: bool,
 }
 
 impl Overlay {
@@ -61,6 +75,9 @@ impl Overlay {
 pub fn draw(image: DynamicImage, overlay: &Overlay, color: [u8; 3]) -> DynamicImage {
     let mut image = image.into_rgba8();
     let accent = overlay.alert.unwrap_or(ACCENT);
+    if let (Some(page), Some(font)) = (&overlay.page, font()) {
+        draw_page(&mut image, font, page);
+    }
     if let Some(chart) = &overlay.chart {
         draw_chart(&mut image, chart, accent);
     }
@@ -147,6 +164,83 @@ fn draw_chart(image: &mut RgbaImage, chart: &Chart, color: [u8; 3]) {
                 }
             }
         }
+    }
+}
+
+const PAPER: [u8; 3] = [244, 244, 245];
+const INK: [u8; 3] = [24, 24, 27];
+
+/// A rounded sheet: the month on a coloured top, the day large below, and the
+/// weekday or, on a special day, its name at the foot.
+fn draw_page(image: &mut RgbaImage, font: &FontVec, page: &Page) {
+    let (width, height) = (image.width() as f32, image.height() as f32);
+    // A square sheet in the middle, also on a wider screen.
+    let side = width.min(height) * 0.94;
+    let (left, top) = ((width - side) / 2.0, (height - side) / 2.0);
+    let band = top + side * 0.26;
+    let radius = side * 0.16;
+    for y in 0..image.height() {
+        for x in 0..image.width() {
+            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+            let dx = ((px - width / 2.0).abs() - (side / 2.0 - radius)).max(0.0);
+            let dy = ((py - height / 2.0).abs() - (side / 2.0 - radius)).max(0.0);
+            let cover = (radius - dx.hypot(dy) + 0.5).clamp(0.0, 1.0);
+            let inside = (px - left).min(left + side - px).min(py - top).min(top + side - py);
+            if inside >= 0.0 {
+                blend(image, x as i32, y as i32, if py < band { page.band } else { PAPER }, cover);
+            }
+        }
+    }
+    let mut line = |text: &str, size: f32, baseline: f32, color| {
+        centred(image, font, text, side * size, top + side * baseline, side * 0.9, color);
+    };
+    line(&page.month, 0.17, 0.19, [255; 3]);
+    let number = if page.free { page.band } else { INK };
+    let name = page.occasion.as_deref().map(|n| wrap(n, 2, |l| l.chars().count() <= 13));
+    // A name on two lines takes some room from the number.
+    let (size, baseline) = match &name {
+        Some(lines) if lines.len() > 1 => (0.44, 0.63),
+        _ => (0.52, 0.68),
+    };
+    line(&page.day.to_string(), size, baseline, number);
+    match name {
+        None => line(&page.weekday, 0.15, 0.88, [82, 82, 91]),
+        Some(lines) => {
+            let first = if lines.len() > 1 { 0.79 } else { 0.87 };
+            for (row, text) in lines.iter().enumerate() {
+                line(text, 0.14, first + row as f32 * 0.15, page.band);
+            }
+        }
+    }
+}
+
+/// One line in the middle, made smaller if it would be wider than `room`.
+fn centred(
+    image: &mut RgbaImage,
+    font: &FontVec,
+    text: &str,
+    size: f32,
+    baseline: f32,
+    room: f32,
+    color: [u8; 3],
+) {
+    let measure = |size: f32| {
+        let scaled = font.as_scaled(PxScale::from(size));
+        text.chars().map(|c| scaled.h_advance(font.glyph_id(c))).sum::<f32>()
+    };
+    let size = size * (room / measure(size)).min(1.0);
+    let scaled = font.as_scaled(PxScale::from(size));
+    let mut x = (image.width() as f32 - measure(size)) / 2.0;
+    for c in text.chars() {
+        let id = font.glyph_id(c);
+        let glyph = id.with_scale_and_position(size, point(x, baseline));
+        x += scaled.h_advance(id);
+        let Some(outline) = font.outline_glyph(glyph) else { continue };
+        let corner = outline.px_bounds().min;
+        outline.draw(|dx, dy, cover| {
+            let (px, py) = (corner.x as i32 + dx as i32, corner.y as i32 + dy as i32);
+            blend(image, px, py, color, cover);
+        });
     }
 }
 
@@ -329,6 +423,23 @@ mod tests {
     }
 
     #[test]
+    fn a_calendar_page_covers_the_screen_with_paper() {
+        let page = Page {
+            month: "STYCZEŃ".into(),
+            weekday: "piątek".into(),
+            day: 1,
+            occasion: Some("Nowy Rok".into()),
+            band: ALARM,
+            free: true,
+        };
+        let overlay = Overlay { page: Some(page), ..Overlay::default() };
+        let image = draw(DynamicImage::new_rgb8(176, 112), &overlay, [255; 3]).into_rgba8();
+        let count = |c: [u8; 3]| image.pixels().filter(|p| p.0[..3] == c).count();
+        assert!(count(PAPER) > 3000 && count(ALARM) > 1500);
+        assert_eq!(image.get_pixel(2, 2).0[..3], [0, 0, 0]);
+    }
+
+    #[test]
     fn a_fuller_ring_colours_more() {
         let lit = |percent| {
             let overlay = Overlay { chart: Some(Chart::Ring(percent)), ..Overlay::default() };
@@ -352,7 +463,8 @@ mod tests {
             ("long", None, "a longer line of output from some command here", None),
         ];
         for (name, chart, text, alert) in all {
-            let overlay = Overlay { text: Some(text.into()), chart, alert, dot: name == "bar" };
+            let overlay =
+                Overlay { text: Some(text.into()), chart, alert, dot: name == "bar", page: None };
             let image = draw(DynamicImage::new_rgb8(120, 120), &overlay, [255; 3]);
             image.save(format!("{folder}/{name}.png")).unwrap();
         }

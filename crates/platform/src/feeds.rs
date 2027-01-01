@@ -109,16 +109,64 @@ fn encode(text: &str) -> String {
         .collect()
 }
 
-/// Degrees Celsius and the WMO weather code now in the town, from Open-Meteo
-/// (<https://open-meteo.com>, free for non-commercial use, no key).
-pub fn weather(city: &str) -> Result<(f64, u8), ExecuteError> {
+/// A town that answers to a name.
+#[derive(Clone, Debug, serde::Serialize)]
+pub struct Place {
+    pub name: String,
+    pub region: String,
+    pub country: String,
+    /// `latitude,longitude`, as a weather tile keeps it.
+    pub at: String,
+    population: u64,
+}
+
+/// The places called `name`, largest first. `language` is the one the name is
+/// written in: without it Open-Meteo finds "Warszawa" only as a district in Ohio.
+pub fn find_places(name: &str, language: &str) -> Result<Vec<Place>, ExecuteError> {
     let found = json(&format!(
-        "https://geocoding-api.open-meteo.com/v1/search?count=1&name={}",
-        encode(city)
+        "https://geocoding-api.open-meteo.com/v1/search?count=10&name={}&language={}",
+        encode(name),
+        encode(language)
     ))?;
-    let place = &found["results"][0];
-    let (Some(lat), Some(lon)) = (place["latitude"].as_f64(), place["longitude"].as_f64()) else {
-        return Err("error.noPlace".into());
+    Ok(places(&found))
+}
+
+fn places(found: &Value) -> Vec<Place> {
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_string();
+    let mut places: Vec<Place> = found["results"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|p| {
+            let (lat, lon) = (p["latitude"].as_f64()?, p["longitude"].as_f64()?);
+            Some(Place {
+                name: text(&p["name"]),
+                region: text(&p["admin1"]),
+                country: text(&p["country"]),
+                at: format!("{lat},{lon}"),
+                population: p["population"].as_u64().unwrap_or(0),
+            })
+        })
+        .collect();
+    // Stable, so places without a number stay as Open-Meteo ranked them.
+    places.sort_by_key(|p| std::cmp::Reverse(p.population));
+    places
+}
+
+/// Degrees Celsius and the WMO weather code now, from Open-Meteo
+/// (<https://open-meteo.com>, free for non-commercial use, no key). Without a
+/// chosen place in `at`, the largest one called `city` is taken.
+pub fn weather(city: &str, at: &str, language: &str) -> Result<(f64, u8), ExecuteError> {
+    let chosen = at
+        .split_once(',')
+        .and_then(|(lat, lon)| Some((lat.parse::<f64>().ok()?, lon.parse::<f64>().ok()?)));
+    let (lat, lon) = match chosen {
+        Some(place) => place,
+        None => {
+            let best = find_places(city, language)?.into_iter().next().ok_or("error.noPlace")?;
+            let (lat, lon) = best.at.split_once(',').ok_or("error.noPlace")?;
+            (lat.parse().map_err(|_| "error.noPlace")?, lon.parse().map_err(|_| "error.noPlace")?)
+        }
     };
     let now = json(&format!(
         "https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,weather_code"
@@ -142,6 +190,15 @@ mod tests {
         assert_eq!(pick(&value, "n").as_deref(), Some("7"));
         assert_eq!(pick(&value, "data.1.price"), None);
         assert_eq!(pick(&value, "data"), None);
+    }
+
+    #[test]
+    fn puts_the_largest_place_first() {
+        let place = |name: &str, people: Option<u64>| json!({ "name": name, "latitude": 1.5, "longitude": -2.0, "population": people });
+        let found = json!({ "results": [place("a district", None), place("the city", Some(9))] });
+        let found = places(&found);
+        assert_eq!((found[0].name.as_str(), found[0].at.as_str()), ("the city", "1.5,-2"));
+        assert!(places(&json!({})).is_empty());
     }
 
     #[test]

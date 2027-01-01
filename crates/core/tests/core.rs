@@ -217,6 +217,36 @@ fn a_countdown_with_a_sound_rings_once_unless_stopped_first() {
 }
 
 #[test]
+fn the_window_can_put_a_page_on_the_deck_and_back_leaves_it() {
+    let mut config = Config::default();
+    config
+        .profiles
+        .get_mut("default")
+        .unwrap()
+        .folders
+        .insert("Monitor".into(), Default::default());
+    bind(&mut config, "Monitor", Control::Key(0), action("back", json!(null)));
+    bind(&mut config, ROOT_FOLDER, Control::Key(1), action("media", json!({ "command": "mute" })));
+    let root = config.profiles["default"].folders[ROOT_FOLDER].clone();
+    let mut engine = Engine::new(config);
+    engine.show("Monitor");
+    assert_eq!(engine.visible().unwrap().len(), 1);
+    press(&mut engine, Control::Key(0));
+    assert_eq!(engine.visible(), Some(&root));
+    engine.show("Nothing");
+    assert_eq!(engine.visible(), Some(&root));
+}
+
+#[test]
+fn a_timer_counts_seconds_too() {
+    let mut config = Config::default();
+    bind(&mut config, ROOT_FOLDER, Control::Key(0), action("timer", json!({ "seconds": 30 })));
+    let engine = Engine::new(config);
+    let tile = engine.tile(Control::Key(0), Instant::now());
+    assert!(matches!(tile, Some(Tile::Timer { time, .. }) if time.as_secs() == 30));
+}
+
+#[test]
 fn a_timer_key_starts_stops_and_resets_a_countdown() {
     let mut config = Config::default();
     let root = config.profiles.get_mut("default").unwrap().folders.get_mut(ROOT_FOLDER).unwrap();

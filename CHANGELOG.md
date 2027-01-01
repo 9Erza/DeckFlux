@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- The date tile is a calendar page with weekends, holidays and occasions (Polish ones in Polish).
+- A countdown can have seconds.
+- A page or folder picked in the window is shown on the deck too. A ready-made page starts with a
+  Back key and gets a key that opens it on the first page, if one is free.
+- AMD graphics cards show their power draw, in watts.
+- Fixed: a town written in its local language could be matched to another place. The weather
+  tile's settings show which place is used and let you choose.
 - A countdown can play a sound file when its time, or its rest, is up.
 - Fixed: quitting could hang if a deck had stopped answering while the application state was held.
 - A backup cut short no longer counts as the copy of that day.

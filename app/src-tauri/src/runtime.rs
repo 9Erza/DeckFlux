@@ -10,16 +10,16 @@ use std::{
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use chrono::Timelike;
+use chrono::{Datelike, Timelike};
 use deckflux_core::{
-    Action, Actions, Config, Control, Engine, HomeAssistantServer, ObsServer, Tile,
+    Action, Actions, Config, Control, Engine, HomeAssistantServer, ObsServer, Stat, Tile,
 };
 use deckflux_devices::{Deck, DeviceError, Screen, akp05e::Akp05e, hsv293s::Hsv293s};
 use image::{DynamicImage, ImageFormat};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{
-    App, DeckInfo,
+    App, DeckInfo, calendar,
     feeds::Feeds,
     i18n,
     panel::{self, ScreenDeck},
@@ -439,7 +439,13 @@ fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> 
     let text = |text| Overlay { text: Some(text), ..Overlay::default() };
     let mut overlay = match tile {
         None => Overlay::default(),
-        Some(Tile::Clock { seconds, date, zone }) => {
+        Some(Tile::Clock { date: true, zone, plain: false, no_occasions, .. }) => {
+            let language = engine.config().language.as_deref();
+            let word = |key: &str| i18n::text(language, &i18n::system_language(), key);
+            let day = date_in(&zone, chrono::Utc::now());
+            Overlay { page: day.map(|day| page(day, !no_occasions, word)), ..Overlay::default() }
+        }
+        Some(Tile::Clock { seconds, date, zone, .. }) => {
             let format = match (date, seconds) {
                 (true, _) => "%d.%m",
                 (false, true) => "%H:%M:%S",
@@ -452,7 +458,14 @@ fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> 
         }
         Some(Tile::Counter(count)) => text(count.to_string()),
         Some(Tile::Monitor { source, gauge, warn, alarm }) => {
-            load.monitor(source, gauge, warn, alarm)
+            let mut overlay = load.monitor(source, gauge, warn, alarm);
+            // A bare dash would not say that something is missing on this computer.
+            if source == Stat::CpuTemp && overlay.text.as_deref() == Some("-") {
+                let language = engine.config().language.as_deref();
+                let reason = i18n::text(language, &i18n::system_language(), "tile.noCpuTemp");
+                overlay.text = Some(reason);
+            }
+            overlay
         }
         Some(Tile::Feed(action)) => {
             let language = engine.config().language.as_deref();
@@ -478,6 +491,31 @@ fn time_in(zone: &str, now: chrono::DateTime<chrono::Utc>, format: &str) -> Stri
     match zone.parse::<chrono_tz::Tz>() {
         Ok(zone) => now.with_timezone(&zone).format(format).to_string(),
         Err(_) => "?".into(),
+    }
+}
+
+/// Today in `zone`, as [`time_in`] reads it.
+fn date_in(zone: &str, now: chrono::DateTime<chrono::Utc>) -> Option<chrono::NaiveDate> {
+    time_in(zone, now, "%Y-%m-%d").parse().ok()
+}
+
+fn page(day: chrono::NaiveDate, occasions: bool, word: impl Fn(&str) -> String) -> tile::Page {
+    let weekday = day.weekday().number_from_monday();
+    let polish = word("calendar.language") == "pl";
+    let found = occasions.then(|| calendar::occasion(day, polish)).flatten();
+    let free = weekday == 7 || found.is_some_and(|o| o.free);
+    let band = match weekday {
+        _ if free => [220, 38, 38],
+        6 => [234, 88, 12],
+        _ => [37, 99, 235],
+    };
+    tile::Page {
+        month: word(&format!("calendar.month.{}", day.month())),
+        weekday: word(&format!("calendar.weekday.{weekday}")),
+        day: day.day(),
+        occasion: found.map(|o| word(&format!("calendar.{}", o.key))),
+        band,
+        free,
     }
 }
 

@@ -60,6 +60,9 @@ New on 2027-01-01, to check:
 
 After alpha.2, to check:
 
+- A date tile as a calendar page; weather with a chosen place; timer seconds; a page picked in the
+  window showing on the deck; GPU power in watts on the AMD card.
+
 1. A key that opens a missing program gets a red frame for a few seconds.
 2. The on-screen deck: a mouse click runs the key, and a shortcut or text lands in the program
    that was in front. It can be dragged, and opens again where it was left. Its sizes are in

@@ -56,7 +56,8 @@ export const PAGES = {
  */
 export function pageControls(id, keys, title, mac = false) {
   const controls = {};
-  PAGES[id].slice(0, keys).forEach((entry, i) => {
+  const home = { title: "action.back", icon: "lucide:undo", action: action("back") };
+  [home, ...PAGES[id]].slice(0, keys).forEach((entry, i) => {
     const binding = structuredClone(entry);
     if (binding.title) binding.label = title(binding.title);
     delete binding.title;

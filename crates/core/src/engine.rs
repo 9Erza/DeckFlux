@@ -23,6 +23,8 @@ pub enum Tile {
         seconds: bool,
         date: bool,
         zone: String,
+        plain: bool,
+        no_occasions: bool,
     },
     /// Time left for a countdown, time passed for a stopwatch.
     Timer {
@@ -71,6 +73,11 @@ struct View {
     waiting: Vec<Waiting>,
     /// The profile to go back to after one that a program brought up.
     home: Option<String>,
+}
+
+/// How long a timer counts; zero makes it a stopwatch.
+fn countdown(minutes: u32, seconds: u32) -> Duration {
+    Duration::from_secs(u64::from(minutes) * 60 + u64::from(seconds))
 }
 
 /// Tracks the visible profile and folder and turns presses into actions.
@@ -219,7 +226,9 @@ impl Engine {
     /// The live tile on a control, if it has one.
     pub fn tile(&self, control: Control, now: Instant) -> Option<Tile> {
         match self.visible()?.get(&control)?.action.as_ref()?.resolve()? {
-            Action::Clock { seconds, date, zone } => Some(Tile::Clock { seconds, date, zone }),
+            Action::Clock { seconds, date, zone, plain, no_occasions } => {
+                Some(Tile::Clock { seconds, date, zone, plain, no_occasions })
+            }
             Action::Monitor { source, gauge, warn, alarm } => {
                 Some(Tile::Monitor { source, gauge, warn, alarm })
             }
@@ -232,14 +241,14 @@ impl Engine {
                 let count = self.counts.get(&self.button(control));
                 Some(Tile::Counter(count.copied().unwrap_or(0)))
             }
-            Action::Timer { minutes, rest, .. } => {
+            Action::Timer { minutes, seconds, rest, .. } => {
                 let passed = match self.timers.get(&self.button(control)) {
                     Some(Stopwatch::Running(since)) => now.saturating_duration_since(*since),
                     Some(Stopwatch::Stopped(time)) => *time,
                     None => Duration::ZERO,
                 };
-                let length = Duration::from_secs(u64::from(minutes) * 60);
-                Some(if minutes == 0 {
+                let length = countdown(minutes, seconds);
+                Some(if length.is_zero() {
                     Tile::Timer { time: passed, done: false, rest: false }
                 } else if rest == 0 {
                     let time = length.saturating_sub(passed);
@@ -347,14 +356,23 @@ impl Engine {
 
     fn set_alarm(&mut self, control: Control, button: &str, now: Instant) {
         let action = self.visible().and_then(|v| v.get(&control)?.action.as_ref()?.resolve());
-        let Some(Action::Timer { minutes, rest, sound }) = action else { return };
-        if minutes == 0 || sound.is_empty() {
+        let Some(Action::Timer { minutes, seconds, rest, sound }) = action else { return };
+        let length = countdown(minutes, seconds);
+        if length.is_zero() || sound.is_empty() {
             return;
         }
-        let length = Duration::from_secs(u64::from(minutes) * 60);
         let rest = Duration::from_secs(u64::from(rest) * 60);
         let alarm = Alarm { due: now + length, sound, length, rest, resting: false };
         self.alarms.insert(button.to_string(), alarm);
+    }
+
+    /// Puts a page or folder on the deck, as chosen in the window.
+    pub fn show(&mut self, folder: &str) {
+        let profile = self.config.profiles.get(&self.config.active_profile);
+        let known =
+            folder != ROOT_FOLDER && profile.is_some_and(|p| p.folders.contains_key(folder));
+        self.view = View { home: self.view.home.take(), ..View::default() };
+        self.view.folders.extend(known.then(|| folder.to_string()));
     }
 
     /// Whether [`Engine::tick`] has anything to wait for.

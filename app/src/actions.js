@@ -121,7 +121,7 @@ export const STATS = [
 export function sample(action) {
   if (action.id === "clock" && action.params.date) return "31.12";
   if (action.id === "clock") return action.params.seconds ? "12:34:56" : "12:34";
-  if (action.id === "timer") return `${action.params.minutes}:00`;
+  if (action.id === "timer") return `${action.params.minutes}:${String(action.params.seconds ?? 0).padStart(2, "0")}`;
   if (action.id === "counter") return "0";
   if (action.id === "weather") return "21°C";
   if (action.id === "now_playing") return "♪";

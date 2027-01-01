@@ -14,7 +14,7 @@ mod plugin;
 #[cfg(windows)]
 mod programs;
 mod sensors;
-pub use feeds::{command_output, json_value, url_status, weather};
+pub use feeds::{Place, command_output, find_places, json_value, url_status, weather};
 #[cfg(windows)]
 pub use icon::file_icon;
 

@@ -81,12 +81,21 @@ pub enum Action {
         /// A time zone such as `Asia/Tokyo`; empty means the computer's own.
         #[serde(default, skip_serializing_if = "String::is_empty")]
         zone: String,
+        /// Write the date as plain text instead of drawing a calendar page.
+        #[serde(default)]
+        plain: bool,
+        /// Leave holidays and other occasions off the calendar page.
+        #[serde(default)]
+        no_occasions: bool,
     },
     /// A live tile: a countdown from `minutes`, or a stopwatch for 0. Presses
     /// start, stop and reset it.
     Timer {
         #[serde(default)]
         minutes: u32,
+        /// Added to the minutes.
+        #[serde(default)]
+        seconds: u32,
         /// Minutes of rest after each countdown; with these the two take turns
         /// until stopped.
         #[serde(default)]
@@ -142,6 +151,10 @@ pub enum Action {
     /// A live tile: the weather in a town, from Open-Meteo.
     Weather {
         city: String,
+        /// `latitude,longitude` of the place chosen for `city`, so a name that
+        /// several places have means the one the user saw.
+        #[serde(default)]
+        at: String,
     },
     /// A live tile: the track playing now. A press pauses or resumes it.
     NowPlaying,

@@ -318,6 +318,12 @@
     await put(control, { ...config.profiles[config.active_profile].folders[from][control], action }, from);
   }
 
+  /** A page or folder picked here goes onto the deck too, to be seen and used. */
+  function openFolder(name) {
+    folder = name;
+    invoke("show_folder", { folder: name }).catch((e) => (error = String(e)));
+  }
+
   /** Adds a page of ready-made keys and opens it. */
   async function addTemplate(event) {
     const id = event.target.value;
@@ -327,12 +333,18 @@
     for (let i = 2; profile.folders[name]; i++) name = `${t(`page.${id}`)} ${i}`;
     const mac = navigator.userAgent.includes("Mac");
     const made = pageControls(id, layout.keys, t, mac);
+    const opener = { label: name, icon: "lucide:layers", action: { ...newAction("open_folder"), params: { folder: name } } };
     for (const [control, binding] of Object.entries(made)) await draw(binding, screenSize(control));
+    await draw(opener, screenSize("key:0"));
     await edit((_, p) => {
       p.folders[name] = made;
       p.pages = [...(p.pages ?? []), name];
+      // A key on the first page that leads there, for a deck without swipes.
+      const root = p.folders.root;
+      const free = Array.from({ length: layout.keys }, (_, i) => `key:${i}`).find((k) => !root[k]);
+      if (free) root[free] = opener;
     });
-    folder = name;
+    openFolder(name);
   }
 
   function newPage() {
@@ -342,7 +354,7 @@
     edit((_, p) => {
       p.folders[name] = {};
       p.pages = [...(p.pages ?? []), name];
-    }).then(() => (folder = name));
+    }).then(() => openFolder(name));
   }
 
   /** Moves the open page one place earlier or later; the first page stays first. */
@@ -360,7 +372,7 @@
     edit((_, p) => {
       p.folders[name] = structuredClone(p.folders[source]);
       p.pages.splice(p.pages.indexOf(source) + 1, 0, name);
-    }).then(() => (folder = name));
+    }).then(() => openFolder(name));
   }
 
   /** The first click arms the button, the second one deletes. */
@@ -376,7 +388,7 @@
   function deleteFolder() {
     if (!confirmed("folder")) return;
     const name = folder;
-    folder = "root";
+    openFolder("root");
     edit((_, p) => {
       delete p.folders[name];
       if (p.pages) p.pages = p.pages.filter((n) => n !== name);
@@ -842,16 +854,16 @@
         </p>
       {/if}
       <nav aria-label={t("app.folders")}>
-        <button class:on={folder === "root"} onclick={() => (folder = "root")}>
+        <button class:on={folder === "root"} onclick={() => openFolder("root")}>
           <Icon name="house" size={15} />{t("app.home")}
         </button>
         {#each pages as name (name)}
-          <button class:on={folder === name} onclick={() => (folder = name)}>
+          <button class:on={folder === name} onclick={() => openFolder(name)}>
             <Icon name="layers" size={15} />{name}
           </button>
         {/each}
         {#each folders as name (name)}
-          <button class:on={folder === name} onclick={() => (folder = name)}>
+          <button class:on={folder === name} onclick={() => openFolder(name)}>
             <Icon name="folder" size={15} />{name}
           </button>
         {/each}

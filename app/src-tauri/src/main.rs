@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod calendar;
 mod feeds;
 mod i18n;
 mod icons;
@@ -169,6 +170,20 @@ fn select_deck(app: State<'_, App>, id: String) -> Result<(), String> {
         shared.save(shared.engine.config())?;
     }
     Ok(())
+}
+
+/// Puts a page or folder on the deck being edited, as the window shows it.
+#[tauri::command]
+fn show_folder(app: State<'_, App>, folder: String) {
+    let mut shared = app.lock();
+    shared.engine.show(&folder);
+    shared.revision += 1;
+}
+
+/// The towns a name could mean, for a weather tile.
+#[tauri::command(async)]
+fn find_places(name: String, language: String) -> Result<Vec<deckflux_platform::Place>, String> {
+    deckflux_platform::find_places(&name, &language).map_err(|e| e.to_string())
 }
 
 /// Sound outputs and programs playing sound, to fill the editor's lists.
@@ -365,6 +380,8 @@ fn main() {
             list_icons,
             read_icon_file,
             open_icons,
+            show_folder,
+            find_places,
             obs_lists,
             export_config,
             read_export,

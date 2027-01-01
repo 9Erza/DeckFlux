@@ -90,6 +90,7 @@ pub struct Load {
     counters: deckflux_platform::Gpu,
     busy: Cache<u8>,
     video: Cache<u64>,
+    watts: Cache<u32>,
     card: Cache<Card>,
     network: deckflux_platform::Network,
     traffic: Cache<(u64, u64)>,
@@ -113,6 +114,7 @@ impl Load {
             counters: Default::default(),
             busy: Default::default(),
             video: Default::default(),
+            watts: Default::default(),
             card: Default::default(),
             network: Default::default(),
             traffic: Default::default(),
@@ -156,7 +158,16 @@ impl Load {
                 let t = f64::from(self.card().temperature?);
                 Sample { text: format!("{t}°C"), value: t, part: Some(t / 100.0), seconds: 2 }
             }
-            Stat::GpuPower => percent(self.card().power?, 2),
+            // Most cards say which part of their limit they draw; AMD's say watts
+            // instead, and only through AMD's own library.
+            Stat::GpuPower => match self.card().power {
+                Some(power) => percent(power, 2),
+                None => {
+                    let watts = self.watts.get(2, || self.counters.watts())?;
+                    let value = f64::from(watts);
+                    Sample { text: format!("{watts} W"), value, part: None, seconds: 2 }
+                }
+            },
             Stat::GpuFan => {
                 let rpm = self.card().fan?;
                 let value = f64::from(rpm);
@@ -220,7 +231,7 @@ impl Load {
             alert: alert(stat.low_is_bad(), sample.value, warn, alarm),
             text: Some(sample.text),
             chart,
-            dot: false,
+            ..Overlay::default()
         }
     }
 }
@@ -287,13 +298,14 @@ pub fn face_of_feed(
                     .map_or_else(|_| failed(), |value| (answer(format!("{value}{unit}")), true))
             })
         }
-        Action::Weather { city } if !city.is_empty() => {
+        Action::Weather { city, at } if !city.is_empty() => {
+            let spoken = word("calendar.language");
             let words: HashMap<_, _> = [0, 2, 45, 61, 71, 95]
                 .map(|code| (sky(code), word(sky(code))))
                 .into_iter()
                 .collect();
             feeds.get(key, Duration::from_secs(900), move || {
-                deckflux_platform::weather(&city).map_or_else(
+                deckflux_platform::weather(&city, &at, &spoken).map_or_else(
                     |_| failed(),
                     |(degrees, code)| {
                         let sky = words.get(sky(code)).cloned().unwrap_or_default();

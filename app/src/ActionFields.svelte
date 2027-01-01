@@ -85,6 +85,26 @@
     else onchange(next);
   }
 
+  // The towns the typed name could mean, so the user sees which one is used.
+  let places = $state.raw([]);
+  const search = (name) =>
+    invoke("find_places", { name, language: t("calendar.language") })
+      .then((found) => found || [])
+      .catch(() => []);
+  $effect(() => {
+    const city = action?.id === "weather" ? action.params.city : "";
+    let stale = false;
+    if (city) search(city).then((found) => stale || (places = found));
+    else places = [];
+    return () => (stale = true);
+  });
+
+  /** A new name takes its largest place until another is chosen. */
+  async function chooseCity(city) {
+    const found = city ? await search(city) : [];
+    onchange({ ...action, params: { ...action.params, city, at: found[0]?.at } });
+  }
+
   // The Start menu, read when a program action is on show.
   let installed = $state.raw([]);
   $effect(() => {
@@ -423,6 +443,18 @@
     <input type="checkbox" checked={!!action.params.date} onchange={(e) => set("date", e.target.checked)} />
     {t("fields.date")}
   </label>
+  {#if action.params.date}
+    <label class="check">
+      <input type="checkbox" checked={!action.params.plain} onchange={(e) => set("plain", !e.target.checked)} />
+      {t("fields.calendarPage")}
+    </label>
+    {#if !action.params.plain}
+      <label class="check">
+        <input type="checkbox" checked={!action.params.no_occasions} onchange={(e) => set("no_occasions", !e.target.checked)} />
+        {t("fields.occasions")}
+      </label>
+    {/if}
+  {/if}
   <label>
     {t("fields.zone")}
     <select value={action.params.zone ?? ""} onchange={(e) => set("zone", e.target.value || undefined)}>
@@ -442,6 +474,10 @@
       value={action.params.minutes}
       onchange={(e) => set("minutes", whole(e, 0, 1440))}
     />
+  </label>
+  <label>
+    {t("fields.timerSeconds")}
+    <input type="number" min="0" max="59" value={action.params.seconds ?? 0} onchange={(e) => set("seconds", whole(e, 0, 59))} />
   </label>
   <label>
     {t("fields.rest")}
@@ -485,8 +521,18 @@
 {:else if action?.id === "weather"}
   <label>
     {t("fields.city")}
-    <input value={action.params.city} onchange={(e) => set("city", e.target.value.trim())} />
+    <input value={action.params.city} onchange={(e) => chooseCity(e.target.value.trim())} />
   </label>
+  {#if places.length}
+    <label>
+      {t("fields.place")}
+      <select value={action.params.at ?? places[0].at} onchange={(e) => set("at", e.target.value)}>
+        {#each places as p (p.at)}
+          <option value={p.at}>{[p.name, p.region, p.country].filter(Boolean).join(", ")}</option>
+        {/each}
+      </select>
+    </label>
+  {/if}
   <p>{t("fields.weatherHint")}</p>
 {:else if action?.id === "now_playing"}
   <p>{t("fields.nowPlayingHint")}</p>
