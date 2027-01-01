@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- OBS Studio is followed live while an OBS key is shown: one connection per session with events,
+  so keys show mute, scene, recording, streaming, replay buffer and virtual camera states changed in
+  OBS itself. A replay can be started, stopped and saved, with a confirmation on the key. A level
+  meter and a speaking ring subscribe to high-rate level events only while they are shown.
+- Keys can show live state from integrations (on/off, value, picture), in the editor and on every
+  screen, and live screens redraw at most ten times a second, only when changed.
+- Knobs can be a Dial: one unit with modes, whose strip zone shows the current mode, value and bar.
+  Pressing runs an action or steps to the next mode. Modes include system, program and front
+  program volume, a mixer that steps through programs playing sound, microphone gain, media seek
+  and track skip, OBS input volume and scene choice, a countdown timer, zoom, scroll, undo/redo,
+  deck and monitor brightness, and any pair of shortcuts. Faster turning accelerates.
+- A media worker reads what Windows is playing (source, title, artist, position, length, state)
+  only while a dial or key needs it, and seeks without lagging.
 - Live tiles have styles: five clocks (also analog and flip), three dates, three countdowns, a drawn
   weather sky and a needle gauge for statistics, each previewed before it is chosen, with a choice
   of lettering and accent colour.

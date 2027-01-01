@@ -2,12 +2,15 @@
 
 #[cfg(windows)]
 mod audio;
+mod dial;
 mod feeds;
 #[cfg(windows)]
 mod gpu;
 mod home;
 #[cfg(windows)]
 mod icon;
+pub mod live;
+mod media;
 mod obs;
 mod paste;
 mod plugin;
@@ -37,8 +40,21 @@ pub fn installed_programs() -> Vec<Installed> {
 pub use plugin::{Plugin, plugins, run_plugin};
 pub use sensors::{battery, cpu_temperature, disk_free, disk_used, memory, uptime};
 mod sound;
+pub use dial::view as dial_view;
 pub use home::home_assistant;
+pub use live::{LiveState, Picture, Tone, Wanted, live};
+pub use media::{MediaCommand, MediaState};
 pub use sound::sound_devices;
+
+/// What the media sessions play right now.
+pub fn media_state() -> MediaState {
+    media::state()
+}
+
+/// Plays, pauses, skips or seeks the current media session.
+pub fn media_command(command: MediaCommand) -> Result<(), ExecuteError> {
+    media::command(command).map_err(|e| e.into())
+}
 mod update;
 pub use obs::{obs, obs_lists};
 pub use update::{RELEASES, newer_release};
@@ -86,6 +102,8 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
             }
         }
         Action::NowPlaying => enigo()?.key(Key::MediaPlayPause, Direction::Click)?,
+        Action::DialTurn { dial, mode, steps } => dial::turn(dial, mode, *steps)?,
+        Action::DialMixerNext { dial } => dial::mixer_next(dial)?,
         Action::SwitchProfile { .. }
         | Action::OpenFolder { .. }
         | Action::Back
@@ -100,6 +118,7 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         | Action::Command { .. }
         | Action::Value { .. }
         | Action::Weather { .. }
+        | Action::Dial { .. }
         // Needs the server settings, so it has its own function.
         | Action::Obs { .. }
         | Action::HomeAssistant { .. }
@@ -434,11 +453,11 @@ fn webhook(url: &str, body: &str) -> Result<(), ExecuteError> {
     Ok(())
 }
 
-fn enigo() -> Result<Enigo, ExecuteError> {
+pub(crate) fn enigo() -> Result<Enigo, ExecuteError> {
     Ok(Enigo::new(&Settings::default())?)
 }
 
-fn hotkey(names: &[String]) -> Result<(), ExecuteError> {
+pub(crate) fn hotkey(names: &[String]) -> Result<(), ExecuteError> {
     let keys = names
         .iter()
         .map(|name| parse_key(name).ok_or_else(|| format!("error.unknownKey|{name}")))

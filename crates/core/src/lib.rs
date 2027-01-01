@@ -7,11 +7,12 @@ mod control;
 mod engine;
 
 pub use action::{
-    ACTIVE_PROGRAM, Action, ActionRef, Gauge, Media, Microphone, Mouse, Obs, Stat, System, Volume,
+    ACTIVE_PROGRAM, Action, ActionRef, DialFunction, DialMode, Gauge, Media, Microphone, Mouse,
+    Obs, Stat, System, Volume,
 };
 pub use config::{
     Binding, Config, ConfigError, Controls, HomeAssistantServer, Night, ObsServer, Profile,
     ROOT_FOLDER,
 };
 pub use control::Control;
-pub use engine::{Actions, Engine, Tile};
+pub use engine::{Actions, DialTimer, DialView, Engine, Tile};

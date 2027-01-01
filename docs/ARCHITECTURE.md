@@ -80,6 +80,24 @@ The core imports no Tauri, operating system or HID library.
 - **The on-screen deck is one more `Deck`** (`panel.rs`), so the device loop, profiles and live
   tiles treat it like hardware. Its window never takes the keyboard, and exists only while open.
 
+- **Integrations are live while shown** (`crates/platform/src/live.rs`). Each deck reports what its
+  visible keys and dials ask for; a worker thread starts only then and stops when nobody needs it.
+  Workers keep a small snapshot under a mutex and bump a revision number; the deck loop never waits
+  on them. Live screens redraw at most ten times a second and only changed screens are sent.
+- **OBS holds one session** (`obs.rs`) while an OBS key or dial is visible: it subscribes to scenes,
+  inputs, outputs and scene items, and to the high-rate level meters only while a meter or speaking
+  ring is shown. A press is sent through the session and waits at most briefly; when OBS is off or
+  wrong the key says so and other keys are not held up. A short one-shot connection remains as a
+  fallback for the editor's name lists and tests.
+- **Media sessions** (`media.rs`) are read from Windows' media transport controls by a worker while
+  a now-playing key or a seek/track dial is visible. The position is extrapolated between polls and
+  a seek is protected for a moment from the old position the player may still report.
+- **A dial is an action on the engine level** (`Action::Dial`): one knob, a list of modes and an
+  optional press action. The engine keeps the open mode, acceleration and countdown timers; it
+  sends signed turns (`DialTurn`) to the platform, which changes volumes, media, OBS, monitor
+  brightness or shortcuts. The strip zone above the knob is drawn from `Engine::dial` and the
+  platform's reading. Monitor brightness uses DDC/CI through the primary physical monitor.
+
 ## Resource use
 
 Measured on 2027-01-01 on Windows 11 with an AMD Ryzen 7 9800X3D (16 threads), both owned decks

@@ -12,9 +12,11 @@ use std::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use chrono::{Datelike, Timelike};
 use deckflux_core::{
-    Action, Actions, Config, Control, Engine, HomeAssistantServer, ObsServer, Stat, Tile,
+    Action, Actions, Config, Control, DialFunction, DialView, Engine, HomeAssistantServer, Obs,
+    ObsServer, Stat, Tile,
 };
 use deckflux_devices::{Deck, DeviceError, Screen, akp05e::Akp05e, hsv293s::Hsv293s};
+use deckflux_platform::{Tone, Wanted};
 use image::{DynamicImage, ImageFormat};
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -45,6 +47,13 @@ pub fn start(handle: AppHandle, app: App) {
                         action,
                         Plugin { .. } | Obs { .. } | HomeAssistant { .. } | Webhook { .. }
                     )
+                    || matches!(action, Action::DialTurn { mode, .. } if matches!(
+                        mode.function,
+                        DialFunction::ObsVolume { .. }
+                            | DialFunction::ObsScene
+                            | DialFunction::Seek
+                            | DialFunction::Track
+                    ))
             };
             if batch.iter().any(slow) {
                 let window = window.clone();
@@ -165,7 +174,9 @@ fn run(batch: Actions, servers: &Servers, window: &AppHandle) {
     for (delay, action) in batch {
         thread::sleep(Duration::from_millis(delay));
         let result = match &action {
-            Action::Obs { command, name } => deckflux_platform::obs(&servers.obs, *command, name),
+            Action::Obs { command, name, .. } => {
+                deckflux_platform::obs(&servers.obs, *command, name)
+            }
             Action::HomeAssistant { service, entity } => {
                 deckflux_platform::home_assistant(&servers.home, service, entity)
             }
@@ -236,6 +247,9 @@ async fn serve(
     let mut sleeping = false;
     // The revision last drawn; none yet.
     let mut seen = 0;
+    // The live state revision and time of the last redraw, to cap the redraw rate.
+    let mut last_live = 0;
+    let mut last_redraw = Instant::now();
     // What each screen shows, so only changes are sent.
     let mut shown: BTreeMap<Control, Face> = BTreeMap::new();
     loop {
@@ -287,13 +301,19 @@ async fn serve(
             }
         }
         // Nothing is written to a sleeping deck, as that could light it again.
+        let live = deckflux_platform::live();
+        let live_rev = live.revision();
+        // The fast path for meters and speaking rings, capped at ten redraws a second.
+        let live_due = live_rev != last_live && last_redraw.elapsed() >= Duration::from_millis(100);
         let redraw = {
             let mut shared = app.lock();
             let dirty = shared.revision != std::mem::replace(&mut seen, shared.revision);
             shared.failed.retain(|_, until| *until > Instant::now());
             let failed = shared.failed.clone();
-            (!dark && (due || dirty)).then(|| {
+            (!dark && (due || dirty || live_due)).then(|| {
                 shared.engine.on_deck(d.id, |engine| {
+                    live.set_obs(engine.config().obs.clone().unwrap_or_default());
+                    live.want(d.id, wanted(engine));
                     let keys = (0..d.keys).map(|i| (Screen::Key(i), d.key_image, Control::Key(i)));
                     let strip = d.strip_image.into_iter().flat_map(|size| {
                         (0..d.knobs).map(move |i| (Screen::Strip(i), size, Control::StripTap(i)))
@@ -312,7 +332,9 @@ async fn serve(
                         .chain(side)
                         .filter_map(|(screen, size, control)| {
                             let mut face = face(engine, control, &lit, &mut load);
-                            if let Control::StripTap(i) = control {
+                            if let Control::StripTap(i) = control
+                                && face.level.is_none()
+                            {
                                 face.level = levels.get(usize::from(i)).copied().flatten();
                             }
                             if failed.contains_key(&face.button) {
@@ -330,6 +352,7 @@ async fn serve(
                 })
             })
         };
+        let redrew = redraw.is_some();
         if let Some((screens, brightness)) = redraw {
             if let Some(brightness) = brightness {
                 within(deck.set_brightness(brightness)).await?;
@@ -337,17 +360,25 @@ async fn serve(
             }
             let any = !screens.is_empty();
             for (control, screen, (width, height), face) in screens {
-                let picture = face.image.as_deref().and_then(decode_data_url);
-                let mut picture = picture.unwrap_or_else(|| DynamicImage::new_rgb8(width, height));
+                let from_picture = face.picture.as_ref().and_then(|p| {
+                    image::RgbaImage::from_raw(p.width, p.height, p.rgba.clone())
+                        .map(DynamicImage::ImageRgba8)
+                });
+                let mut picture = from_picture
+                    .or_else(|| face.image.as_deref().and_then(decode_data_url))
+                    .unwrap_or_else(|| DynamicImage::new_rgb8(width, height));
                 if let Some((percent, muted)) = face.level {
                     picture = tile::bar(picture, percent, muted);
                 }
-                let live = !face.overlay.is_empty();
-                if live {
+                let overlay = !face.overlay.is_empty();
+                if overlay {
                     picture = tile::draw(picture, &face.overlay, face.color);
                 }
                 if watched {
-                    let url = (live || face.level.is_some()).then(|| data_url(&picture)).flatten();
+                    let url =
+                        (overlay || face.level.is_some() || face.on || face.picture.is_some())
+                            .then(|| data_url(&picture))
+                            .flatten();
                     let mut shared = app.lock();
                     let values = shared.values.entry(d.id).or_default();
                     // Pictures of a folder no longer on the deck would go stale.
@@ -364,6 +395,10 @@ async fn serve(
                 within(deck.flush()).await?;
             }
         }
+        if redrew {
+            last_live = live_rev;
+            last_redraw = Instant::now();
+        }
 
         if app.lock().quitting {
             return within(deck.off()).await;
@@ -371,7 +406,8 @@ async fn serve(
 
         // Input ends the wait at once; the timeout only paces redraws and holds.
         let pending = app.lock().engine.on_deck(d.id, |e| e.pending());
-        let wait = Duration::from_millis(if pending { 25 } else { 100 });
+        let live_pending = deckflux_platform::live().revision() != last_live;
+        let wait = Duration::from_millis(if pending || live_pending { 25 } else { 100 });
         let inputs = deck.read(wait).await?;
         if !inputs.is_empty() {
             touched = Instant::now();
@@ -412,6 +448,44 @@ async fn serve(
     }
 }
 
+/// What the visible controls ask live integrations for.
+fn wanted(engine: &Engine) -> Wanted {
+    let mut wanted = Wanted::default();
+    let Some(controls) = engine.visible() else { return wanted };
+    let mut look = |action: &Option<deckflux_core::ActionRef>| {
+        let Some(action) = action.as_ref().and_then(|a| a.resolve()) else { return };
+        match action {
+            Action::Obs { command, speak, .. } => {
+                wanted.obs = true;
+                if command == Obs::Level || speak {
+                    wanted.obs_meters = true;
+                }
+            }
+            Action::Dial { modes, .. } => {
+                for mode in modes {
+                    match &mode.function {
+                        DialFunction::ObsVolume { .. } => {
+                            wanted.obs = true;
+                            wanted.obs_meters = true;
+                        }
+                        DialFunction::ObsScene => wanted.obs = true,
+                        DialFunction::Seek | DialFunction::Track => wanted.media = true,
+                        _ => {}
+                    }
+                }
+            }
+            Action::NowPlaying => wanted.media = true,
+            _ => {}
+        }
+    };
+    for binding in controls.values() {
+        look(&binding.action);
+        look(&binding.long_action);
+        look(&binding.double_action);
+    }
+    wanted
+}
+
 /// Everything a screen shows.
 #[derive(Clone, PartialEq)]
 struct Face {
@@ -421,6 +495,10 @@ struct Face {
     overlay: Overlay,
     color: [u8; 3],
     level: Option<(u8, bool)>,
+    /// A picture from a live integration (album art).
+    picture: Option<std::sync::Arc<deckflux_platform::Picture>>,
+    /// Whether the screen shows its on image.
+    on: bool,
 }
 
 /// The volume that turning or pressing knob `i` changes, if it changes one.
@@ -431,10 +509,72 @@ fn level(engine: &Engine, i: u8) -> Option<(u8, bool)> {
         .find_map(|c| deckflux_platform::level(&controls.get(c)?.action.as_ref()?.resolve()?))
 }
 
+/// The strip zone of a knob taken by a dial: its mode, its value and a bar.
+fn dial_face(engine: &Engine, control: Control, dial: &DialView) -> Face {
+    let language = engine.config().language.as_deref();
+    let word = |key: &str| i18n::text(language, &i18n::system_language(), key);
+    let title = word(&format!("dial.{}", dial.mode.function.key()));
+    let header =
+        if dial.count > 1 { format!("{title} {}/{}", dial.index + 1, dial.count) } else { title };
+    let mut overlay = Overlay { header: Some(header), ..Overlay::default() };
+    let mut bar = None;
+    let mut muted = false;
+    match &dial.mode.function {
+        DialFunction::Timer => {
+            if let Some(timer) = dial.timer {
+                overlay.text = Some(duration(timer.left));
+                let total = timer.total.as_millis();
+                if let Some(percent) = timer
+                    .left
+                    .as_millis()
+                    .checked_mul(100)
+                    .and_then(|value| value.checked_div(total))
+                {
+                    bar = Some((percent as u8).min(100));
+                }
+                if timer.done {
+                    overlay.alert = Some(tile::GOOD);
+                }
+            }
+        }
+        DialFunction::Brightness => {
+            let value = engine.config().brightness;
+            overlay.text = Some(format!("{value}%"));
+            bar = Some(value);
+        }
+        _ => {
+            let reading = deckflux_platform::dial_view(&dial.key, &dial.mode);
+            overlay.text = Some(reading.value);
+            overlay.icon = reading.picture;
+            bar = reading.bar;
+            muted = reading.muted;
+        }
+    }
+    overlay.typeface = Typeface::Plain;
+    Face {
+        button: engine.button(control),
+        image: None,
+        overlay,
+        color: [255; 3],
+        level: bar.map(|b| (b, muted)),
+        picture: None,
+        on: false,
+    }
+}
+
 fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> Face {
     let binding = engine.visible().and_then(|v| v.get(&control));
+    if let Control::StripTap(knob) = control
+        && let Some(dial) = engine.dial(knob, Instant::now())
+    {
+        return dial_face(engine, control, &dial);
+    }
     let tile = engine.tile(control, Instant::now());
-    let on = lit.contains(&control) || matches!(tile, Some(Tile::Timer { done: true, .. }));
+    let action = binding.and_then(|b| b.action.as_ref()).and_then(|a| a.resolve());
+    let live = action.as_ref().and_then(|a| deckflux_platform::live().state(a));
+    let on = lit.contains(&control)
+        || matches!(tile, Some(Tile::Timer { done: true, .. }))
+        || live.as_ref().is_some_and(|l| l.on == Some(true));
     let image = binding.and_then(|b| {
         if on && b.on_image.is_some() { b.on_image.clone() } else { b.image.clone() }
     });
@@ -473,10 +613,29 @@ fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> 
             face_of_feed(&load.feeds, action, language, &i18n::system_language(), shape)
         }
     };
-    if let Some(Action::Run { program, .. }) =
-        binding.and_then(|b| b.action.as_ref()).and_then(|a| a.resolve())
-    {
-        overlay.dot = load.is_open(&program);
+    if let Some(Action::Run { program, .. }) = &action {
+        overlay.dot = load.is_open(program);
+    }
+    let mut bar = None;
+    if let Some(live) = &live {
+        if let Some(text) = &live.text {
+            overlay.text = Some(text.clone());
+        }
+        if let Some(note) = live.note {
+            overlay.text = Some(word(note));
+        }
+        if let Some(tone) = live.tone {
+            overlay.alert = Some(match tone {
+                Tone::Good => tile::GOOD,
+                Tone::Warn => tile::WARN,
+                Tone::Alarm => tile::ALARM,
+                Tone::Live => tile::ACCENT,
+            });
+        }
+        if let Some(speaking) = live.speaking {
+            overlay.speaking = Some(speaking);
+        }
+        bar = live.bar;
     }
     overlay.typeface = Typeface::named(Some(part("font")));
     overlay.accent = Some(part("accent")).filter(|a| !a.is_empty()).map(|a| tile::color(Some(a)));
@@ -485,7 +644,16 @@ fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> 
         !b.label.is_empty() || b.action.as_ref().is_some_and(|a| a.id == "weather")
     });
     let color = tile::color(Some(part("text_color")).filter(|c| !c.is_empty()));
-    Face { button: engine.button(control), image, overlay, color, level: None }
+    let picture = live.as_ref().and_then(|l| l.picture.clone());
+    Face {
+        button: engine.button(control),
+        image,
+        overlay,
+        color,
+        level: bar.map(|b| (b, false)),
+        picture,
+        on,
+    }
 }
 
 fn text(text: String) -> Overlay {

@@ -20,7 +20,7 @@ export const ACTIONS = {
   sound: { icon: "music", params: () => ({ path: "", device: "" }) },
   home_assistant: { icon: "house", params: () => ({ service: "light.toggle", entity: "" }) },
   plugin: { icon: "power", params: () => ({ plugin: "", action: "", values: {} }) },
-  obs: { icon: "video", params: () => ({ command: "scene", name: "" }) },
+  obs: { icon: "video", params: () => ({ command: "scene", name: "", speak: false }) },
   brightness: { icon: "sun", params: () => ({ step: 10 }) },
   microphone: { icon: "mic", params: () => ({ command: "toggle" }) },
   app_volume: { icon: "volume-up", params: () => ({ program: "", command: "up" }) },
@@ -38,9 +38,45 @@ export const ACTIONS = {
   back: { icon: "undo", params: () => undefined },
   switch_profile: { icon: "layers", params: () => ({ profile: "" }) },
   sequence: { icon: "list-ordered", params: () => ({ steps: [], delay_ms: 100 }) },
+  dial: {
+    icon: "circle-dot",
+    params: () => ({ modes: [newDialMode("volume")], press: null }),
+  },
   // Only offered inside a sequence.
   wait: { icon: "moon", params: () => ({ ms: 500 }), stepOnly: true },
 };
+
+/** The functions a dial mode can have, in the order the editor offers them. */
+export const DIAL_GROUPS = {
+  sound: ["volume", "app_volume", "active_volume", "mixer", "mic_gain"],
+  media: ["seek", "track"],
+  streaming: ["obs_volume", "obs_scene"],
+  deck: ["timer", "brightness", "monitor_brightness", "zoom", "scroll", "history", "shortcuts"],
+};
+
+/** How much one turn moves when the mode leaves `step` empty. */
+export const DIAL_STEPS = {
+  volume: 2, app_volume: 5, active_volume: 5, mixer: 5, mic_gain: 5,
+  seek: 5, obs_volume: 5, timer: 1, scroll: 3, history: 1, brightness: 5,
+  monitor_brightness: 5, shortcuts: 1,
+};
+
+export function newDialMode(fn = "volume") {
+  const mode = { function: fn, step: 0, accel: true };
+  if (fn === "app_volume") mode.program = "";
+  if (fn === "obs_volume") mode.input = "";
+  if (fn === "shortcuts") { mode.left = ["ctrl", "z"]; mode.right = ["ctrl", "y"]; }
+  return mode;
+}
+
+/** Splits a typed shortcut such as `ctrl+shift+z` into key names. */
+export function parseShortcut(text) {
+  return text.split("+").map((k) => k.trim().toLowerCase()).filter(Boolean);
+}
+
+export function shortcutText(keys) {
+  return (keys ?? []).join("+");
+}
 
 export const MEDIA = {
   play_pause: { icon: "play" },
@@ -57,9 +93,11 @@ export const COMMANDS = {
     scene: { icon: "video" },
     record: { icon: "video" },
     stream: { icon: "video" },
-    mute: { icon: "mic-off" },
+    mute: { icon: "mic" },
     virtual_camera: { icon: "camera" },
     save_replay: { icon: "check" },
+    replay: { icon: "repeat" },
+    level: { icon: "volume-up" },
     pause_recording: { icon: "video" },
     studio_transition: { icon: "repeat" },
     source: { icon: "layers" },
@@ -143,6 +181,15 @@ export function onLook(action) {
   // A countdown that is over.
   if (action?.id === "timer" && action.params?.minutes > 0) return { color: "#b91c1c" };
   if (action?.id === "microphone") return { color: "#b91c1c", icon: "lucide:mic-off" };
+  if (action?.id === "obs") {
+    if (command === "mute") return { color: "#b91c1c", icon: "lucide:mic-off" };
+    if (["record", "stream", "replay"].includes(command)) return { color: "#b91c1c" };
+    if (["virtual_camera", "studio_transition", "scene", "source"].includes(command)) {
+      return { color: "#15803d" };
+    }
+    if (command === "pause_recording") return { color: "#a16207" };
+    return undefined;
+  }
   const mute = (action?.id === "media" || action?.id === "app_volume") && command?.includes("mute");
   return mute ? { color: "#b91c1c" } : undefined;
 }
@@ -226,6 +273,8 @@ export function summary(action, profiles = {}) {
       return t("summary.wait", { ms: p.ms });
     case "sequence":
       return t("summary.steps", { n: p.steps?.length ?? 0 });
+    case "dial":
+      return (p.modes ?? []).map((m) => t(`dial.${m.function}`)).join(" → ") || fallback;
     default:
       return fallback;
   }

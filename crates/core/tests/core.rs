@@ -4,8 +4,8 @@ use std::{
 };
 
 use deckflux_core::{
-    Action, ActionRef, Actions, Binding, Config, ConfigError, Control, Engine, Media, Night,
-    ROOT_FOLDER, Tile,
+    Action, ActionRef, Actions, Binding, Config, ConfigError, Control, DialFunction, Engine, Media,
+    Night, ROOT_FOLDER, Tile,
 };
 use serde_json::json;
 
@@ -397,4 +397,105 @@ fn the_night_dims_the_deck_also_over_midnight() {
     let within = night(1, 5);
     assert_eq!([0, 1, 5].map(|h| within.brightness_at(h)), [60, 10, 60]);
     assert_eq!(night(3, 3).brightness_at(3), 60);
+}
+
+#[test]
+fn a_dial_turns_its_mode_and_press_steps_to_the_next() {
+    let mut config = Config::default();
+    let dial = action(
+        "dial",
+        json!({ "modes": [
+            { "function": "volume", "step": 2 },
+            { "function": "mic_gain" }
+        ] }),
+    );
+    bind(&mut config, ROOT_FOLDER, Control::KnobLeft(0), dial);
+    let mut engine = Engine::new(config);
+    let now = Instant::now();
+
+    let first = engine.input(Control::KnobRight(0), true, now);
+    assert_eq!(first.len(), 1);
+    match &first[0].1 {
+        Action::DialTurn { steps, mode, dial, .. } => {
+            assert_eq!(*steps, 1);
+            assert_eq!(mode.function, DialFunction::Volume);
+            assert!(dial.ends_with("/dial:0"), "{dial}");
+        }
+        other => panic!("{other:?}"),
+    }
+    // A fast second turn moves four steps.
+    let fast = engine.input(Control::KnobRight(0), true, now + Duration::from_millis(30));
+    assert!(matches!(&fast[0].1, Action::DialTurn { steps: 4, .. }));
+    // The knob reports a release after the turn; it does nothing.
+    assert!(engine.input(Control::KnobRight(0), false, now).is_empty());
+
+    // Pressing without a press action steps to the next mode.
+    assert!(engine.input(Control::KnobPress(0), true, now).is_empty());
+    let view = engine.dial(0, now).unwrap();
+    assert_eq!((view.index, view.count), (1, 2));
+    assert_eq!(view.mode.function, DialFunction::MicGain);
+    let left = engine.input(Control::KnobLeft(0), true, now + Duration::from_secs(1));
+    assert!(matches!(&left[0].1, Action::DialTurn { steps: -1, .. }));
+}
+
+#[test]
+fn a_dial_can_run_its_press_action_or_defaults_for_the_mixer_and_timer() {
+    let mut config = Config::default();
+    let press = action("microphone", json!({ "command": "toggle" }));
+    bind(
+        &mut config,
+        ROOT_FOLDER,
+        Control::KnobPress(0),
+        action("dial", json!({ "modes": [{ "function": "volume" }], "press": press })),
+    );
+    bind(
+        &mut config,
+        ROOT_FOLDER,
+        Control::KnobLeft(1),
+        action("dial", json!({ "modes": [{ "function": "mixer" }] })),
+    );
+    bind(
+        &mut config,
+        ROOT_FOLDER,
+        Control::KnobPress(2),
+        action("dial", json!({ "modes": [{ "function": "brightness", "step": 10 }] })),
+    );
+    bind(
+        &mut config,
+        ROOT_FOLDER,
+        Control::KnobPress(3),
+        action("dial", json!({ "modes": [{ "function": "timer", "step": 2 }] })),
+    );
+    let mut engine = Engine::new(config);
+    let now = Instant::now();
+
+    let pressed = engine.input(Control::KnobPress(0), true, now);
+    assert_eq!(pressed[0].1, Action::Microphone { command: deckflux_core::Microphone::Toggle });
+
+    let mixer = engine.input(Control::KnobPress(1), true, now);
+    assert!(matches!(&mixer[0].1, Action::DialMixerNext { dial } if dial.ends_with("/dial:1")));
+
+    let before = engine.config().brightness;
+    assert!(engine.input(Control::KnobRight(2), true, now).is_empty());
+    let after = engine.config().brightness;
+    assert!(after > before);
+
+    // The timer dial starts at five minutes, turns in minutes and starts on press.
+    let timer = |engine: &Engine, at| engine.dial(3, at).unwrap().timer.unwrap();
+    assert_eq!(timer(&engine, now).left, Duration::from_secs(300));
+    assert!(engine.input(Control::KnobLeft(3), true, now).is_empty());
+    assert_eq!(timer(&engine, now).left, Duration::from_secs(180));
+    assert!(engine.input(Control::KnobPress(3), true, now).is_empty());
+    let later = now + Duration::from_secs(30);
+    let running = timer(&engine, later);
+    assert!(running.running && !running.done);
+    assert_eq!(running.left, Duration::from_secs(150));
+    // Pressing again pauses it, keeping the time left.
+    assert!(engine.input(Control::KnobPress(3), true, later).is_empty());
+    let paused = timer(&engine, later + Duration::from_secs(10));
+    assert!(!paused.running);
+    assert_eq!(paused.left, Duration::from_secs(150));
+    // Turning while paused changes the preset again.
+    assert!(engine.input(Control::KnobRight(3), true, now + Duration::from_secs(60)).is_empty());
+    assert_eq!(timer(&engine, now).left, Duration::from_secs(300));
 }

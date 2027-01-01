@@ -13,7 +13,9 @@ telemetry and works offline.
 ## What it does
 
 - **Keys, knobs, the touch strip and swipes**, with a second action for holding a key and a third
-  for pressing it twice.
+  for pressing it twice. A knob can be a dial with modes (volume, mixer, microphone gain, media
+  seek, OBS input volume and scenes, timer, zoom, shortcuts and more), its strip zone showing the
+  mode, value and bar.
 - **Actions**: shortcuts, typing text, media keys, programs and websites, mouse and system
   commands, sequences, A/B toggles and webhooks.
 - **Sound**: mute the microphone, switch speakers or microphones, change the volume of one program
@@ -21,7 +23,8 @@ telemetry and works offline.
 - **Live tiles**: processor, memory, disk, network and graphics card readings as a number, graph,
   ring or bar with warning colours; clock (also for other time zones), timer and Pomodoro, counter, weather, the track playing
   now, website status, a value from a web API and the output of your own command.
-- **Integrations**: OBS Studio and Home Assistant.
+- **Integrations**: OBS Studio (live state, microphone mute, level meter and speaking ring, replay
+  buffer and scenes) and Home Assistant.
 - **Organisation**: profiles that follow the program in front, folders, pages, ready-made pages and
   buttons, your own icons, icon sets and colours, undo and redo, export and import, daily backups.
 - **Quiet**: decks go dark on a locked or idle computer and can be dimmed at night. Readings are

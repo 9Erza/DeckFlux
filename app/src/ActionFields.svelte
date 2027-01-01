@@ -1,7 +1,7 @@
 <script>
   import { invoke } from "@tauri-apps/api/core";
   import { open } from "@tauri-apps/plugin-dialog";
-  import { ACTIONS, ACTIVE_PROGRAM, COMMANDS, MEDIA, STATS, actionTitle, commandTitle, hotkeyFrom, isTile, newAction, ASSIGN } from "./actions.js";
+  import { ACTIONS, ACTIVE_PROGRAM, COMMANDS, DIAL_STEPS, DIAL_GROUPS, MEDIA, STATS, actionTitle, commandTitle, hotkeyFrom, isTile, newAction, newDialMode, parseShortcut, shortcutText, ASSIGN } from "./actions.js";
   import { errorText, t } from "./i18n.svelte.js";
   import { PRESETS, presetAction } from "./presets.js";
   import ActionFields from "./ActionFields.svelte";
@@ -12,6 +12,7 @@
   const ZONES = Intl.supportedValuesOf("timeZone");
 
   const GROUPS = {
+    knobs: ["dial"],
     basics: ["hotkey", "text", "media", "run", "open", "close_program"],
     sound: ["microphone", "audio_input", "app_volume", "audio_output", "system", "mouse"],
     live: ["monitor", "clock", "timer", "counter", "weather", "now_playing"],
@@ -21,10 +22,12 @@
     advanced: ["sequence", "toggle", "webhook", "plugin"],
   };
 
-  // Sequences and toggles cannot be nested in the editor.
+  // Sequences, toggles and dials cannot be nested in the editor.
   let choices = $derived(
     Object.entries(ACTIONS).filter(([id, a]) =>
-      nested ? id !== "sequence" && id !== "toggle" && !isTile({ id }) : !a.stepOnly,
+      nested
+        ? id !== "sequence" && id !== "toggle" && id !== "dial" && !isTile({ id })
+        : !a.stepOnly,
     ),
   );
 
@@ -37,7 +40,11 @@
   const matches = (text) => text.toLowerCase().includes(query.trim().toLowerCase());
 
   let audio = $state.raw({ outputs: [], inputs: [], programs: [], error: "" });
-  let needsAudio = $derived(["app_volume", "audio_output", "audio_input", "close_program"].includes(action?.id));
+  let dialModes = $derived(action?.id === "dial" ? action.params.modes : []);
+  let needsAudio = $derived(
+    ["app_volume", "audio_output", "audio_input", "close_program"].includes(action?.id) ||
+      dialModes.some((m) => m.function === "app_volume"),
+  );
   $effect(() => {
     if (needsAudio) loadAudio();
   });
@@ -52,8 +59,11 @@
 
   // Names from a running OBS; typing them works without it.
   let obs = $state.raw({ scenes: [], inputs: [], error: "" });
+  let needsObs = $derived(
+    action?.id === "obs" || dialModes.some((m) => m.function === "obs_volume"),
+  );
   $effect(() => {
-    if (action?.id === "obs") loadObs();
+    if (needsObs) loadObs();
   });
   async function loadObs() {
     try {
@@ -62,6 +72,10 @@
     } catch (e) {
       obs = { scenes: [], inputs: [], error: errorText(e) };
     }
+  }
+
+  function setMode(index, mode) {
+    set("modes", action.params.modes.with(index, mode));
   }
 
   let plugins = $state.raw([]);
@@ -394,9 +408,9 @@
       {/each}
     </select>
   </label>
-  {#if command === "scene" || command === "mute" || command === "source"}
+  {#if command === "scene" || command === "mute" || command === "source" || command === "level"}
     <label>
-      {t(command === "scene" ? "fields.scene" : command === "mute" ? "fields.source_name" : "fields.sceneSource")}
+      {t(command === "scene" ? "fields.scene" : command === "source" ? "fields.sceneSource" : "fields.source_name")}
       <input list="obs-names" value={action.params.name} onchange={(e) => set("name", e.target.value)} />
     </label>
     <datalist id="obs-names">
@@ -404,6 +418,12 @@
         <option value={name}></option>
       {/each}
     </datalist>
+  {/if}
+  {#if command === "mute"}
+    <label class="check">
+      <input type="checkbox" checked={!!action.params.speak} onchange={(e) => set("speak", e.target.checked)} />
+      {t("fields.obsSpeak")}
+    </label>
   {/if}
   {#if obs.error}<p>{obs.error}</p>{/if}
   <p>{t("fields.obsHint")}</p>
@@ -629,6 +649,124 @@
       onchange={(e) => set("ms", Math.max(0, Math.round(Number(e.target.value) || 0)))}
     />
   </label>
+{:else if action?.id === "dial"}
+  {#each action.params.modes as mode, i (i)}
+    <fieldset class="dial-mode">
+      <legend>{t("fields.dialMode", { n: i + 1 })}</legend>
+      <label>
+        {t("fields.dialFunction")}
+        <select value={mode.function} onchange={(e) => setMode(i, newDialMode(e.target.value))}>
+          {#each Object.entries(DIAL_GROUPS) as [group, ids] (group)}
+            <optgroup label={t(`dialGroup.${group}`)}>
+              {#each ids as id (id)}
+                <option value={id}>{t(`dial.${id}`)}</option>
+              {/each}
+            </optgroup>
+          {/each}
+        </select>
+      </label>
+      {#if mode.function === "app_volume"}
+        <label>
+          {t("fields.programName")}
+          <input
+            list="dial-programs"
+            placeholder="spotify.exe"
+            value={mode.program ?? ""}
+            onchange={(e) => setMode(i, { ...mode, program: e.target.value.trim() })}
+          />
+        </label>
+        <datalist id="dial-programs">
+          {#each audio.programs as program (program)}
+            <option value={program}></option>
+          {/each}
+        </datalist>
+      {:else if mode.function === "obs_volume"}
+        <label>
+          {t("fields.source_name")}
+          <input
+            list="dial-obs-inputs"
+            value={mode.input ?? ""}
+            onchange={(e) => setMode(i, { ...mode, input: e.target.value })}
+          />
+        </label>
+        <datalist id="dial-obs-inputs">
+          {#each obs.inputs as name (name)}
+            <option value={name}></option>
+          {/each}
+        </datalist>
+      {:else if mode.function === "shortcuts"}
+        <div class="pair">
+          <label>
+            {t("fields.dialLeft")}
+            <input
+              placeholder="ctrl+z"
+              value={shortcutText(mode.left)}
+              onchange={(e) => setMode(i, { ...mode, left: parseShortcut(e.target.value) })}
+            />
+          </label>
+          <label>
+            {t("fields.dialRight")}
+            <input
+              placeholder="ctrl+y"
+              value={shortcutText(mode.right)}
+              onchange={(e) => setMode(i, { ...mode, right: parseShortcut(e.target.value) })}
+            />
+          </label>
+        </div>
+      {/if}
+      {#if DIAL_STEPS[mode.function] !== undefined}
+        <div class="pair">
+          <label>
+            {t("fields.dialStep")}
+            <input
+              type="number"
+              min="0"
+              value={mode.step ?? 0}
+              placeholder={String(DIAL_STEPS[mode.function])}
+              onchange={(e) =>
+                setMode(i, { ...mode, step: Math.max(0, Math.round(Number(e.target.value) || 0)) })}
+            />
+          </label>
+          <label class="check">
+            <input
+              type="checkbox"
+              checked={mode.accel !== false}
+              onchange={(e) => setMode(i, { ...mode, accel: e.target.checked })}
+            />
+            {t("fields.dialAccel")}
+          </label>
+        </div>
+      {/if}
+      {#if action.params.modes.length > 1}
+        <button onclick={() => set("modes", action.params.modes.toSpliced(i, 1))}>
+          {t("fields.dialRemove")}
+        </button>
+      {/if}
+    </fieldset>
+  {/each}
+  <button onclick={() => set("modes", [...action.params.modes, newDialMode("volume")])}>
+    {t("fields.dialAdd")}
+  </button>
+  <label class="check">
+    <input
+      type="checkbox"
+      checked={!!action.params.press}
+      onchange={(e) => set("press", e.target.checked ? newAction("microphone") : null)}
+    />
+    {t("fields.dialPress")}
+  </label>
+  {#if action.params.press}
+    <ActionFields
+      action={action.params.press}
+      {profiles}
+      {folders}
+      nested
+      onchange={(a) => set("press", a)}
+    />
+  {:else}
+    <p>{t("fields.dialPressHint")}</p>
+  {/if}
+  <p>{t("fields.dialHint")}</p>
 {:else if action?.id === "media"}
   <label>
     {t("fields.command")}

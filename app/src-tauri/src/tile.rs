@@ -104,6 +104,12 @@ pub struct Overlay {
     pub accent: Option<[u8; 3]>,
     /// The key has a label, which a graphic face must leave room for.
     pub caption: bool,
+    /// Speaking indicator: a filled dot while talking, a hollow ring while not.
+    pub speaking: Option<bool>,
+    /// A small line at the top, above the value (a dial's mode).
+    pub header: Option<String>,
+    /// A small picture in a corner (a program icon).
+    pub icon: Option<std::sync::Arc<deckflux_platform::Picture>>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -126,6 +132,9 @@ impl Overlay {
             && self.alert.is_none()
             && !self.dot
             && self.art.is_none()
+            && self.speaking.is_none()
+            && self.header.is_none()
+            && self.icon.is_none()
     }
 }
 
@@ -144,6 +153,24 @@ pub fn draw(image: DynamicImage, overlay: &Overlay, color: [u8; 3]) -> DynamicIm
     }
     if overlay.dot {
         disc(&mut image, GOOD);
+    }
+    if let Some(speaking) = overlay.speaking {
+        speaking_mark(&mut image, speaking);
+    }
+    if let Some(icon) = &overlay.icon {
+        draw_icon(&mut image, icon);
+    }
+    if let (Some(header), Some(font)) = (&overlay.header, font) {
+        let (width, height) = (image.width() as f32, image.height() as f32);
+        centred(
+            &mut image,
+            font,
+            header,
+            height * 0.15,
+            (width / 2.0, height * 0.2),
+            width * 0.9,
+            color,
+        );
     }
     if let (Some(text), Some(font)) = (&overlay.text, font) {
         if overlay.typeface == Typeface::Segment && art::is_segmented(text) {
@@ -303,6 +330,29 @@ fn disc(image: &mut RgbaImage, color: [u8; 3]) {
     }
 }
 
+/// The speaking indicator in the top right corner, as Discord's own: a filled
+/// green dot while talking, a hollow ring while silent.
+fn speaking_mark(image: &mut RgbaImage, speaking: bool) {
+    let size = image.width().min(image.height()) as f32;
+    let radius = size * 0.085;
+    let thickness = size * 0.032;
+    let (cx, cy) = (image.width() as f32 - size * 0.16, size * 0.16);
+    let reach = radius + 1.5;
+    for y in (cy - reach) as i32..=(cy + reach) as i32 {
+        for x in (cx - reach) as i32..=(cx + reach) as i32 {
+            let distance = (x as f32 + 0.5 - cx).hypot(y as f32 + 0.5 - cy);
+            if speaking {
+                blend(image, x, y, GOOD, radius - distance + 0.5);
+            } else {
+                let outer = (radius - distance + 0.5).clamp(0.0, 1.0);
+                let inner = (distance - (radius - thickness) + 0.5).clamp(0.0, 1.0);
+                let cover = outer * (1.0 - inner);
+                blend(image, x, y, [120, 124, 134], cover);
+            }
+        }
+    }
+}
+
 /// How large one line of text is and where its middle is, around a chart.
 fn places(chart: Option<&Chart>) -> (f32, f32) {
     match chart {
@@ -310,6 +360,33 @@ fn places(chart: Option<&Chart>) -> (f32, f32) {
         Some(Chart::Ring(_)) => (0.2, 0.39),
         Some(Chart::Graph(_)) => (0.3, 0.42),
         Some(Chart::Bar(_)) => (0.36, 0.5),
+    }
+}
+
+/// Draws a small picture at the right side of the screen.
+fn draw_icon(image: &mut RgbaImage, picture: &deckflux_platform::Picture) {
+    let pixels = picture.width as usize * picture.height as usize;
+    if pixels == 0 || picture.rgba.len() < pixels * 4 {
+        return;
+    }
+    let (width, height) = (image.width() as f32, image.height() as f32);
+    let box_size = height * 0.34;
+    let scale = box_size / picture.width.max(picture.height) as f32;
+    let w = (picture.width as f32 * scale).round().max(1.0) as i32;
+    let h = (picture.height as f32 * scale).round().max(1.0) as i32;
+    let ox = (width - w as f32 - width * 0.08) as i32;
+    let oy = ((height - h as f32) * 0.5) as i32;
+    for y in 0..h {
+        for x in 0..w {
+            let sx = ((x as f32 / scale) as u32).min(picture.width - 1);
+            let sy = ((y as f32 / scale) as u32).min(picture.height - 1);
+            let i = ((sy * picture.width + sx) * 4) as usize;
+            let alpha = f32::from(picture.rgba[i + 3]) / 255.0;
+            if alpha > 0.0 {
+                let color = [picture.rgba[i], picture.rgba[i + 1], picture.rgba[i + 2]];
+                blend(image, ox + x, oy + y, color, alpha);
+            }
+        }
     }
 }
 
@@ -469,6 +546,17 @@ mod tests {
         let count = |c: [u8; 3]| image.pixels().filter(|p| p.0[..3] == c).count();
         assert!(count([244, 244, 245]) > 3000 && count(ALARM) > 1500);
         assert_eq!(image.get_pixel(2, 2).0[..3], [0, 0, 0]);
+    }
+
+    #[test]
+    fn the_speaking_mark_is_filled_only_while_talking() {
+        let drawn = |speaking| {
+            let overlay = Overlay { speaking: Some(speaking), ..Overlay::default() };
+            let image = draw(DynamicImage::new_rgb8(120, 120), &overlay, [255; 3]).into_rgba8();
+            image.pixels().filter(|p| p.0 == [GOOD[0], GOOD[1], GOOD[2], 255]).count()
+        };
+        assert!(drawn(true) > 100);
+        assert_eq!(drawn(false), 0);
     }
 
     #[test]

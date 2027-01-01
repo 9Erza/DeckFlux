@@ -50,6 +50,7 @@ import trash from "lucide-static/icons/trash-2.svg?raw";
 import type from "lucide-static/icons/type.svg?raw";
 import undo from "lucide-static/icons/undo-2.svg?raw";
 import video from "lucide-static/icons/video.svg?raw";
+import circleDot from "lucide-static/icons/circle-dot.svg?raw";
 import volumeDown from "lucide-static/icons/volume-1.svg?raw";
 import volumeUp from "lucide-static/icons/volume-2.svg?raw";
 import mute from "lucide-static/icons/volume-x.svg?raw";
@@ -62,4 +63,5 @@ export const ICONS = {
   folder, house, undo, layers, "list-ordered": listOrdered, keyboard, type, clipboard, copy,
   settings, power, lock, sun, moon, bell, star, heart, check, ban, trash, mouse, calculator,
   repeat, webhook, cup, clock, timer, cpu, plus, activity, braces, "cloud-sun": cloudSun,
+  "circle-dot": circleDot,
 };
