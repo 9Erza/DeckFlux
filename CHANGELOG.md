@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Live tiles have styles: five clocks (also analog and flip), three dates, three countdowns, a drawn
+  weather sky and a needle gauge for statistics, each previewed before it is chosen, with a choice
+  of lettering and accent colour.
+- The editor is calmer: the list of actions is folded into sections, a chosen action shows what it
+  does and its settings in its place, and the tools of a page sit behind one button.
 - The date tile is a calendar page with weekends, holidays and occasions (Polish ones in Polish).
 - A countdown can have seconds.
 - A page or folder picked in the window is shown on the deck too. A ready-made page starts with a

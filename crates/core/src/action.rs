@@ -81,9 +81,6 @@ pub enum Action {
         /// A time zone such as `Asia/Tokyo`; empty means the computer's own.
         #[serde(default, skip_serializing_if = "String::is_empty")]
         zone: String,
-        /// Write the date as plain text instead of drawing a calendar page.
-        #[serde(default)]
-        plain: bool,
         /// Leave holidays and other occasions off the calendar page.
         #[serde(default)]
         no_occasions: bool,
@@ -270,6 +267,7 @@ pub enum Gauge {
     Graph,
     Ring,
     Bar,
+    Needle,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]

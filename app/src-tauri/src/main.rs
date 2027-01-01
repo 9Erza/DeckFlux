@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod art;
 mod calendar;
 mod feeds;
 mod i18n;
@@ -15,6 +16,7 @@ use std::{
     collections::BTreeMap,
     path::PathBuf,
     sync::{Arc, Mutex, MutexGuard},
+    time::Duration,
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
@@ -178,6 +180,72 @@ fn show_folder(app: State<'_, App>, folder: String) {
     let mut shared = app.lock();
     shared.engine.show(&folder);
     shared.revision += 1;
+}
+
+/// A statistic at 62 percent in one of its gauges, for [`previews`].
+fn monitor_sample(gauge: &str) -> tile::Overlay {
+    use tile::Chart;
+    let text = Some("62%".to_string());
+    let chart = match gauge {
+        "graph" => Some(Chart::Graph(
+            [20, 28, 24, 40, 35, 52, 48, 70, 55, 62].iter().flat_map(|v| [*v; 4]).collect(),
+        )),
+        "ring" => Some(Chart::Ring(62)),
+        "bar" => Some(Chart::Bar(62)),
+        "needle" => {
+            let art = Some(art::Art::Needle { percent: 62, text: "62%".into() });
+            return tile::Overlay { art, ..Default::default() };
+        }
+        _ => None,
+    };
+    tile::Overlay { text, chart, ..Default::default() }
+}
+
+/// Every shape a live tile can take, drawn as the deck would with sample
+/// values, so the window can show them to choose from.
+#[tauri::command(async)]
+fn previews(
+    action: String,
+    shapes: Vec<String>,
+    style: serde_json::Value,
+    color: Option<String>,
+    language: Option<String>,
+) -> Vec<String> {
+    let part = |name: &str| style[name].as_str().filter(|v| !v.is_empty());
+    let word = |key: &str| i18n::text(language.as_deref(), &i18n::system_language(), key);
+    let day = chrono::Local::now().date_naive();
+    shapes
+        .iter()
+        .map(|shape| {
+            let mut overlay = match action.as_str() {
+                "date" => runtime::date_face(shape, day, true, word),
+                "timer" => {
+                    runtime::timer_face(shape, Duration::from_secs(192), Duration::from_secs(300))
+                }
+                "weather" if shape == "text" => tile::Overlay {
+                    text: Some(format!("21°C\n{}", word("weather.cloudy"))),
+                    ..Default::default()
+                },
+                "weather" => tile::Overlay {
+                    art: Some(art::Art::Weather { code: 2, text: "21°C".into() }),
+                    ..Default::default()
+                },
+                "monitor" => monitor_sample(shape),
+                _ => runtime::clock_face(shape, "10:08:36", false),
+            };
+            overlay.typeface = tile::Typeface::named(part("font"));
+            overlay.accent = part("accent").map(|a| tile::color(Some(a)));
+            let mut picture = image::RgbaImage::new(96, 96);
+            let background = tile::color(color.as_deref().or(Some("#000000")));
+            picture.pixels_mut().for_each(|p| {
+                *p = image::Rgba([background[0], background[1], background[2], 255]);
+            });
+            let picture = tile::draw(picture.into(), &overlay, tile::color(part("text_color")));
+            let mut png = std::io::Cursor::new(Vec::new());
+            let _ = picture.write_to(&mut png, image::ImageFormat::Png);
+            format!("data:image/png;base64,{}", STANDARD.encode(png.into_inner()))
+        })
+        .collect()
 }
 
 /// The towns a name could mean, for a weather tile.
@@ -382,6 +450,7 @@ fn main() {
             open_icons,
             show_folder,
             find_places,
+            previews,
             obs_lists,
             export_config,
             read_export,

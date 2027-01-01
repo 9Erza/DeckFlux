@@ -867,16 +867,23 @@
             <Icon name="folder" size={15} />{name}
           </button>
         {/each}
-        <button title={t("app.newPageHint")} onclick={newPage}>{t("app.newPage")}</button>
-        <select aria-label={t("app.template")} value="" onchange={addTemplate}>
-          <option value="">{t("app.template")}</option>
-          {#each Object.keys(PAGES) as id (id)}
-            <option value={id}>{t(`page.${id}`)}</option>
-          {/each}
+        <select class="add" aria-label={t("app.newPage")} title={t("app.newPageHint")} value="" onchange={(e) => {
+          if (e.target.value !== "blank") return addTemplate(e);
+          e.target.value = "";
+          newPage();
+        }}>
+          <option value="">{t("app.newPage")}</option>
+          <option value="blank">{t("app.blankPage")}</option>
+          <optgroup label={t("app.template")}>
+            {#each Object.keys(PAGES) as id (id)}
+              <option value={id}>{t(`page.${id}`)}</option>
+            {/each}
+          </optgroup>
         </select>
-      </nav>
       {#if folder !== "root"}
-        <div class="tools">
+        <details class="pagemenu" onfocusout={() => (confirming = "")}>
+          <summary aria-label={t("app.pageOptions")} title={t("app.pageOptions")}>⋯</summary>
+          <div class="tools">
           <input aria-label={t("app.folderName")} title={t("app.renameFolder")} value={folder} onchange={renameFolder} />
           {#if pages.includes(folder)}
             <button title={t("app.pageEarlier")} aria-label={t("app.pageEarlier")} disabled={pages[0] === folder} onclick={() => movePage(-1)}>‹</button>
@@ -889,8 +896,10 @@
             <Icon name="trash" size={15} />
             {t(confirming === "folder" ? "app.confirmDelete" : pages.includes(folder) ? "app.deletePage" : "app.deleteFolder")}
           </button>
-        </div>
+          </div>
+        </details>
       {/if}
+      </nav>
       <Deck
         {layout}
         name={deck ? deckName(deck) : ""}
@@ -904,7 +913,9 @@
         onassign={assign}
         onmenu={openMenu}
       />
-      <p class="hint">{t("app.hint")}</p>
+      {#if !Object.keys(controls).length}
+        <p class="hint">{t("app.hint")}</p>
+      {/if}
     </main>
 
     <aside aria-label={t("app.selectedControl")}>
@@ -1157,14 +1168,32 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0.35rem;
-    width: min(100%, 580px);
+  }
+  .pagemenu {
+    margin-left: auto;
+  }
+  .pagemenu .tools {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 2;
+    width: 280px;
+    padding: 0.6rem;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: 0 12px 32px #000a;
   }
   .tools input {
-    flex: 1;
-    min-width: 8rem;
+    width: 100%;
+    box-sizing: border-box;
   }
-  nav button,
   .tools button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  nav button {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;

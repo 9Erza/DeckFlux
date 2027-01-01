@@ -60,6 +60,7 @@ New on 2027-01-01, to check:
 
 After alpha.2, to check:
 
+- The tile styles on real keys (seen only as generated pictures), and the folded action list.
 - A date tile as a calendar page; weather with a chosen place; timer seconds; a page picked in the
   window showing on the deck; GPU power in watts on the AMD card.
 

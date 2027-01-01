@@ -15,6 +15,8 @@ pub struct Reading {
     pub text: String,
     /// Marks the screen, for an address that is down for example.
     pub alert: Option<[u8; 3]>,
+    /// The WMO weather code, of a forecast.
+    pub sky: Option<u8>,
 }
 
 #[derive(Default)]
@@ -67,7 +69,7 @@ mod tests {
         let feeds = Feeds::default();
         let ask = || {
             feeds.get("a".into(), Duration::from_secs(60), || {
-                (Reading { text: "x".into(), alert: None }, true)
+                (Reading { text: "x".into(), alert: None, sky: None }, true)
             })
         };
         assert_eq!(ask(), None);

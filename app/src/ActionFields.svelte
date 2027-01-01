@@ -29,6 +29,11 @@
   );
 
   let query = $state("");
+  // The list of actions gives way to the chosen one's settings.
+  let picking = $state(false);
+  // One section of the list is open at a time, so it never fills the screen.
+  let section = $state("");
+  let browsing = $derived(!action || picking);
   const matches = (text) => text.toLowerCase().includes(query.trim().toLowerCase());
 
   let audio = $state.raw({ outputs: [], inputs: [], programs: [], error: "" });
@@ -136,6 +141,8 @@
   }
 
   function pick(id) {
+    picking = false;
+    query = "";
     if (id !== action?.id) onchange(id ? newAction(id) : undefined);
   }
 
@@ -162,40 +169,64 @@
       {/each}
     </select>
   </label>
+{:else if !browsing}
+  <div class="chosen">
+    <span class="badge"><Icon name={ACTIONS[action.id]?.icon ?? "ban"} size={20} /></span>
+    <div>
+      <h4>{actionTitle(action.id)}</h4>
+      <p>{t(`actionHint.${action.id}`)}</p>
+    </div>
+    <button onclick={() => (picking = true)}>{t("fields.change_action")}</button>
+  </div>
 {:else}
   <input type="search" placeholder={t("fields.search")} aria-label={t("fields.search")} bind:value={query} />
   <div class="catalog">
-    {#if !query}
-      <button class="none" class:on={!action} aria-pressed={!action} onclick={() => pick("")}>
-        <Icon name="ban" />{t("fields.none")}
-      </button>
+    {#if action}
+      <div class="row">
+        <button onclick={() => (picking = false)}>{t("common.cancel")}</button>
+        <button onclick={() => pick("")}><Icon name="ban" />{t("fields.none")}</button>
+      </div>
     {/if}
     {#each Object.entries(GROUPS) as [group, ids] (group)}
-      {@const shown = ids.filter((id) => (!only || only.includes(id)) && matches(`${actionTitle(id)} ${t(`group.${group}`)}`))}
+      {@const shown = ids.filter((id) => (!only || only.includes(id)) && matches(`${actionTitle(id)} ${t(`actionHint.${id}`)} ${t(`group.${group}`)}`))}
       {#if shown.length}
-        <h4>{t(`group.${group}`)}</h4>
-        <div class="tiles" role="group" aria-label={t(`group.${group}`)}>
-          {#each shown as id (id)}
-            <button {...carry(() => ({ action: newAction(id) }))} class:on={action?.id === id} aria-pressed={action?.id === id} onclick={() => pick(id)}>
-              <Icon name={ACTIONS[id].icon} />{actionTitle(id)}
-            </button>
-          {/each}
-        </div>
+        {@const open_ = !!query || !!only || section === group}
+        <button class="section" aria-expanded={open_} onclick={() => (section = section === group ? "" : group)}>
+          <span>{t(`group.${group}`)}</span>
+          {#if !open_}<small>{shown.map(actionTitle).join(", ")}</small>{/if}
+        </button>
+        {#if open_}
+          <div class="list" role="group" aria-label={t(`group.${group}`)}>
+            {#each shown as id (id)}
+              <button {...carry(() => ({ action: newAction(id) }))} class:on={action?.id === id} aria-pressed={action?.id === id} onclick={() => pick(id)}>
+                <Icon name={ACTIONS[id].icon} />
+                <span><b>{actionTitle(id)}</b><small>{t(`actionHint.${id}`)}</small></span>
+              </button>
+            {/each}
+          </div>
+        {/if}
       {/if}
     {/each}
     {#if onpreset}
-      <h4>{t("fields.readyMade")}</h4>
-      {#each Object.entries(PRESETS) as [set_, presets] (set_)}
-        {@const shown = presets.filter(([id]) => matches(`${t(`preset.${id}`)} ${t(`presetSet.${set_}`)}`))}
-        {#if shown.length}
-          <details open={!!query}>
-            <summary>{t(`presetSet.${set_}`)}</summary>
+      {@const found = Object.entries(PRESETS)
+        .map(([set_, presets]) => [set_, presets.filter(([id]) => matches(`${t(`preset.${id}`)} ${t(`presetSet.${set_}`)}`))])
+        .filter(([, presets]) => presets.length)}
+      {#if found.length}
+        {@const open_ = !!query || section === "ready"}
+        <button class="section" aria-expanded={open_} onclick={() => (section = section === "ready" ? "" : "ready")}>
+          <span>{t("fields.readyMade")}</span>
+          {#if !open_}<small>{found.map(([set_]) => t(`presetSet.${set_}`)).join(", ")}</small>{/if}
+        </button>
+        {#if open_}
+          {#each found as [set_, presets] (set_)}
+            <h5>{t(`presetSet.${set_}`)}</h5>
             <div class="tiles">
-              {#each shown as preset (preset[0])}
+              {#each presets as preset (preset[0])}
                 <button
                   {...carry(() => ({ action: presetAction(preset), icon: `lucide:${preset[1]}`, title: t(`preset.${preset[0]}`) }))}
                   onclick={() => {
                     query = "";
+                    picking = false;
                     onpreset({ title: t(`preset.${preset[0]}`), icon: `lucide:${preset[1]}`, action: presetAction(preset) });
                   }}
                 >
@@ -203,13 +234,14 @@
                 </button>
               {/each}
             </div>
-          </details>
+          {/each}
         {/if}
-      {/each}
+      {/if}
     {/if}
   </div>
 {/if}
 
+{#if nested || !browsing}
 {#if audio.error && needsAudio}<p>{audio.error}</p>{/if}
 
 {#if action?.id === "hotkey"}
@@ -445,16 +477,12 @@
   </label>
   {#if action.params.date}
     <label class="check">
-      <input type="checkbox" checked={!action.params.plain} onchange={(e) => set("plain", !e.target.checked)} />
-      {t("fields.calendarPage")}
+      <input type="checkbox" checked={!action.params.no_occasions} onchange={(e) => set("no_occasions", !e.target.checked)} />
+      {t("fields.occasions")}
     </label>
-    {#if !action.params.plain}
-      <label class="check">
-        <input type="checkbox" checked={!action.params.no_occasions} onchange={(e) => set("no_occasions", !e.target.checked)} />
-        {t("fields.occasions")}
-      </label>
-    {/if}
   {/if}
+  <details>
+  <summary>{t("fields.zone")}{action.params.zone ? `: ${action.params.zone}` : ""}</summary>
   <label>
     {t("fields.zone")}
     <select value={action.params.zone ?? ""} onchange={(e) => set("zone", e.target.value || undefined)}>
@@ -464,6 +492,7 @@
       {/each}
     </select>
   </label>
+  </details>
 {:else if action?.id === "timer"}
   <label>
     {t("fields.minutes")}
@@ -495,14 +524,6 @@
     <select value={action.params.source} onchange={(e) => set("source", e.target.value)}>
       {#each STATS as id (id)}
         <option value={id}>{commandTitle("monitor", id)}</option>
-      {/each}
-    </select>
-  </label>
-  <label>
-    {t("fields.gauge")}
-    <select value={action.params.gauge ?? "number"} onchange={(e) => set("gauge", e.target.value)}>
-      {#each ["number", "graph", "ring", "bar"] as id (id)}
-        <option value={id}>{t(`gauge.${id}`)}</option>
       {/each}
     </select>
   </label>
@@ -672,6 +693,7 @@
     {t("fields.addStep")}
   </button>
 {/if}
+{/if}
 
 <style>
   input[type="search"] {
@@ -679,28 +701,101 @@
     box-sizing: border-box;
   }
   .catalog {
-    margin-bottom: 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    margin: 0.5rem 0 1rem;
   }
-  .none {
+  .row {
+    display: flex;
+    gap: 0.35rem;
+  }
+  .row button {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    width: 100%;
-    margin-top: 0.6rem;
+    gap: 0.4rem;
   }
-  h4 {
-    margin: 0.8rem 0 0.35rem;
+  .section {
+    display: flex;
+    flex-direction: column;
+    font-weight: 600;
+    text-align: left;
+  }
+  .section small {
+    width: 100%;
+    font-weight: 400;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  h5 {
+    margin: 0.4rem 0 0;
     font-size: 12px;
     color: var(--muted);
+  }
+  .section[aria-expanded="true"] {
+    border-color: var(--accent);
+  }
+  .list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 0 0 0.4rem;
+  }
+  .list button {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding-block: 0.25rem;
+    border-color: transparent;
+    background: transparent;
+    text-align: left;
+  }
+  .list button.on {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .list span {
+    display: flex;
+    flex-direction: column;
+  }
+  b {
+    font-weight: 500;
+  }
+  small {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .chosen {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    gap: 0.65rem;
+    align-items: start;
+    margin-bottom: 0.9rem;
+    padding-bottom: 0.8rem;
+    border-bottom: 1px solid var(--line);
+  }
+  .badge {
+    display: grid;
+    place-items: center;
+    width: 2.4rem;
+    height: 2.4rem;
+    border-radius: 10px;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .chosen h4 {
+    margin: 0;
+    font-size: 14px;
+  }
+  .chosen p {
+    margin: 0.15rem 0 0;
+    font-size: 12px;
   }
   .tiles {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 0.35rem;
-  }
-  summary {
-    cursor: pointer;
-    padding: 0.3rem 0;
   }
   p {
     color: var(--muted);
@@ -718,6 +813,11 @@
   .tiles .on {
     border-color: var(--accent);
     background: var(--accent-soft);
+  }
+  summary {
+    cursor: pointer;
+    color: var(--muted);
+    margin-bottom: 0.5rem;
   }
   .browse {
     margin-bottom: 0.75rem;

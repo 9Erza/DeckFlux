@@ -43,7 +43,8 @@ export async function renderImage(binding, [width, height]) {
   // Under a live value the caption stays small and on one line.
   const caption = !icon && isTile(action);
   let font = Math.round(height * (caption ? 0.15 : icon ? 0.17 : 0.24) * scaleText);
-  const setFont = () => (g.font = `600 ${font}px system-ui, sans-serif`);
+  const family = { heavy: "Impact", mono: "Consolas, Menlo", serif: "Times New Roman" }[style.font] ?? "system-ui";
+  const setFont = () => (g.font = `600 ${font}px ${family}, sans-serif`);
   setFont();
   const split = () => (caption && !label.includes("\n") ? [label] : wrap(g, label, room));
   let lines = label ? split() : [];

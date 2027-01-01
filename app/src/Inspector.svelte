@@ -1,7 +1,8 @@
 <script>
   import ActionFields from "./ActionFields.svelte";
   import Icon from "./Icon.svelte";
-  import { controlName, defaultIcon, onLook, summary } from "./actions.js";
+  import { controlName, defaultIcon, isTile, onLook, summary } from "./actions.js";
+  import { invoke } from "@tauri-apps/api/core";
   import { t } from "./i18n.svelte.js";
   import { ICONS } from "./icons.js";
   import IconSets from "./IconSets.svelte";
@@ -66,6 +67,36 @@
     onupdate({ style: Object.keys(next).length ? next : undefined });
   }
 
+  // A live tile can take several shapes; the deck's own drawing shows each.
+  const SHAPES = {
+    clock: ["", "stack", "analog", "flip", "ring"],
+    date: ["", "big", "plain"],
+    timer: ["", "ring", "bar"],
+    weather: ["", "text"],
+    monitor: ["number", "graph", "ring", "bar", "needle"],
+  };
+  const TYPEFACES = ["", "heavy", "mono", "serif", "segment"];
+  const ACCENTS = [undefined, "#22c55e", "#f59e0b", "#f97316", "#ef4444", "#ec4899", "#a855f7", "#ffffff"];
+  let kind = $derived(binding.action?.id === "clock" && binding.action.params.date ? "date" : binding.action?.id);
+  let shapes = $derived(SHAPES[kind] ?? []);
+  let shape = $derived(kind === "monitor" ? (binding.action.params.gauge ?? "number") : (style.face ?? ""));
+  // Only some shapes have something to colour.
+  let tinted = $derived(
+    { clock: ["stack", "analog", "ring"], date: ["", "big"], timer: ["ring", "bar"], monitor: ["graph", "ring", "bar", "needle"] }[kind]?.includes(shape),
+  );
+  let previews = $state.raw([]);
+  $effect(() => {
+    const ask = { action: kind, shapes: $state.snapshot(shapes), style: $state.snapshot(style), color: binding.color ?? null, language: t("calendar.language") };
+    let stale = false;
+    if (ask.shapes.length && hasScreen) invoke("previews", ask).then((list) => stale || (previews = list || []));
+    return () => (stale = true);
+  });
+
+  function reshape(name) {
+    if (kind === "monitor") onupdate({ action: { ...binding.action, params: { ...binding.action.params, gauge: name } } });
+    else restyle({ face: name });
+  }
+
   function chooseIcon(icon) {
     picking = false;
     change({ icon });
@@ -95,6 +126,38 @@
     {/each}
   </div>
 {/if}
+
+{#snippet backgrounds()}
+    <div class="swatches" role="group" aria-label={t("inspector.background")}>
+      {#each COLORS as color (color)}
+        <button
+          class:on={shown === swatch(color)}
+          aria-label={color ?? "black"}
+          aria-pressed={shown === swatch(color)}
+          style:background={color ?? "#000"}
+          onclick={() => change({ color: swatch(color) })}
+        ></button>
+      {/each}
+      <input
+        type="color"
+        title={t("inspector.anyColor")}
+        aria-label={t("inspector.anyColor")}
+        value={shown ?? "#000000"}
+        onchange={(e) => change({ color: e.target.value })}
+      />
+    </div>
+{/snippet}
+
+{#snippet typefaces()}
+  <label>
+    {t("inspector.font")}
+    <select value={style.font ?? ""} onchange={(e) => restyle({ font: e.target.value })}>
+      {#each TYPEFACES as id (id)}
+        <option value={id}>{t(`font.${id || "plain"}`)}</option>
+      {/each}
+    </select>
+  </label>
+{/snippet}
 
 {#if showLook}
   <section>
@@ -143,25 +206,11 @@
       </div>
       <IconSets onpick={async (url) => chooseIcon(await shrinkIcon(url))} />
     {/if}
-    <div class="swatches" role="group" aria-label={t("inspector.background")}>
-      {#each COLORS as color (color)}
-        <button
-          class:on={shown === swatch(color)}
-          aria-label={color ?? "black"}
-          aria-pressed={shown === swatch(color)}
-          style:background={color ?? "#000"}
-          onclick={() => change({ color: swatch(color) })}
-        ></button>
-      {/each}
-      <input
-        type="color"
-        title={t("inspector.anyColor")}
-        aria-label={t("inspector.anyColor")}
-        value={shown ?? "#000000"}
-        onchange={(e) => change({ color: e.target.value })}
-      />
-    </div>
+    {@render backgrounds()}
     {#if !lit}
+    <details>
+    <summary>{t("inspector.textOptions")}</summary>
+    {#if !isTile(binding.action)}{@render typefaces()}{/if}
     <div class="pair">
       <label>
         {t("inspector.textPosition")}
@@ -203,6 +252,7 @@
         {t("inspector.fill")}
       </label>
     {/if}
+    </details>
     <div class="row">
       {#if binding.style}
         <button onclick={() => onupdate({ style: undefined })}>{t("inspector.resetStyle")}</button>
@@ -226,7 +276,7 @@
       {/each}
     </div>
   {/if}
-  {#key when}
+  {#key `${control} ${when}`}
     <ActionFields
       action={binding[slot]}
       only={displayOnly ? ["clock", "monitor", "weather", "now_playing", "status", "value", "command"] : undefined}
@@ -245,6 +295,37 @@
         )}
     />
   {/key}
+  {#if hasScreen && when === "press" && isTile(binding.action)}
+    <h3>{t("inspector.tileLook")}</h3>
+    {#if shapes.length}
+      <div class="shapes" role="group" aria-label={t("inspector.tileLook")}>
+        {#each shapes as name, i (name)}
+          <button class:on={shape === name} aria-pressed={shape === name} onclick={() => reshape(name)}>
+            {#if previews[i]}<img src={previews[i]} alt="" />{/if}
+            <span>{t(`shape.${kind}.${name || "usual"}`)}</span>
+          </button>
+        {/each}
+      </div>
+    {/if}
+    {#if shape !== "analog"}{@render typefaces()}{/if}
+    {#if tinted}
+      <span class="caption">{t("inspector.accent")}</span>
+      <div class="swatches" role="group" aria-label={t("inspector.accent")}>
+        {#each ACCENTS as color (color)}
+          <button
+            class:on={style.accent === color}
+            aria-label={color ?? t("inspector.auto")}
+            aria-pressed={style.accent === color}
+            style:background={color ?? "#38bdf8"}
+            onclick={() => restyle({ accent: color })}
+          ></button>
+        {/each}
+        <input type="color" title={t("inspector.anyColor")} aria-label={t("inspector.anyColor")} value={style.accent ?? "#38bdf8"} onchange={(e) => restyle({ accent: e.target.value })} />
+      </div>
+    {/if}
+    <span class="caption">{t("inspector.background")}</span>
+    {@render backgrounds()}
+  {/if}
 </section>
 {/if}
 
@@ -268,6 +349,39 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  summary {
+    cursor: pointer;
+    margin-top: 0.9rem;
+    color: var(--muted);
+  }
+  .shapes {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.35rem;
+    margin-bottom: 0.75rem;
+  }
+  .shapes button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.45rem 0.2rem;
+    font-size: 12px;
+  }
+  .shapes img {
+    width: 64px;
+    height: 64px;
+    border-radius: 12px;
+  }
+  .shapes .on {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .caption {
+    display: block;
+    margin-top: 0.5rem;
+    color: var(--muted);
   }
   .pages {
     display: grid;
@@ -313,6 +427,10 @@
   }
   .tabs.three {
     grid-template-columns: repeat(3, 1fr);
+  }
+  .tabs button {
+    padding-block: 0.2rem;
+    font-size: 12px;
   }
   .tabs .on {
     border-color: var(--accent);

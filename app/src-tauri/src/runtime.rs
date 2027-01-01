@@ -19,12 +19,14 @@ use image::{DynamicImage, ImageFormat};
 use tauri::{AppHandle, Emitter, Manager};
 
 use crate::{
-    App, DeckInfo, calendar,
+    App, DeckInfo,
+    art::Art,
+    calendar,
     feeds::Feeds,
     i18n,
     panel::{self, ScreenDeck},
     readings::{Load, face_of_feed},
-    tile::{self, Overlay},
+    tile::{self, Chart, Overlay, Typeface},
 };
 
 pub fn start(handle: AppHandle, app: App) {
@@ -436,40 +438,39 @@ fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> 
     let image = binding.and_then(|b| {
         if on && b.on_image.is_some() { b.on_image.clone() } else { b.image.clone() }
     });
-    let text = |text| Overlay { text: Some(text), ..Overlay::default() };
+    let style = binding.and_then(|b| b.style.as_ref());
+    let part = |name| style.and_then(|s| s[name].as_str()).unwrap_or_default();
+    let shape = part("face");
+    let language = engine.config().language.as_deref();
+    let word = |key: &str| i18n::text(language, &i18n::system_language(), key);
     let mut overlay = match tile {
         None => Overlay::default(),
-        Some(Tile::Clock { date: true, zone, plain: false, no_occasions, .. }) => {
-            let language = engine.config().language.as_deref();
-            let word = |key: &str| i18n::text(language, &i18n::system_language(), key);
-            let day = date_in(&zone, chrono::Utc::now());
-            Overlay { page: day.map(|day| page(day, !no_occasions, word)), ..Overlay::default() }
+        Some(Tile::Clock { date: true, zone, no_occasions, .. }) => {
+            match date_in(&zone, chrono::Utc::now()) {
+                Some(day) => date_face(shape, day, !no_occasions, word),
+                None => text("?".into()),
+            }
         }
-        Some(Tile::Clock { seconds, date, zone, .. }) => {
-            let format = match (date, seconds) {
-                (true, _) => "%d.%m",
-                (false, true) => "%H:%M:%S",
-                (false, false) => "%H:%M",
-            };
-            text(time_in(&zone, chrono::Utc::now(), format))
+        Some(Tile::Clock { seconds, zone, .. }) => {
+            let now = time_in(&zone, chrono::Utc::now(), "%H:%M:%S");
+            clock_face(shape, &now, seconds)
         }
-        Some(Tile::Timer { time, rest, .. }) => {
-            Overlay { alert: rest.then_some(tile::GOOD), ..text(duration(time)) }
+        Some(Tile::Timer { time, length, rest, .. }) => {
+            let mut overlay = timer_face(shape, time, length);
+            overlay.alert = rest.then_some(tile::GOOD);
+            overlay
         }
         Some(Tile::Counter(count)) => text(count.to_string()),
         Some(Tile::Monitor { source, gauge, warn, alarm }) => {
             let mut overlay = load.monitor(source, gauge, warn, alarm);
             // A bare dash would not say that something is missing on this computer.
             if source == Stat::CpuTemp && overlay.text.as_deref() == Some("-") {
-                let language = engine.config().language.as_deref();
-                let reason = i18n::text(language, &i18n::system_language(), "tile.noCpuTemp");
-                overlay.text = Some(reason);
+                overlay.text = Some(word("tile.noCpuTemp"));
             }
             overlay
         }
         Some(Tile::Feed(action)) => {
-            let language = engine.config().language.as_deref();
-            face_of_feed(&load.feeds, action, language, &i18n::system_language())
+            face_of_feed(&load.feeds, action, language, &i18n::system_language(), shape)
         }
     };
     if let Some(Action::Run { program, .. }) =
@@ -477,9 +478,69 @@ fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> 
     {
         overlay.dot = load.is_open(&program);
     }
-    let style = binding.and_then(|b| b.style.as_ref());
-    let color = tile::color(style.and_then(|s| s["text_color"].as_str()));
+    overlay.typeface = Typeface::named(Some(part("font")));
+    overlay.accent = Some(part("accent")).filter(|a| !a.is_empty()).map(|a| tile::color(Some(a)));
+    // A weather tile is captioned with its town even without a label.
+    overlay.caption = binding.is_some_and(|b| {
+        !b.label.is_empty() || b.action.as_ref().is_some_and(|a| a.id == "weather")
+    });
+    let color = tile::color(Some(part("text_color")).filter(|c| !c.is_empty()));
     Face { button: engine.button(control), image, overlay, color, level: None }
+}
+
+fn text(text: String) -> Overlay {
+    Overlay { text: Some(text), ..Overlay::default() }
+}
+
+fn art(art: Art) -> Overlay {
+    Overlay { art: Some(art), ..Overlay::default() }
+}
+
+/// A clock showing `now`, as `%H:%M:%S`, in the chosen shape.
+pub fn clock_face(shape: &str, now: &str, seconds: bool) -> Overlay {
+    let mut parts = now.split(':').filter_map(|p| p.parse::<u32>().ok());
+    let (Some(hour), Some(minute), Some(second)) = (parts.next(), parts.next(), parts.next())
+    else {
+        return text(now.into());
+    };
+    let short = format!("{hour:02}:{minute:02}");
+    match shape {
+        "analog" => art(Art::Analog { hour, minute, second: seconds.then_some(second) }),
+        "stack" => art(Art::Stack { hour, minute }),
+        "flip" => art(Art::Flip { hour, minute }),
+        // The ring fills with the seconds of the minute.
+        "ring" => art(Art::Dial { part: (second * 100 / 59).min(100) as u8, text: short }),
+        _ => text(if seconds { now.into() } else { short }),
+    }
+}
+
+pub fn date_face(
+    shape: &str,
+    day: chrono::NaiveDate,
+    occasions: bool,
+    word: impl Fn(&str) -> String,
+) -> Overlay {
+    match shape {
+        "plain" => text(day.format("%d.%m").to_string()),
+        "big" => art(Art::Big(page(day, occasions, word))),
+        _ => art(Art::Page(page(day, occasions, word))),
+    }
+}
+
+/// A countdown with `time` left of `length`, or a stopwatch when that is zero.
+pub fn timer_face(shape: &str, time: Duration, length: Duration) -> Overlay {
+    // A stopwatch's ring goes round once a minute.
+    let part = if length.is_zero() {
+        time.as_secs() % 60 * 100 / 59
+    } else {
+        time.as_millis() as u64 * 100 / length.as_millis().max(1) as u64
+    };
+    let part = part.min(100) as u8;
+    match shape {
+        "ring" => art(Art::Dial { part, text: duration(time) }),
+        "bar" => Overlay { chart: Some(Chart::Bar(part)), ..text(duration(time)) },
+        _ => text(duration(time)),
+    }
 }
 
 /// The time in `zone`, the computer's own when none is named. A name nobody

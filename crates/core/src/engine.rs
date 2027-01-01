@@ -23,12 +23,13 @@ pub enum Tile {
         seconds: bool,
         date: bool,
         zone: String,
-        plain: bool,
         no_occasions: bool,
     },
     /// Time left for a countdown, time passed for a stopwatch.
     Timer {
         time: Duration,
+        /// Zero for a stopwatch.
+        length: Duration,
         done: bool,
         /// In the break between two countdowns.
         rest: bool,
@@ -226,8 +227,8 @@ impl Engine {
     /// The live tile on a control, if it has one.
     pub fn tile(&self, control: Control, now: Instant) -> Option<Tile> {
         match self.visible()?.get(&control)?.action.as_ref()?.resolve()? {
-            Action::Clock { seconds, date, zone, plain, no_occasions } => {
-                Some(Tile::Clock { seconds, date, zone, plain, no_occasions })
+            Action::Clock { seconds, date, zone, no_occasions } => {
+                Some(Tile::Clock { seconds, date, zone, no_occasions })
             }
             Action::Monitor { source, gauge, warn, alarm } => {
                 Some(Tile::Monitor { source, gauge, warn, alarm })
@@ -249,16 +250,17 @@ impl Engine {
                 };
                 let length = countdown(minutes, seconds);
                 Some(if length.is_zero() {
-                    Tile::Timer { time: passed, done: false, rest: false }
+                    Tile::Timer { time: passed, length, done: false, rest: false }
                 } else if rest == 0 {
                     let time = length.saturating_sub(passed);
-                    Tile::Timer { time, done: passed >= length, rest: false }
+                    Tile::Timer { time, length, done: passed >= length, rest: false }
                 } else {
                     let round = length + Duration::from_secs(u64::from(rest) * 60);
                     let into = Duration::from_nanos((passed.as_nanos() % round.as_nanos()) as u64);
                     let resting = into >= length;
                     let end = if resting { round } else { length };
-                    Tile::Timer { time: end - into, done: false, rest: resting }
+                    let length = if resting { round - length } else { length };
+                    Tile::Timer { time: end - into, length, done: false, rest: resting }
                 })
             }
             _ => None,

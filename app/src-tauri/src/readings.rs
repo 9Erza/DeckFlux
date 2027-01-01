@@ -10,6 +10,7 @@ use deckflux_core::{Action, Gauge, Stat};
 use deckflux_platform::Card;
 
 use crate::{
+    art::Art,
     feeds::{Feeds, Reading},
     i18n,
     tile::{self, Chart, HISTORY, Overlay},
@@ -178,7 +179,7 @@ impl Load {
                 let reading = self.feeds.get("cpu-temp".into(), Duration::from_secs(3), || {
                     let t = deckflux_platform::cpu_temperature();
                     let text = t.map_or_else(String::new, |t| t.to_string());
-                    (Reading { text, alert: None }, t.is_some())
+                    (Reading { text, alert: None, sky: None }, t.is_some())
                 })?;
                 let t: f64 = reading.text.parse().ok()?;
                 Sample { text: format!("{t}°C"), value: t, part: Some(t / 100.0), seconds: 3 }
@@ -224,15 +225,16 @@ impl Load {
             match gauge {
                 Gauge::Graph => Chart::Graph(values.iter().map(|v| percent(*v)).collect()),
                 Gauge::Ring => Chart::Ring(percent(sample.value)),
+                Gauge::Needle => Chart::Needle(percent(sample.value)),
                 _ => Chart::Bar(percent(sample.value)),
             }
         });
-        Overlay {
-            alert: alert(stat.low_is_bad(), sample.value, warn, alarm),
-            text: Some(sample.text),
-            chart,
-            ..Overlay::default()
+        let alert = alert(stat.low_is_bad(), sample.value, warn, alarm);
+        if let Some(Chart::Needle(percent)) = chart {
+            let art = Some(Art::Needle { percent, text: sample.text });
+            return Overlay { alert, art, ..Overlay::default() };
         }
+        Overlay { alert, text: Some(sample.text), chart, ..Overlay::default() }
     }
 }
 
@@ -262,12 +264,13 @@ pub fn face_of_feed(
     action: Action,
     language: Option<&str>,
     system: &str,
+    face: &str,
 ) -> Overlay {
     let word = |key| i18n::text(language, system, key);
     // The words depend on the language, so it is part of the question.
     let key = format!("{action:?}{language:?}");
-    let answer = |text: String| Reading { text, alert: None };
-    let failed = || (Reading { text: "!".into(), alert: Some(tile::ALARM) }, false);
+    let answer = |text: String| Reading { text, alert: None, sky: None };
+    let failed = || (Reading { text: "!".into(), alert: Some(tile::ALARM), sky: None }, false);
     let seconds = |every: u32, usual: u32, least: u32| {
         Duration::from_secs(u64::from(if every == 0 { usual } else { every.max(least) }))
     };
@@ -285,10 +288,11 @@ pub fn face_of_feed(
                     Ok((code, time)) if code < 400 => {
                         (answer(format!("{} ms", time.as_millis())), true)
                     }
-                    Ok((code, _)) => {
-                        (Reading { text: code.to_string(), alert: Some(tile::ALARM) }, false)
-                    }
-                    Err(_) => (Reading { text: down, alert: Some(tile::ALARM) }, false),
+                    Ok((code, _)) => (
+                        Reading { text: code.to_string(), alert: Some(tile::ALARM), sky: None },
+                        false,
+                    ),
+                    Err(_) => (Reading { text: down, alert: Some(tile::ALARM), sky: None }, false),
                 }
             })
         }
@@ -308,8 +312,9 @@ pub fn face_of_feed(
                 deckflux_platform::weather(&city, &at, &spoken).map_or_else(
                     |_| failed(),
                     |(degrees, code)| {
-                        let sky = words.get(sky(code)).cloned().unwrap_or_default();
-                        (answer(format!("{}°C\n{sky}", degrees.round())), true)
+                        let words = words.get(sky(code)).cloned().unwrap_or_default();
+                        let text = format!("{}°C\n{words}", degrees.round());
+                        (Reading { text, alert: None, sky: Some(code) }, true)
                     },
                 )
             })
@@ -321,8 +326,16 @@ pub fn face_of_feed(
         }),
         _ => None,
     };
-    let (text, alert) = reading.map_or_else(|| ("…".into(), None), |r| (r.text, r.alert));
-    Overlay { text: Some(text), alert, ..Overlay::default() }
+    let Some(reading) = reading else {
+        return Overlay { text: Some("…".into()), ..Overlay::default() };
+    };
+    // The drawn sky is the usual face of a forecast; "text" writes it in words.
+    let art = reading.sky.filter(|_| face != "text").map(|code| {
+        let degrees = reading.text.lines().next().unwrap_or_default().to_string();
+        Art::Weather { code, text: degrees }
+    });
+    let text = art.is_none().then_some(reading.text);
+    Overlay { text, art, alert: reading.alert, ..Overlay::default() }
 }
 
 #[cfg(test)]

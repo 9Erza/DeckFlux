@@ -6,6 +6,8 @@ use std::{fs, sync::OnceLock};
 use ab_glyph::{Font, FontVec, PxScale, ScaleFont, point};
 use image::{DynamicImage, Rgba, RgbaImage};
 
+use crate::art::{self, Art};
+
 /// A bold font every installation of the system has, so none is bundled.
 // shortcut: Windows and macOS paths only, add more with Linux support.
 const FONTS: &[&str] = &[
@@ -16,12 +18,30 @@ const FONTS: &[&str] = &[
     "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
 ];
 
-fn font() -> Option<&'static FontVec> {
-    static FONT: OnceLock<Option<FontVec>> = OnceLock::new();
-    FONT.get_or_init(|| {
-        FONTS.iter().find_map(|path| FontVec::try_from_vec(fs::read(path).ok()?).ok())
-    })
-    .as_ref()
+/// Fonts the system has for the other typefaces; without one the plain is used.
+const HEAVY: &[&str] =
+    &["C:\\Windows\\Fonts\\impact.ttf", "/System/Library/Fonts/Supplemental/Impact.ttf"];
+const MONO: &[&str] = &[
+    "C:\\Windows\\Fonts\\consolab.ttf",
+    "/System/Library/Fonts/Supplemental/Courier New Bold.ttf",
+];
+const SERIF: &[&str] = &[
+    "C:\\Windows\\Fonts\\timesbd.ttf",
+    "/System/Library/Fonts/Supplemental/Times New Roman Bold.ttf",
+];
+
+fn font(typeface: Typeface) -> Option<&'static FontVec> {
+    static LOADED: [OnceLock<Option<FontVec>>; 4] = [const { OnceLock::new() }; 4];
+    let (slot, paths) = match typeface {
+        Typeface::Plain | Typeface::Segment => (0, FONTS),
+        Typeface::Heavy => (1, HEAVY),
+        Typeface::Mono => (2, MONO),
+        Typeface::Serif => (3, SERIF),
+    };
+    let found = LOADED[slot].get_or_init(|| {
+        paths.iter().find_map(|path| FontVec::try_from_vec(fs::read(path).ok()?).ok())
+    });
+    found.as_ref().or_else(|| (slot > 0).then(|| font(Typeface::Plain)).flatten())
 }
 
 /// A statistic drawn behind its number. Values are percent of the scale.
@@ -31,12 +51,39 @@ pub enum Chart {
     Graph(Vec<u8>),
     Ring(u8),
     Bar(u8),
+    /// Drawn whole by [`art`], with its number.
+    Needle(u8),
+}
+
+/// The lettering of a tile.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Typeface {
+    #[default]
+    Plain,
+    Heavy,
+    Mono,
+    Serif,
+    /// The bars of an old display, for digits only.
+    Segment,
+}
+
+impl Typeface {
+    /// The names `style.font` of a key may have.
+    pub fn named(name: Option<&str>) -> Self {
+        match name {
+            Some("heavy") => Self::Heavy,
+            Some("mono") => Self::Mono,
+            Some("serif") => Self::Serif,
+            Some("segment") => Self::Segment,
+            _ => Self::Plain,
+        }
+    }
 }
 
 /// How many readings a graph is wide.
 pub const HISTORY: usize = 40;
 
-const ACCENT: [u8; 3] = [56, 189, 248];
+pub const ACCENT: [u8; 3] = [56, 189, 248];
 pub const WARN: [u8; 3] = [245, 158, 11];
 pub const ALARM: [u8; 3] = [239, 68, 68];
 pub const GOOD: [u8; 3] = [34, 197, 94];
@@ -50,8 +97,13 @@ pub struct Overlay {
     pub alert: Option<[u8; 3]>,
     /// A small mark in the corner: the program is open.
     pub dot: bool,
-    /// A sheet of a calendar, which covers the whole screen.
-    pub page: Option<Page>,
+    /// A graphic face, drawn instead of plain text.
+    pub art: Option<Art>,
+    pub typeface: Typeface,
+    /// The chosen colour of rings, hands and charts.
+    pub accent: Option<[u8; 3]>,
+    /// The key has a label, which a graphic face must leave room for.
+    pub caption: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -67,19 +119,25 @@ pub struct Page {
 }
 
 impl Overlay {
+    /// Whether there is nothing to draw; the look alone draws nothing.
     pub fn is_empty(&self) -> bool {
-        *self == Self::default()
+        self.text.is_none()
+            && self.chart.is_none()
+            && self.alert.is_none()
+            && !self.dot
+            && self.art.is_none()
     }
 }
 
 pub fn draw(image: DynamicImage, overlay: &Overlay, color: [u8; 3]) -> DynamicImage {
     let mut image = image.into_rgba8();
-    let accent = overlay.alert.unwrap_or(ACCENT);
-    if let (Some(page), Some(font)) = (&overlay.page, font()) {
-        draw_page(&mut image, font, page);
+    let accent = overlay.alert.or(overlay.accent);
+    let font = font(overlay.typeface);
+    if let (Some(art), Some(font)) = (&overlay.art, font) {
+        art::draw(&mut image, art, font, overlay.typeface, color, accent, overlay.caption);
     }
     if let Some(chart) = &overlay.chart {
-        draw_chart(&mut image, chart, accent);
+        draw_chart(&mut image, chart, accent.unwrap_or(ACCENT));
     }
     if let Some(alert) = overlay.alert {
         frame(&mut image, alert);
@@ -87,14 +145,29 @@ pub fn draw(image: DynamicImage, overlay: &Overlay, color: [u8; 3]) -> DynamicIm
     if overlay.dot {
         disc(&mut image, GOOD);
     }
-    if let (Some(text), Some(font)) = (&overlay.text, font()) {
-        write(&mut image, font, text, color, overlay.chart.as_ref());
+    if let (Some(text), Some(font)) = (&overlay.text, font) {
+        if overlay.typeface == Typeface::Segment && art::is_segmented(text) {
+            let (width, height) = (image.width() as f32, image.height() as f32);
+            let (largest, middle) = places(overlay.chart.as_ref());
+            let room = if matches!(overlay.chart, Some(Chart::Ring(_))) { 0.4 } else { 0.88 };
+            let size = height * largest * 1.15;
+            art::segmented(
+                &mut image,
+                text,
+                size,
+                (width / 2.0, height * middle + size * 0.37),
+                width * room,
+                color,
+            );
+        } else {
+            write(&mut image, font, text, color, overlay.chart.as_ref());
+        }
     }
     image.into()
 }
 
 /// Mixes `color` into one pixel; outside the image nothing happens.
-fn blend(image: &mut RgbaImage, x: i32, y: i32, color: [u8; 3], cover: f32) {
+pub fn blend(image: &mut RgbaImage, x: i32, y: i32, color: [u8; 3], cover: f32) {
     if x < 0 || y < 0 || x >= image.width() as i32 || y >= image.height() as i32 {
         return;
     }
@@ -164,63 +237,17 @@ fn draw_chart(image: &mut RgbaImage, chart: &Chart, color: [u8; 3]) {
                 }
             }
         }
-    }
-}
-
-const PAPER: [u8; 3] = [244, 244, 245];
-const INK: [u8; 3] = [24, 24, 27];
-
-/// A rounded sheet: the month on a coloured top, the day large below, and the
-/// weekday or, on a special day, its name at the foot.
-fn draw_page(image: &mut RgbaImage, font: &FontVec, page: &Page) {
-    let (width, height) = (image.width() as f32, image.height() as f32);
-    // A square sheet in the middle, also on a wider screen.
-    let side = width.min(height) * 0.94;
-    let (left, top) = ((width - side) / 2.0, (height - side) / 2.0);
-    let band = top + side * 0.26;
-    let radius = side * 0.16;
-    for y in 0..image.height() {
-        for x in 0..image.width() {
-            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
-            let dx = ((px - width / 2.0).abs() - (side / 2.0 - radius)).max(0.0);
-            let dy = ((py - height / 2.0).abs() - (side / 2.0 - radius)).max(0.0);
-            let cover = (radius - dx.hypot(dy) + 0.5).clamp(0.0, 1.0);
-            let inside = (px - left).min(left + side - px).min(py - top).min(top + side - py);
-            if inside >= 0.0 {
-                blend(image, x as i32, y as i32, if py < band { page.band } else { PAPER }, cover);
-            }
-        }
-    }
-    let mut line = |text: &str, size: f32, baseline: f32, color| {
-        centred(image, font, text, side * size, top + side * baseline, side * 0.9, color);
-    };
-    line(&page.month, 0.17, 0.19, [255; 3]);
-    let number = if page.free { page.band } else { INK };
-    let name = page.occasion.as_deref().map(|n| wrap(n, 2, |l| l.chars().count() <= 13));
-    // A name on two lines takes some room from the number.
-    let (size, baseline) = match &name {
-        Some(lines) if lines.len() > 1 => (0.44, 0.63),
-        _ => (0.52, 0.68),
-    };
-    line(&page.day.to_string(), size, baseline, number);
-    match name {
-        None => line(&page.weekday, 0.15, 0.88, [82, 82, 91]),
-        Some(lines) => {
-            let first = if lines.len() > 1 { 0.79 } else { 0.87 };
-            for (row, text) in lines.iter().enumerate() {
-                line(text, 0.14, first + row as f32 * 0.15, page.band);
-            }
-        }
+        Chart::Needle(_) => {}
     }
 }
 
 /// One line in the middle, made smaller if it would be wider than `room`.
-fn centred(
+pub fn centred(
     image: &mut RgbaImage,
     font: &FontVec,
     text: &str,
     size: f32,
-    baseline: f32,
+    (middle, baseline): (f32, f32),
     room: f32,
     color: [u8; 3],
 ) {
@@ -230,7 +257,7 @@ fn centred(
     };
     let size = size * (room / measure(size)).min(1.0);
     let scaled = font.as_scaled(PxScale::from(size));
-    let mut x = (image.width() as f32 - measure(size)) / 2.0;
+    let mut x = middle - measure(size) / 2.0;
     for c in text.chars() {
         let id = font.glyph_id(c);
         let glyph = id.with_scale_and_position(size, point(x, baseline));
@@ -276,6 +303,16 @@ fn disc(image: &mut RgbaImage, color: [u8; 3]) {
     }
 }
 
+/// How large one line of text is and where its middle is, around a chart.
+fn places(chart: Option<&Chart>) -> (f32, f32) {
+    match chart {
+        None | Some(Chart::Needle(_)) => (0.42, 0.5),
+        Some(Chart::Ring(_)) => (0.2, 0.39),
+        Some(Chart::Graph(_)) => (0.3, 0.42),
+        Some(Chart::Bar(_)) => (0.36, 0.5),
+    }
+}
+
 /// Writes one large line, or up to three smaller ones for a longer text.
 fn write(image: &mut RgbaImage, font: &FontVec, text: &str, color: [u8; 3], chart: Option<&Chart>) {
     let (width, height) = (image.width() as f32, image.height() as f32);
@@ -284,12 +321,7 @@ fn write(image: &mut RgbaImage, font: &FontVec, text: &str, color: [u8; 3], char
         let scaled = font.as_scaled(PxScale::from(size));
         text.chars().map(|c| scaled.h_advance(font.glyph_id(c))).sum::<f32>()
     };
-    let (largest, middle) = match chart {
-        None => (0.42, 0.5),
-        Some(Chart::Ring(_)) => (0.2, 0.39),
-        Some(Chart::Graph(_)) => (0.3, 0.42),
-        Some(Chart::Bar(_)) => (0.36, 0.5),
-    };
+    let (largest, middle) = places(chart);
     let room = if matches!(chart, Some(Chart::Ring(_))) { width * 0.4 } else { room };
     let mut size = height * largest;
     let one = !text.contains('\n') && size * (room / measure(text, size)) >= height * 0.2;
@@ -326,7 +358,7 @@ fn write(image: &mut RgbaImage, font: &FontVec, text: &str, color: [u8; 3], char
 
 /// Breaks `text` into at most `most` lines that `fits`, at spaces where it can,
 /// ending with an ellipsis if not all of it goes in.
-fn wrap(text: &str, most: usize, fits: impl Fn(&str) -> bool) -> Vec<String> {
+pub fn wrap(text: &str, most: usize, fits: impl Fn(&str) -> bool) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     // A line break in the text starts a new line here too.
     for paragraph in text.lines() {
@@ -432,10 +464,10 @@ mod tests {
             band: ALARM,
             free: true,
         };
-        let overlay = Overlay { page: Some(page), ..Overlay::default() };
+        let overlay = Overlay { art: Some(Art::Page(page)), ..Overlay::default() };
         let image = draw(DynamicImage::new_rgb8(176, 112), &overlay, [255; 3]).into_rgba8();
         let count = |c: [u8; 3]| image.pixels().filter(|p| p.0[..3] == c).count();
-        assert!(count(PAPER) > 3000 && count(ALARM) > 1500);
+        assert!(count([244, 244, 245]) > 3000 && count(ALARM) > 1500);
         assert_eq!(image.get_pixel(2, 2).0[..3], [0, 0, 0]);
     }
 
@@ -463,8 +495,13 @@ mod tests {
             ("long", None, "a longer line of output from some command here", None),
         ];
         for (name, chart, text, alert) in all {
-            let overlay =
-                Overlay { text: Some(text.into()), chart, alert, dot: name == "bar", page: None };
+            let overlay = Overlay {
+                text: Some(text.into()),
+                chart,
+                alert,
+                dot: name == "bar",
+                ..Overlay::default()
+            };
             let image = draw(DynamicImage::new_rgb8(120, 120), &overlay, [255; 3]);
             image.save(format!("{folder}/{name}.png")).unwrap();
         }
