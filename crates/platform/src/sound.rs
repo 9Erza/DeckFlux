@@ -44,6 +44,11 @@ pub fn play(path: &str, device: &str) -> Result<(), ExecuteError> {
         STOPS.fetch_add(1, Ordering::Relaxed);
         return Ok(());
     }
+    // Reject UNC and device paths before even asking Windows for metadata.
+    #[cfg(windows)]
+    if path.starts_with(['\\', '/']) && path[1..].starts_with(['\\', '/']) {
+        return Err("error.noFile".into());
+    }
     // Read the file first, so a wrong one is reported (and non-files are never opened).
     if !std::fs::metadata(path).is_ok_and(|m| m.is_file()) {
         return Err("error.noFile".into());

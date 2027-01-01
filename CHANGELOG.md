@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep toggles valid after deleting a folder, isolate program volume assignments and reject
+  Windows UNC and device paths before reading sound files.
+
 - Keep rapid Discord volume turns across delayed replies and refresh OBS WebSocket scene
   items after creation, removal, reordering and input renames.
 

@@ -123,4 +123,5 @@ const nested = {
 updateFolderRefs(nested, "Old", null);
 assert.equal(nested.folders.root["key:0"].action.params.first.params.steps.length, 1);
 assert.equal(nested.folders.root["key:0"].action.params.first.params.steps[0].id, "timer");
-assert.equal(nested.folders.root["key:0"].action.params.second, undefined);
+assert.deepEqual(nested.folders.root["key:0"].action.params.second, { id: "sequence", version: 1, params: { steps: [] } });
+assert.deepEqual(addProfiles({ profiles: {} }, { constructor: null }), []);

@@ -226,7 +226,8 @@
    */
   function sameKnob(control, action) {
     const [kind, knob] = control.split(":");
-    const old = controls[control]?.action?.params?.program;
+    const previous = controls[control]?.action;
+    const old = previous?.id === "app_volume" ? previous.params?.program : undefined;
     if (!kind.startsWith("knob-") || action?.id !== "app_volume" || old === undefined) return [];
     return ["knob-left", "knob-right", "knob-press"]
       .map((k) => `${k}:${knob}`)
