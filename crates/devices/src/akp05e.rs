@@ -153,8 +153,10 @@ mod tests {
         assert_eq!(decode(0x0A, 0), [key]);
         assert_eq!(decode(0x41, 0).len(), 2);
         assert!(decode(0xFF, 1).is_empty());
-        // Checked on the hardware: 0xA0 is a turn to the left.
+        // Checked on the hardware: 0xA0 is a turn to the left, 0x39/0x38 swipes.
         assert_eq!(decode(0xA0, 0)[0].control, Control::KnobLeft(0));
+        assert_eq!(decode(0x39, 0)[0].control, Control::SwipeLeft);
+        assert_eq!(decode(0x38, 0)[0].control, Control::SwipeRight);
         assert_eq!(image_slot(Screen::Key(0)).unwrap().0, 10);
         assert_eq!(image_slot(Screen::Key(5)).unwrap().0, 5);
         assert!(image_slot(Screen::Key(10)).is_none());

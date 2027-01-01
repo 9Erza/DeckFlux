@@ -171,8 +171,8 @@ Spotify Web API (optional) needs each user's own client ID.
   opt-in setting is on: left is next, right is previous, routed to that tile's source. An action
   assigned to the swipe wins, then the leftmost visible enabled tile (a tile covered by a dial does
   not count), then pages. Unit tests cover the priority; the setting was checked in the browser at
-  900×600 in Polish and English with mocked commands. Not yet checked by hand on the deck, and the
-  gesture codes 0x38/0x39 direction awaits one swipe each way from the owner.
+  900×600 in Polish and English with mocked commands. Not yet checked live on the deck with Spotify;
+  the gesture codes were confirmed on the AKP05E with the probe (0x39 is left, 0x38 is right).
 - Media player artwork and program icons are shown only where the player publishes them or the
   program has a window with an icon.
 - AI tool tiles trust the state their hooks report; usage limits appear only where a tool reports
