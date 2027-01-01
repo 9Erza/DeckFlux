@@ -53,6 +53,7 @@ impl MediaSession {
 
 /// Picks the best media session index using consistent priority for display and controls:
 /// playing current > any playing > paused current > any active session.
+#[cfg(any(windows, test))]
 fn choose_session_index(items: &[(String, bool, bool)], current_source: &str) -> Option<usize> {
     let is_current =
         |src: &str| !current_source.is_empty() && src.eq_ignore_ascii_case(current_source);

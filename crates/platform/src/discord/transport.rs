@@ -77,6 +77,7 @@ pub fn make_pkce() -> Result<(String, String), &'static str> {
     Ok((verifier, challenge))
 }
 
+#[cfg(any(windows, test))]
 pub fn is_discord_exe_name(name: &str) -> bool {
     matches!(
         name.to_ascii_lowercase().as_str(),
