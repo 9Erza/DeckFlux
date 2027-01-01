@@ -1,4 +1,4 @@
-//! A client for obs-websocket 5, built into OBS Studio since version 28.
+//! Local OBS Bridge and obs-websocket 5 transports.
 //! Protocol: <https://github.com/obsproject/obs-websocket>.
 //!
 //! One background session runs while an OBS key is on a deck. It subscribes to
@@ -12,14 +12,27 @@ use std::{
     sync::{
         Arc, Mutex, MutexGuard,
         atomic::{AtomicBool, AtomicU64, Ordering},
-        mpsc::{Receiver, Sender, SyncSender, sync_channel},
+        mpsc::{Receiver, SyncSender, sync_channel},
     },
     thread,
     time::{Duration, Instant},
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use deckflux_core::{Obs, ObsServer};
+use deckflux_core::{Obs, ObsMode, ObsServer};
+#[cfg(windows)]
+mod install;
+#[cfg(windows)]
+mod native;
+
+#[cfg(windows)]
+pub fn obs_bridge(task: &str, image: &[u8]) -> Result<Value, &'static str> {
+    install::setup(task, image)
+}
+#[cfg(not(windows))]
+pub fn obs_bridge(_: &str, _: &[u8]) -> Result<Value, &'static str> {
+    Err("error.obsUnsupported")
+}
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tungstenite::{Error as WsError, Message, WebSocket};
@@ -70,11 +83,35 @@ pub struct ObsState {
     pub streaming_ms: u64,
     pub streaming_at: Option<Instant>,
     pub replay: bool,
-    pub replay_saved_at: Option<Instant>,
+    pub native: bool,
+    save: Save,
     pub virtual_cam: bool,
     pub studio_mode: bool,
     pub skipped_frames: u32,
     pub total_frames: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+enum Save {
+    #[default]
+    Idle,
+    Pending(Instant),
+    Confirmed(Instant),
+    Failed,
+    Timeout,
+}
+impl Save {
+    fn check(&mut self, saved: bool, active: bool) {
+        if let Self::Pending(at) = self {
+            if at.elapsed() >= Duration::from_secs(8) {
+                *self = Self::Timeout
+            } else if saved {
+                *self = Self::Confirmed(Instant::now())
+            } else if !active {
+                *self = Self::Failed
+            }
+        }
+    }
 }
 
 impl ObsState {
@@ -164,9 +201,24 @@ pub fn live_state(state: &ObsState, command: Obs, name: &str, speak: bool) -> Li
         Obs::Replay => live.on = Some(state.replay),
         Obs::SaveReplay => {
             live.on = Some(state.replay);
-            if state.replay_saved_at.is_some_and(|at| at.elapsed() < Duration::from_secs(2)) {
-                live.text = Some("✓".into());
-                live.tone = Some(Tone::Good);
+            match state.save {
+                Save::Pending(_) => {
+                    live.text = Some("…".into());
+                    live.tone = Some(Tone::Warn);
+                }
+                Save::Confirmed(at) if at.elapsed() < Duration::from_secs(2) => {
+                    live.text = Some("✓".into());
+                    live.tone = Some(Tone::Good);
+                }
+                Save::Failed | Save::Timeout => {
+                    live.note = Some(if state.save == Save::Timeout {
+                        "tile.obsTimeout"
+                    } else {
+                        "tile.obsFailed"
+                    });
+                    live.tone = Some(Tone::Alarm);
+                }
+                _ => {}
             }
         }
         Obs::VirtualCamera => live.on = Some(state.virtual_cam),
@@ -193,6 +245,26 @@ fn update(
 // ---------------------------------------------------------------------------
 // The background session.
 
+type Reply = SyncSender<Result<(), String>>;
+
+// An accepted save keeps its reply slot until the actual output event.
+// The worker stays free to handle other controls meanwhile.
+fn finish_save(slot: &mut Option<Reply>, save: Save) {
+    if matches!(save, Save::Pending(_)) {
+        return;
+    }
+    if let Some(reply) = slot.take() {
+        let result = match save {
+            Save::Confirmed(_) => Ok(()),
+            Save::Timeout => Err("error.obsTimeout".into()),
+            _ => Err("error.obsTarget".into()),
+        };
+        let _ = reply.send(result);
+    }
+}
+
+pub type Queued = (Instant, Request);
+const MAX_AGE: Duration = Duration::from_millis(800);
 pub enum Request {
     Action { command: Obs, name: String, reply: SyncSender<Result<(), String>> },
     AdjustVolume { input: String, delta: f32, reply: SyncSender<Result<(), String>> },
@@ -202,14 +274,14 @@ pub enum Request {
 pub struct ObsWorker {
     stop: Arc<AtomicBool>,
     meters: Arc<AtomicBool>,
-    tx: Sender<Request>,
+    tx: SyncSender<Queued>,
 }
 
 impl ObsWorker {
     pub fn start(server: ObsServer, state: Arc<Mutex<ObsState>>, changed: Arc<AtomicU64>) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let meters = Arc::new(AtomicBool::new(false));
-        let (tx, rx) = std::sync::mpsc::channel();
+        let (tx, rx) = sync_channel(16);
         let (thread_stop, thread_meters) = (stop.clone(), meters.clone());
         let _ = thread::Builder::new()
             .name("deckflux-obs".into())
@@ -221,7 +293,7 @@ impl ObsWorker {
         self.meters.store(on, Ordering::Relaxed);
     }
 
-    pub fn sender(&self) -> Sender<Request> {
+    pub fn sender(&self) -> SyncSender<Queued> {
         self.tx.clone()
     }
 
@@ -231,23 +303,28 @@ impl ObsWorker {
 }
 
 /// Sends one action to a running session and waits briefly for its answer.
-pub fn request_on(tx: &Sender<Request>, command: Obs, name: &str) -> Result<(), String> {
+pub fn request_on(tx: &SyncSender<Queued>, command: Obs, name: &str) -> Result<(), String> {
     let (reply, rx) = sync_channel(1);
-    tx.send(Request::Action { command, name: name.to_string(), reply })
+    let timeout = if command == Obs::SaveReplay {
+        Duration::from_secs(11)
+    } else {
+        Duration::from_millis(1800)
+    };
+    tx.try_send((Instant::now(), Request::Action { command, name: name.to_string(), reply }))
+        .map_err(|_| "error.obsUnreachable".to_string())?;
+    rx.recv_timeout(timeout).map_err(|_| "error.obsUnreachable".to_string())?
+}
+
+pub fn adjust_volume_on(tx: &SyncSender<Queued>, input: &str, delta: f32) -> Result<(), String> {
+    let (reply, rx) = sync_channel(1);
+    tx.try_send((Instant::now(), Request::AdjustVolume { input: input.to_string(), delta, reply }))
         .map_err(|_| "error.obsUnreachable".to_string())?;
     rx.recv_timeout(Duration::from_millis(1800)).map_err(|_| "error.obsUnreachable".to_string())?
 }
 
-pub fn adjust_volume_on(tx: &Sender<Request>, input: &str, delta: f32) -> Result<(), String> {
+pub fn step_scene_on(tx: &SyncSender<Queued>, direction: i32) -> Result<(), String> {
     let (reply, rx) = sync_channel(1);
-    tx.send(Request::AdjustVolume { input: input.to_string(), delta, reply })
-        .map_err(|_| "error.obsUnreachable".to_string())?;
-    rx.recv_timeout(Duration::from_millis(1800)).map_err(|_| "error.obsUnreachable".to_string())?
-}
-
-pub fn step_scene_on(tx: &Sender<Request>, direction: i32) -> Result<(), String> {
-    let (reply, rx) = sync_channel(1);
-    tx.send(Request::StepScene { direction, reply })
+    tx.try_send((Instant::now(), Request::StepScene { direction, reply }))
         .map_err(|_| "error.obsUnreachable".to_string())?;
     rx.recv_timeout(Duration::from_millis(1800)).map_err(|_| "error.obsUnreachable".to_string())?
 }
@@ -281,20 +358,47 @@ fn worker(
     meters: Arc<AtomicBool>,
     state: Arc<Mutex<ObsState>>,
     changed: Arc<AtomicU64>,
-    rx: Receiver<Request>,
+    rx: Receiver<Queued>,
 ) {
     let mut session: Option<Session> = None;
+    let mut saving = None;
     let mut backoff = Duration::from_millis(400);
     let mut next_try = Instant::now();
+    #[cfg(windows)]
+    let mut probe = Instant::now();
     while !stop.load(Ordering::Relaxed) {
-        while let Ok(request) = rx.try_recv() {
+        if saving.is_some() {
+            finish_save(&mut saving, lock(&state).save);
+        }
+        if let Some(current) = &mut session {
+            let want = meters.load(Ordering::Relaxed);
+            if current.meters != want {
+                current.set_meters(want);
+            }
+        }
+        // Yield regularly to events even under a burst of dial turns.
+        for _ in 0..16 {
+            let Ok((at, request)) = rx.try_recv() else { break };
+            if at.elapsed() > MAX_AGE || stop.load(Ordering::Relaxed) {
+                continue;
+            }
             match request {
                 Request::Action { command, name, reply } => {
                     let answer = match &mut session {
-                        Some(s) => s.action(command, &name),
+                        Some(s) => {
+                            let want = meters.load(Ordering::Relaxed);
+                            if s.meters != want {
+                                s.set_meters(want);
+                            }
+                            s.action(command, &name)
+                        }
                         None => Err("error.obsUnreachable".to_string()),
                     };
-                    let _ = reply.send(answer);
+                    if command == Obs::SaveReplay && answer.is_ok() {
+                        saving = Some(reply);
+                    } else {
+                        let _ = reply.send(answer);
+                    }
                 }
                 Request::AdjustVolume { input, delta, reply } => {
                     let answer = match &mut session {
@@ -311,9 +415,40 @@ fn worker(
                     let _ = reply.send(answer);
                 }
             }
+            if saving.is_some() {
+                finish_save(&mut saving, lock(&state).save);
+            }
             if session.as_ref().is_some_and(|s| s.dead) {
                 disconnect(&state, &changed, &mut session, &mut backoff, &mut next_try);
             }
+        }
+        #[cfg(windows)]
+        if server.mode != ObsMode::Websocket
+            && Instant::now() >= probe
+            && (session.is_some() || Instant::now() >= next_try)
+            && saving.is_none()
+        {
+            probe = Instant::now() + Duration::from_secs(3);
+            match native::Bridge::open() {
+                Ok(bridge) => {
+                    drop(session.take());
+                    bridge.run(&stop, &meters, &state, &changed, &rx);
+                    disconnect(&state, &changed, &mut session, &mut backoff, &mut next_try);
+                    probe = next_try;
+                    continue;
+                }
+                Err(error) if server.mode == ObsMode::Native => {
+                    set_disconnected(&state, &changed, Some(error));
+                    probe = Instant::now() + Duration::from_millis(800);
+                }
+                _ => {}
+            }
+        }
+        if server.mode == ObsMode::Native {
+            #[cfg(not(windows))]
+            set_disconnected(&state, &changed, Some("error.obsUnsupported"));
+            thread::sleep(Duration::from_millis(50));
+            continue;
         }
         if session.is_none() {
             if Instant::now() >= next_try {
@@ -344,10 +479,6 @@ fn worker(
             }
         }
         let Some(current) = &mut session else { continue };
-        let want_meters = meters.load(Ordering::Relaxed);
-        if want_meters != current.meters {
-            current.set_meters(want_meters);
-        }
         match current.poll() {
             Ok(worked) => {
                 if current.dead {
@@ -361,8 +492,8 @@ fn worker(
     }
 }
 
-/// Event categories we listen to: general, scenes, inputs, outputs, scene items.
-const BASE_EVENTS: i64 = 1 | 4 | 8 | 64 | 128;
+/// Event categories we listen to: general, scenes, inputs, outputs, scene items and UI.
+const BASE_EVENTS: i64 = 1 | 4 | 8 | 64 | 128 | 1024;
 /// High-rate level meters for audio inputs.
 const METER_EVENTS: i64 = 1 << 16;
 
@@ -480,6 +611,10 @@ impl Session {
         }))?;
         let deadline = Instant::now() + timeout;
         loop {
+            if Instant::now() >= deadline {
+                self.dead = true;
+                return Err("error.obsUnreachable".into());
+            }
             match self.try_read() {
                 Ok(Some(message)) => {
                     if message["op"] == 7 && message["d"]["requestId"] == id.as_str() {
@@ -493,10 +628,6 @@ impl Session {
                     self.handle_message(message);
                 }
                 Ok(None) => {
-                    if Instant::now() >= deadline {
-                        self.dead = true;
-                        return Err("error.obsUnreachable".into());
-                    }
                     thread::sleep(Duration::from_millis(2));
                 }
                 Err(()) => {
@@ -515,11 +646,18 @@ impl Session {
         let subscriptions = BASE_EVENTS + if on { METER_EVENTS } else { 0 };
         if self.send(json!({ "op": 3, "d": { "eventSubscriptions": subscriptions } })).is_ok() {
             self.meters = on;
+            if !on {
+                update(&self.state, &self.changed, |s| s.levels.clear());
+            }
         }
     }
 
     fn poll(&mut self) -> Result<bool, ()> {
         let mut worked = false;
+        if matches!(lock(&self.state).save,Save::Pending(at) if at.elapsed()>=Duration::from_secs(8))
+        {
+            update(&self.state, &self.changed, |s| s.save.check(false, s.replay));
+        }
         // Drain what is ready, but leave room to answer queued requests.
         for _ in 0..128 {
             match self.try_read()? {
@@ -583,7 +721,7 @@ impl Session {
         let fresh = {
             let mut state = lock(&self.state);
             let levels = std::mem::take(&mut state.levels);
-            let replay_saved_at = state.replay_saved_at;
+            let save = state.save;
             ObsState {
                 connected: true,
                 error: None,
@@ -612,7 +750,8 @@ impl Session {
                     .is_some_and(|r| r["outputActive"] == true)
                     .then_some(now),
                 replay: replay.as_ref().is_some_and(|r| r["outputActive"] == true),
-                replay_saved_at,
+                save,
+                native: false,
                 virtual_cam: vcam.as_ref().is_some_and(|r| r["outputActive"] == true),
                 studio_mode: studio.as_ref().is_some_and(|r| r["studioModeEnabled"] == true),
                 skipped_frames: stream
@@ -662,7 +801,10 @@ impl Session {
 
     fn refresh_inputs(&mut self) {
         let inputs = self.fetch_inputs();
-        update(&self.state, &self.changed, |s| s.inputs = inputs);
+        update(&self.state, &self.changed, |s| {
+            s.levels.retain(|name, _| inputs.iter().any(|i| &i.name == name));
+            s.inputs = inputs;
+        });
     }
 
     fn fetch_scene_items(&mut self, scene: &str) -> HashMap<String, bool> {
@@ -717,6 +859,7 @@ impl Session {
             }
             if let Some(replay) = &replay {
                 s.replay = replay["outputActive"] == true;
+                s.save.check(false, s.replay);
             }
             if let Some(vcam) = &vcam {
                 s.virtual_cam = vcam["outputActive"] == true;
@@ -801,9 +944,14 @@ impl Session {
                 self.refresh_status();
             }
             Obs::SaveReplay => {
-                self.call("SaveReplayBuffer", json!({}), timeout)?;
-                let saved = Instant::now();
-                update(&self.state, &self.changed, |s| s.replay_saved_at = Some(saved));
+                if matches!(lock(&self.state).save, Save::Pending(_)) {
+                    return Err("error.obsPending".into());
+                }
+                update(&self.state, &self.changed, |s| s.save = Save::Pending(Instant::now()));
+                if let Err(e) = self.call("SaveReplayBuffer", json!({}), timeout) {
+                    update(&self.state, &self.changed, |s| s.save = Save::Failed);
+                    return Err(e);
+                }
             }
             Obs::Replay => {
                 let status = self.call("GetReplayBufferStatus", json!({}), timeout)?;
@@ -925,6 +1073,9 @@ impl Session {
                     }
                 });
             }
+            "ReplayBufferSaved" => {
+                update(&self.state, &self.changed, |s| s.save.check(true, s.replay))
+            }
             "ReplayBufferStateChanged" => {
                 let active = data["outputActive"] == true;
                 update(&self.state, &self.changed, |s| s.replay = active);
@@ -943,7 +1094,7 @@ impl Session {
                     self.dirty_items = true;
                 }
             }
-            "InputVolumeMeters" => {
+            "InputVolumeMeters" if self.meters => {
                 let mut peaks: Vec<(String, f32)> = Vec::new();
                 for input in data["inputs"].as_array().into_iter().flatten() {
                     let Some(name) = input["inputName"].as_str() else { continue };
@@ -952,17 +1103,11 @@ impl Session {
                         .as_array()
                         .into_iter()
                         .flatten()
-                        .filter_map(|channel| channel.as_array()?.first()?.as_f64())
+                        .filter_map(|channel| channel.as_array()?.get(1)?.as_f64())
                         .fold(0.0f64, f64::max) as f32;
                     peaks.push((name.to_string(), peak));
                 }
-                if !peaks.is_empty() {
-                    update(&self.state, &self.changed, |s| {
-                        for (name, peak) in peaks {
-                            s.levels.insert(name, peak);
-                        }
-                    });
-                }
+                update(&self.state, &self.changed, |s| s.levels = peaks.into_iter().collect());
             }
             _ => {}
         }
@@ -1049,6 +1194,28 @@ pub fn obs(server: &ObsServer, command: Obs, name: &str) -> Result<(), ExecuteEr
 }
 
 fn direct(server: &ObsServer, command: Obs, name: &str) -> Result<(), ExecuteError> {
+    #[cfg(windows)]
+    if server.mode != ObsMode::Websocket
+        && let Ok(mut bridge) = native::Bridge::open()
+    {
+        return bridge.direct(command, name);
+    }
+    if server.mode == ObsMode::Native {
+        return Err("error.obsUnreachable".into());
+    }
+    if command == Obs::SaveReplay {
+        let state = Arc::default();
+        let mut session = Session::open(server, &state, &Arc::default())?;
+        session.action(command, name)?;
+        loop {
+            session.poll().map_err(|_| "error.obsUnreachable")?;
+            match lock(&state).save {
+                Save::Confirmed(_) => return Ok(()),
+                Save::Pending(_) => thread::sleep(Duration::from_millis(10)),
+                _ => return Err("error.obsTimeout".into()),
+            }
+        }
+    }
     let mut client = Client::connect(server)?;
     match command {
         Obs::Scene => {
@@ -1066,9 +1233,7 @@ fn direct(server: &ObsServer, command: Obs, name: &str) -> Result<(), ExecuteErr
         Obs::VirtualCamera => {
             client.request("ToggleVirtualCam", json!({}))?;
         }
-        Obs::SaveReplay => {
-            client.request("SaveReplayBuffer", json!({}))?;
-        }
+        Obs::SaveReplay => unreachable!(),
         Obs::Replay => {
             let active =
                 client.request("GetReplayBufferStatus", json!({}))?["outputActive"] == true;
@@ -1102,6 +1267,21 @@ fn toggle_source(client: &mut Client, name: &str) -> Result<(), ExecuteError> {
 
 /// Scene and input names, for the editor's lists.
 pub fn obs_lists(server: &ObsServer) -> Result<(Vec<String>, Vec<String>), ExecuteError> {
+    let snapshot = crate::live().obs_snapshot().filter(|s| s.connected);
+    #[cfg(windows)]
+    let snapshot = snapshot.or_else(|| {
+        if server.mode != ObsMode::Websocket {
+            native::Bridge::open().ok().map(|b| b.state)
+        } else {
+            None
+        }
+    });
+    if let Some(s) = snapshot {
+        return Ok((s.scenes, s.inputs.into_iter().map(|i| i.name).collect()));
+    }
+    if server.mode == ObsMode::Native {
+        return Err("error.obsUnreachable".into());
+    }
     let mut client = Client::connect(server)?;
     let names = |list: &Value, key: &str| {
         let items = list.as_array().into_iter().flatten();
@@ -1122,6 +1302,29 @@ mod tests {
 
     const SALT: &str = "lM1GncleQOaCu9lT1yeUZhFYnqhsLLP1G5lAGo3ixaI=";
     const CHALLENGE: &str = "+IxH4CnCiqpX1rM9scsNynZzbOe4KhDeYcTNS3PDaeY=";
+
+    #[test]
+    fn save_needs_a_fresh_event() {
+        let (reply, rx) = sync_channel(1);
+        let mut slot = Some(reply);
+        let mut save = Save::Pending(Instant::now());
+        save.check(false, true);
+        finish_save(&mut slot, save);
+        assert!(rx.try_recv().is_err());
+        save = Save::Pending(Instant::now() - Duration::from_secs(9));
+        save.check(false, true);
+        save.check(true, true);
+        assert_eq!(save, Save::Timeout);
+        finish_save(&mut slot, save);
+        assert!(rx.try_recv().unwrap().is_err());
+    }
+
+    #[test]
+    fn old_servers_keep_websocket() {
+        let s: ObsServer = serde_json::from_str(r#"{"port":1234,"password":"test"}"#).unwrap();
+        assert_eq!(s.mode, ObsMode::Websocket);
+        assert_eq!(ObsServer::default().mode, ObsMode::Auto);
+    }
 
     #[test]
     fn signs_the_challenge() {
@@ -1148,7 +1351,11 @@ mod tests {
             socket.send(7, json!({ "requestStatus": status })).unwrap();
             (identify, request)
         });
-        let settings = ObsServer { port, password: "supersecretpassword".into() };
+        let settings = ObsServer {
+            mode: deckflux_core::ObsMode::Websocket,
+            port,
+            password: "supersecretpassword".into(),
+        };
         let error = direct(&settings, Obs::Scene, "Game").unwrap_err();
         assert_eq!(error.to_string(), "error.obsRefused|no such scene");
         let (identify, request) = server.join().unwrap();
@@ -1231,6 +1438,14 @@ mod tests {
                 "GetVirtualCamStatus" => json!({ "outputActive": false }),
                 "GetStudioModeEnabled" => json!({ "studioModeEnabled": false }),
                 "GetSceneItemList" => json!({ "sceneItems": [] }),
+                "SaveReplayBuffer" => {
+                    ws.send(Message::text(
+                        json!({"op":5,"d":{"eventType":"ReplayBufferSaved","eventData":{}}})
+                            .to_string(),
+                    ))
+                    .unwrap();
+                    json!({})
+                }
                 "ToggleInputMute" => {
                     let mut frame = json!({ "op": 5, "d": {
                         "eventType": "InputMuteStateChanged",
@@ -1264,7 +1479,7 @@ mod tests {
         let state = Arc::new(Mutex::new(ObsState::default()));
         let changed = Arc::new(AtomicU64::new(0));
         let worker = ObsWorker::start(
-            ObsServer { port, password: String::new() },
+            ObsServer { mode: deckflux_core::ObsMode::Websocket, port, password: String::new() },
             state.clone(),
             changed.clone(),
         );
@@ -1282,14 +1497,7 @@ mod tests {
         assert!(snapshot.replay);
         let before = changed.load(Ordering::Relaxed);
         worker.set_meters(true);
-        worker
-            .sender()
-            .send(Request::Action {
-                command: Obs::Mute,
-                name: "Mic".into(),
-                reply: sync_channel(1).0,
-            })
-            .unwrap();
+        request_on(&worker.sender(), Obs::Mute, "Mic").unwrap();
         // The mute action toggles and the speaker event updates the level.
         let deadline = Instant::now() + Duration::from_secs(2);
         while Instant::now() < deadline {
@@ -1302,8 +1510,16 @@ mod tests {
         }
         let s = lock(&state).clone();
         assert!(s.inputs[0].muted);
-        assert!(s.levels["Mic"] > 0.0);
+        assert_eq!(s.levels["Mic"], 0.3);
         assert!(changed.load(Ordering::Relaxed) > before);
+        request_on(&worker.sender(), Obs::SaveReplay, "").unwrap();
+        assert!(matches!(lock(&state).save, Save::Confirmed(_)));
+        worker.set_meters(false);
+        let deadline = Instant::now() + Duration::from_secs(1);
+        while !lock(&state).levels.is_empty() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(10));
+        }
+        assert!(lock(&state).levels.is_empty());
         worker.stop();
         drop(worker);
     }

@@ -7,13 +7,13 @@ use std::{
     sync::{
         Arc, Mutex, MutexGuard, OnceLock,
         atomic::{AtomicBool, AtomicU64, Ordering},
-        mpsc::Sender,
+        mpsc::SyncSender,
     },
 };
 
 use deckflux_core::{Action, Obs, ObsServer};
 
-use crate::obs::{self, ObsState, ObsWorker, Request};
+use crate::obs::{self, ObsState, ObsWorker};
 
 /// What a key shows on top of its own picture.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -71,13 +71,13 @@ struct Inner {
     wants: HashMap<String, Wanted>,
     obs_server: ObsServer,
     obs: Option<ObsWorker>,
-    obs_tx: Option<Sender<Request>>,
+    obs_tx: Option<SyncSender<obs::Queued>>,
 }
 
 pub struct Live {
     inner: Mutex<Inner>,
     changed: Arc<AtomicU64>,
-    obs_state: Arc<Mutex<ObsState>>,
+    obs_state: Mutex<Arc<Mutex<ObsState>>>,
     obs_running: AtomicBool,
 }
 
@@ -95,7 +95,7 @@ impl Live {
                 obs_tx: None,
             }),
             changed: Arc::new(AtomicU64::new(0)),
-            obs_state: Arc::new(Mutex::new(ObsState::default())),
+            obs_state: Mutex::default(),
             obs_running: AtomicBool::new(false),
         }
     }
@@ -115,7 +115,7 @@ impl Live {
     }
 
     fn clear_obs(&self) {
-        *lock(&self.obs_state) = ObsState::default();
+        *lock(&self.obs_state) = Arc::default();
     }
 
     /// Records what one deck shows and starts or stops the workers it needs.
@@ -156,7 +156,7 @@ impl Live {
         if merged.obs && inner.obs.is_none() {
             let worker = ObsWorker::start(
                 inner.obs_server.clone(),
-                self.obs_state.clone(),
+                lock(&self.obs_state).clone(),
                 self.changed.clone(),
             );
             inner.obs_tx = Some(worker.sender());
@@ -185,7 +185,8 @@ impl Live {
                 if !self.obs_running.load(Ordering::Relaxed) {
                     return None;
                 }
-                let state = lock(&self.obs_state);
+                let snapshot = lock(&self.obs_state);
+                let state = lock(&snapshot);
                 Some(obs::live_state(&state, *command, name, *speak))
             }
             _ => None,
@@ -198,7 +199,7 @@ impl Live {
         if !self.obs_running.load(Ordering::Relaxed) {
             return None;
         }
-        let connected = lock(&self.obs_state).connected;
+        let connected = lock(&lock(&self.obs_state)).connected;
         if !connected {
             return Some(Err("error.obsUnreachable".into()));
         }
@@ -206,8 +207,8 @@ impl Live {
         Some(obs::request_on(&tx, command, name))
     }
 
-    fn obs_tx(&self) -> Result<Sender<Request>, String> {
-        if !self.obs_running.load(Ordering::Relaxed) || !lock(&self.obs_state).connected {
+    fn obs_tx(&self) -> Result<SyncSender<obs::Queued>, String> {
+        if !self.obs_running.load(Ordering::Relaxed) || !lock(&lock(&self.obs_state)).connected {
             return Err("error.obsUnreachable".into());
         }
         lock(&self.inner).obs_tx.clone().ok_or_else(|| "error.obsUnreachable".into())
@@ -218,7 +219,7 @@ impl Live {
         if !self.obs_running.load(Ordering::Relaxed) {
             return None;
         }
-        Some(lock(&self.obs_state).clone())
+        Some(lock(&lock(&self.obs_state)).clone())
     }
 
     /// Turns an OBS input's volume by `delta`, where 1 is the whole scale.
@@ -264,7 +265,11 @@ mod tests {
         let live = Live::new();
         let action = Action::Obs { command: Obs::Mute, name: "Mic".into(), speak: false };
         assert!(live.state(&action).is_none());
-        live.set_obs(ObsServer { port: closed_port(), password: String::new() });
+        live.set_obs(ObsServer {
+            mode: deckflux_core::ObsMode::Websocket,
+            port: closed_port(),
+            password: String::new(),
+        });
         live.want("deck", Wanted { obs: true, ..Wanted::default() });
         let deadline = Instant::now() + Duration::from_secs(3);
         while Instant::now() < deadline {

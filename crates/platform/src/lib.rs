@@ -40,7 +40,7 @@ pub fn installed_programs() -> Vec<Installed> {
 pub use plugin::{Plugin, plugins, run_plugin};
 pub use sensors::{battery, cpu_temperature, disk_free, disk_used, memory, uptime};
 mod sound;
-pub use dial::view as dial_view;
+pub use dial::{DialReading, view as dial_view};
 pub use home::home_assistant;
 pub use live::{LiveState, Picture, Tone, Wanted, live};
 pub use media::{MediaCommand, MediaSession, MediaSource, MediaState};
@@ -66,7 +66,7 @@ pub fn media_source_name(source: &str) -> String {
     media::source_name(source)
 }
 mod update;
-pub use obs::{obs, obs_lists};
+pub use obs::{obs, obs_bridge, obs_lists};
 pub use update::{RELEASES, newer_release};
 #[cfg(windows)]
 mod windows;
