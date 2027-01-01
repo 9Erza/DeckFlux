@@ -158,6 +158,14 @@ pub enum Action {
         /// The program whose session to follow; empty is the one Windows shows.
         #[serde(default)]
         source: String,
+        /// A swipe on the strip changes the track instead of turning the page.
+        #[serde(default)]
+        swipe_track: bool,
+    },
+    /// Skips to the next or previous track of a chosen player; made by a swipe.
+    SkipTrack {
+        source: String,
+        next: bool,
     },
     /// A live tile: what an AI coding tool is doing, and the limits it reports.
     /// Pressing brings its window to the front.

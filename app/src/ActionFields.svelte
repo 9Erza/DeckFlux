@@ -7,7 +7,7 @@
   import ActionFields from "./ActionFields.svelte";
   import Icon from "./Icon.svelte";
 
-  let { action, profiles, folders, onchange, onnewfolder, onpreset, onicon, nested = false, only } = $props();
+  let { action, profiles, folders, onchange, onnewfolder, onpreset, onicon, nested = false, only, strip = false } = $props();
 
   const ZONES = Intl.supportedValuesOf("timeZone");
 
@@ -645,6 +645,19 @@
       {/if}
     </select>
   </label>
+  {#if strip}
+    <label class="check">
+      <input
+        type="checkbox"
+        checked={action.params?.swipe_track === true}
+        onchange={(e) => set("swipe_track", e.target.checked)}
+      />
+      {t("fields.nowPlayingSwipeTrack")}
+    </label>
+    {#if action.params?.swipe_track === true}
+      <p>{t("fields.nowPlayingSwipeHint")}</p>
+    {/if}
+  {/if}
   <p>{t("fields.nowPlayingHint")}</p>
 {:else if action?.id === "status"}
   <label>

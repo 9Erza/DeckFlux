@@ -524,7 +524,12 @@ async fn serve(
             // Soon enough for the action to have run.
             let soon = Instant::now() + Duration::from_millis(100);
             (check, ask) = (check.min(soon), ask.min(soon));
-            act(handle, app, actions, d.id, Some(input.control), |e| {
+            let button = if matches!(input.control, Control::SwipeLeft | Control::SwipeRight) {
+                app.lock().engine.on_deck(d.id, |e| e.swipe_track_control(input.control))
+            } else {
+                None
+            };
+            act(handle, app, actions, d.id, button.or(Some(input.control)), |e| {
                 e.input(input.control, input.pressed, Instant::now())
             });
         }
@@ -924,7 +929,7 @@ fn agent_face(
 fn face(slot: &ScreenSlot, language: Option<&str>, lit: &[Control], load: &mut Load) -> Face {
     let binding = slot.binding.as_ref();
     let action = binding.and_then(|b| b.action.as_ref()).and_then(|a| a.resolve());
-    if let Some(Action::NowPlaying { source }) = &action {
+    if let Some(Action::NowPlaying { source, .. }) = &action {
         return now_playing_face(&slot.button, language, binding, source);
     }
     if let Some(Action::Agent { tool }) = &action {

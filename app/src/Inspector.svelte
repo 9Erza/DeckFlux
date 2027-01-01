@@ -289,6 +289,7 @@
     <ActionFields
       action={binding[slot]}
       only={displayOnly ? ["clock", "monitor", "weather", "now_playing", "status", "value", "command", "agent"] : undefined}
+      strip={control.startsWith("strip-tap:") && when === "press"}
       {profiles}
       {folders}
       onchange={(a) => onupdate({ [slot]: a })}

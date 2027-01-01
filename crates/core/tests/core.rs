@@ -297,6 +297,25 @@ fn swipes_turn_pages_and_a_held_counter_starts_over() {
 }
 
 #[test]
+fn swipe_on_a_track_tile_reports_its_button_for_failure_marks() {
+    let mut config = Config::default();
+    bind(
+        &mut config,
+        ROOT_FOLDER,
+        Control::StripTap(2),
+        action("now_playing", json!({ "source": "spotify.exe", "swipe_track": true })),
+    );
+    let engine = Engine::new(config.clone());
+    assert_eq!(engine.swipe_track_control(Control::SwipeLeft), Some(Control::StripTap(2)));
+    assert_eq!(engine.swipe_track_control(Control::SwipeRight), Some(Control::StripTap(2)));
+
+    // An explicit swipe action wins, so there is no tile to mark as failed.
+    bind(&mut config, ROOT_FOLDER, Control::SwipeLeft, action("page", json!({ "step": 1 })));
+    let engine = Engine::new(config);
+    assert_eq!(engine.swipe_track_control(Control::SwipeLeft), None);
+}
+
+#[test]
 fn keeps_one_backup_a_day_and_only_the_newest() {
     let folder = std::env::temp_dir().join(format!("deckflux-backup-{}", std::process::id()));
     let path = folder.join("config.json");
@@ -402,9 +421,145 @@ fn the_night_dims_the_deck_also_over_midnight() {
 #[test]
 fn an_old_now_playing_button_still_resolves_and_follows_the_default_player() {
     let old = action("now_playing", serde_json::Value::Null);
-    assert_eq!(old.resolve(), Some(Action::NowPlaying { source: String::new() }));
+    assert_eq!(
+        old.resolve(),
+        Some(Action::NowPlaying { source: String::new(), swipe_track: false })
+    );
     let chosen = action("now_playing", json!({ "source": "spotify.exe" }));
-    assert_eq!(chosen.resolve(), Some(Action::NowPlaying { source: "spotify.exe".into() }));
+    assert_eq!(
+        chosen.resolve(),
+        Some(Action::NowPlaying { source: "spotify.exe".into(), swipe_track: false })
+    );
+    let swiping = action("now_playing", json!({ "source": "spotify.exe", "swipe_track": true }));
+    assert_eq!(
+        swiping.resolve(),
+        Some(Action::NowPlaying { source: "spotify.exe".into(), swipe_track: true })
+    );
+}
+
+#[test]
+fn a_swipe_prefers_its_own_action_before_a_track_tile() {
+    let mut config = Config::default();
+    bind(&mut config, ROOT_FOLDER, Control::SwipeLeft, action("text", json!({ "text": "own" })));
+    bind(
+        &mut config,
+        ROOT_FOLDER,
+        Control::StripTap(1),
+        action("now_playing", json!({ "source": "spotify.exe", "swipe_track": true })),
+    );
+    let mut engine = Engine::new(config);
+
+    assert_eq!(press(&mut engine, Control::SwipeLeft), [(0, Action::Text { text: "own".into() })]);
+    assert!(engine.visible().unwrap().contains_key(&Control::StripTap(1)));
+}
+
+#[test]
+fn a_swipe_on_an_enabled_now_playing_tile_skips_its_source() {
+    let mut config = Config::default();
+    bind(
+        &mut config,
+        ROOT_FOLDER,
+        Control::StripTap(2),
+        action("now_playing", json!({ "source": "spotify.exe", "swipe_track": true })),
+    );
+    let profile = config.profiles.get_mut("default").unwrap();
+    profile.folders.insert("two".into(), Default::default());
+    profile.pages = vec!["two".into()];
+    let mut engine = Engine::new(config);
+
+    assert_eq!(
+        press(&mut engine, Control::SwipeLeft),
+        [(0, Action::SkipTrack { source: "spotify.exe".into(), next: true })]
+    );
+    assert_eq!(
+        press(&mut engine, Control::SwipeRight),
+        [(0, Action::SkipTrack { source: "spotify.exe".into(), next: false })]
+    );
+    assert!(engine.visible().unwrap().contains_key(&Control::StripTap(2)));
+}
+
+#[test]
+fn the_leftmost_visible_enabled_tile_wins_a_swipe() {
+    let mut config = Config::default();
+    bind(
+        &mut config,
+        ROOT_FOLDER,
+        Control::StripTap(0),
+        action("now_playing", json!({ "source": "disabled.exe" })),
+    );
+    bind(
+        &mut config,
+        ROOT_FOLDER,
+        Control::StripTap(3),
+        action("now_playing", json!({ "source": "right.exe", "swipe_track": true })),
+    );
+    bind(
+        &mut config,
+        ROOT_FOLDER,
+        Control::StripTap(1),
+        action("now_playing", json!({ "source": "left.exe", "swipe_track": true })),
+    );
+    bind(
+        &mut config,
+        ROOT_FOLDER,
+        Control::Key(0),
+        action("now_playing", json!({ "source": "key.exe", "swipe_track": true })),
+    );
+    let profile = config.profiles.get_mut("default").unwrap();
+    profile.folders.insert("two".into(), Default::default());
+    profile.pages = vec!["two".into()];
+    let mut engine = Engine::new(config);
+
+    assert_eq!(
+        press(&mut engine, Control::SwipeLeft),
+        [(0, Action::SkipTrack { source: "left.exe".into(), next: true })]
+    );
+    assert!(engine.visible().unwrap().contains_key(&Control::StripTap(1)));
+}
+
+#[test]
+fn a_dial_on_the_strip_hides_its_tile_from_swipes() {
+    let mut config = Config::default();
+    bind(
+        &mut config,
+        ROOT_FOLDER,
+        Control::KnobPress(1),
+        action("dial", json!({ "modes": [ { "function": "volume" } ] })),
+    );
+    bind(
+        &mut config,
+        ROOT_FOLDER,
+        Control::StripTap(1),
+        action("now_playing", json!({ "source": "covered.exe", "swipe_track": true })),
+    );
+    let profile = config.profiles.get_mut("default").unwrap();
+    profile.folders.insert("two".into(), Default::default());
+    profile.pages = vec!["two".into()];
+    let mut engine = Engine::new(config);
+
+    // The covered tile does not count, so the swipe turns the page instead.
+    assert!(press(&mut engine, Control::SwipeLeft).is_empty());
+    assert!(!engine.visible().unwrap().contains_key(&Control::StripTap(1)));
+    assert!(engine.visible().unwrap().is_empty());
+    assert_eq!(engine.swipe_track_control(Control::SwipeLeft), None);
+}
+
+#[test]
+fn an_old_tile_without_swipe_track_or_with_it_off_turns_pages() {
+    let mut config = Config::default();
+    bind(
+        &mut config,
+        ROOT_FOLDER,
+        Control::StripTap(1),
+        action("now_playing", json!({ "source": "spotify.exe" })),
+    );
+    let profile = config.profiles.get_mut("default").unwrap();
+    profile.folders.insert("two".into(), Default::default());
+    profile.pages = vec!["two".into()];
+    let mut engine = Engine::new(config);
+
+    assert!(press(&mut engine, Control::SwipeLeft).is_empty());
+    assert!(engine.visible().unwrap().is_empty());
 }
 
 #[test]

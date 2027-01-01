@@ -97,12 +97,16 @@ The core imports no Tauri, operating system or HID library.
   a now-playing key or a seek/track dial is visible. It keeps every session a key could follow,
   downscales album art to 160 px, looks up the program's icon by its running window and caches both.
   The position is extrapolated between polls and a seek is protected for a moment from the old
-  position the player may still report. Presses address the followed session by its source id.
+  position the player may still report. Presses and media dials address the followed session by its
+  source id; a dial with an empty source uses the player Windows shows.
 - **A now-playing tile** is drawn in `tile.rs` (`MediaOverlay`) rather than as plain overlay text:
   four faces (auto, album art, text, progress ring), optional program name and icon, artist, time
   (left, position, both or none), progress bar, play/pause mark and wrapped or scrolling long
   titles. Album art is fitted to each screen by `runtime.rs` (`fit_picture`). Now-playing screens
-  are recomputed at four ticks a second while visible so time and scrolling move.
+  are recomputed at four ticks a second while visible so time and scrolling move. On the touch
+  strip, an opt-in setting makes a swipe skip tracks of that tile's source instead of turning the
+  page: an action assigned to the swipe wins, then the leftmost visible enabled tile, then pages.
+  A tile covered by a knob's dial does not count.
 - **A dial is an action on the engine level** (`Action::Dial`): one knob, a list of modes and an
   optional press action. The engine keeps the open mode, acceleration and countdown timers; it
   sends signed turns (`DialTurn`) to the platform, which changes volumes, media, OBS, monitor
@@ -115,8 +119,12 @@ The core imports no Tauri, operating system or HID library.
   process name. Installed hooks and the status line are commands that run
   `deckflux.exe --agent <port> <token> ...` (`cli.rs`, handled before Tauri starts so they never
   open a window or a second instance). Claude Code's `~/.claude/settings.json` is changed only on
-  the user's button, preserves everything else, is reversible (status line restored from a small
-  backup beside the configuration) and is never touched at startup.
+  the user's button through a temporary file and rename, preserves everything else, is reversible
+  (status line restored from a small backup beside the configuration; a missing or damaged backup
+  refuses removal) and is never touched at startup. Hooks cover the current Claude Code lifecycle:
+  SessionStart, UserPromptSubmit, PermissionRequest, PostToolUse, PostToolUseFailure, Notification,
+  Stop and SessionEnd. A tool with no data yet shows that instead of Ready; finishing a tool returns
+  it to Working and closing the session clears its state and limits.
 
 ## Resource use
 

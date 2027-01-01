@@ -337,6 +337,56 @@ impl Engine {
         format!("{}/{folder}/dial:{knob}", self.config.active_profile)
     }
 
+    /// A dial on this knob hides the strip zone above it.
+    fn dial_covers(&self, knob: u8) -> bool {
+        self.dial_action(knob)
+            .is_some_and(|action| matches!(action, Action::Dial { modes, .. } if !modes.is_empty()))
+    }
+
+    /// The first left-to-right now-playing tile on the strip that takes swipes.
+    fn swipe_media(&self, control: Control) -> Option<(Control, String, bool)> {
+        let next = match control {
+            Control::SwipeLeft => true,
+            Control::SwipeRight => false,
+            _ => return None,
+        };
+        let controls = self.visible()?;
+        let mut zones: Vec<(u8, &crate::Binding)> = controls
+            .iter()
+            .filter_map(|(control, binding)| match control {
+                Control::StripTap(i) => Some((*i, binding)),
+                _ => None,
+            })
+            .collect();
+        zones.sort_by_key(|(i, _)| *i);
+        for (i, binding) in zones {
+            if self.dial_covers(i) {
+                continue;
+            }
+            let Some(Action::NowPlaying { source, swipe_track: true }) =
+                binding.action.as_ref().and_then(|a| a.resolve())
+            else {
+                continue;
+            };
+            return Some((Control::StripTap(i), source, next));
+        }
+        None
+    }
+
+    /// The strip tile that will handle this swipe, if any, for error marking.
+    pub fn swipe_track_control(&self, control: Control) -> Option<Control> {
+        if self
+            .visible()?
+            .get(&control)
+            .and_then(|binding| binding.action.as_ref())
+            .and_then(|action| action.resolve())
+            .is_some()
+        {
+            return None;
+        }
+        self.swipe_media(control).map(|(control, _, _)| control)
+    }
+
     /// The dial on a knob, if one is assigned, with its open mode.
     pub fn dial(&self, knob: u8, now: Instant) -> Option<DialView> {
         let Some(Action::Dial { modes, .. }) = self.dial_action(knob) else { return None };
@@ -521,8 +571,12 @@ impl Engine {
                 hold = press.clone().map(|a| ActionRef { params: json!({ "reset": true }), ..a });
             }
             Some(_) => {}
-            // A swipe with nothing assigned turns the pages.
+            // A swipe with nothing assigned changes the track on an enabled
+            // strip tile, or turns the pages when there is none.
             None => {
+                if let Some((_, source, next)) = self.swipe_media(control) {
+                    return vec![(0, Action::SkipTrack { source, next })];
+                }
                 let step = match control {
                     Control::SwipeLeft => Some(1),
                     Control::SwipeRight => Some(-1),

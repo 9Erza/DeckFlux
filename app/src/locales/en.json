@@ -610,6 +610,8 @@
   "fields.nowPlayingBoth": "Position and length",
   "fields.nowPlayingNoTime": "None",
   "fields.nowPlayingScroll": "Scroll a long title",
+  "fields.nowPlayingSwipeTrack": "Swiping the strip changes the track",
+  "fields.nowPlayingSwipeHint": "On this page, swiping no longer changes pages. Page keys still work.",
   "tile.nowPlayingNone": "Nothing playing",
   "shape.now_playing.usual": "Auto",
   "shape.now_playing.art": "Cover",

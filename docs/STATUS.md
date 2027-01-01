@@ -113,14 +113,18 @@ a session without a timeline, two programs playing with a chosen source, the fou
 on a physical deck, and the editor screen for the new style options.
 
 AI tools, checked by tests on 2027-01-01: hook/status-line mapping, the settings merge and removal
-(leaving other hooks, settings and an earlier status line untouched), the authenticated loopback
-endpoint (a wrong token is refused), and state/limit updates driving the tile. Not yet checked with
-real Claude Code hooks or its status line: the owner turns them on in Settings -> AI tools (add
-hooks, optionally add the usage status line) and sees the tile change while Claude works and waits.
-Codex and Antigravity have no automatic setup yet; the agent tile can be chosen for them and the
-endpoint accepts their events, but no hooks are written. The waiting pulse and the window-raise
-press were not checked on a deck or with a real tool window; a tool without its own window (a
-terminal Claude Code session) has no window for the press to raise.
+(written through a temporary file and rename; a missing or damaged status-line backup refuses
+removal), the authenticated loopback endpoint (a wrong token is refused), and state/limit updates
+driving the tile. Tool state has a separate no-data state before any event, returns to Working
+after PostToolUse/PostToolUseFailure, and clears on SessionEnd; hooks follow the current Claude Code
+names SessionStart, UserPromptSubmit, PermissionRequest, PostToolUse, PostToolUseFailure,
+Notification, Stop and SessionEnd. Not yet checked with real Claude Code hooks or its status line:
+the owner turns them on in Settings -> AI tools (add hooks, optionally add the usage status line)
+and sees the tile change while Claude works and waits. Codex and Antigravity have no automatic
+setup yet; the agent tile can be chosen for them and the endpoint accepts their events, but no
+hooks are written. The waiting pulse and the window-raise press were not checked on a deck or with
+a real tool window; a tool without its own window (a terminal Claude Code session) has no window
+for the press to raise.
 
 Spotify Web API (optional) needs each user's own client ID.
 
@@ -147,7 +151,10 @@ Spotify Web API (optional) needs each user's own client ID.
 - The FHOU deck cannot be held.
 - One deck of each model at a time.
 - Sound, program following, locking and idle detection are Windows only (see [MACOS.md](MACOS.md)).
-- Dial functions for Spotify (volume, seek) and Discord (input/output volumes) are not built yet.
+- Dial functions for Spotify volume and Discord (input/output volumes) are not built yet. Seek and
+  Track dials choose their own media source (or follow the player Windows shows); the new source
+  selectors were checked in the browser at 900×600 in Polish and English with mocked commands, not
+  yet on a real deck with two players.
 - Monitor brightness uses the primary monitor only and works only where DDC/CI does.
 - CPU with an actual OBS meter on a physical deck still needs a tray measurement.
   In a separate headless run, a synthetic libobs host and debug Rust client used
@@ -159,7 +166,13 @@ Spotify Web API (optional) needs each user's own client ID.
 - Dials are displayed on the strip zones of the deck that has four knobs; the strip-wide widgets
   (now playing bar, VU meter, status) are not built yet.
 - Now playing follows any session Windows publishes; choosing a followed session by its source id
-  is supported in the action and editor, and seeking/skipping dials use the player Windows shows.
+  is supported in the action and editor, and seeking/skipping dials can choose their own source.
+- A swipe on the AKP05E strip can change the track of a Now playing tile on the strip when its
+  opt-in setting is on: left is next, right is previous, routed to that tile's source. An action
+  assigned to the swipe wins, then the leftmost visible enabled tile (a tile covered by a dial does
+  not count), then pages. Unit tests cover the priority; the setting was checked in the browser at
+  900×600 in Polish and English with mocked commands. Not yet checked live on the deck with Spotify;
+  the gesture codes were confirmed on the AKP05E with the probe (0x39 is left, 0x38 is right).
 - Media player artwork and program icons are shown only where the player publishes them or the
   program has a window with an icon.
 - AI tool tiles trust the state their hooks report; usage limits appear only where a tool reports
