@@ -1,4 +1,5 @@
 <script>
+  import { tick } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
   import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
@@ -127,7 +128,10 @@
   }
 
   $effect(() => {
-    refresh()
+    const first = refresh();
+    // The window is hidden until the first page is in it.
+    first.finally(() => tick().then(() => invoke("ready")));
+    first
       // On a first start this waits for the welcome screen: saving ends it.
       .then(() => loadError || firstRun || redrawAll())
       .catch((e) => (error = String(e)));
