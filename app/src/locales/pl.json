@@ -751,6 +751,7 @@
   "ai.check": "Sprawdź ponownie",
   "ai.checking": "Sprawdzam…",
   "ai.hooks": "Dodaj hooki, żeby kafelek wiedział, czy narzędzie pracuje. Zmienia się tylko wpisy DeckFlux w ustawieniach narzędzia.",
+  "ai.staleHooks": "Część zainstalowanych hooków wskazuje na stary port lub token. Dodaj je ponownie, aby zaktualizować.",
   "ai.codexTrust": "Potem w Codex wpisz /hooks i zaakceptuj wpisy DeckFlux. Bez tego Codex je pomija.",
   "ai.antigravityLimits": "Antigravity zgłasza pracę i zakończenie, ale nie czekanie na Ciebie.",
   "ai.addKey": "Przypisz do klawisza akcję „Narzędzie AI” i wybierz maskotkę.",

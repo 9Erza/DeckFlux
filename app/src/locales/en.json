@@ -751,6 +751,7 @@
   "ai.check": "Check again",
   "ai.checking": "Checking…",
   "ai.hooks": "Add the hooks so the key knows whether the tool is working. Only DeckFlux's entries in the tool's settings change.",
+  "ai.staleHooks": "Some installed hooks point to an older port or token. Re-add them to update.",
   "ai.codexTrust": "Then type /hooks in Codex and accept DeckFlux's entries. Codex skips them until you do.",
   "ai.antigravityLimits": "Antigravity reports working and done, not waiting for you.",
   "ai.addKey": "Give a key the “AI tool” action and pick a mascot.",

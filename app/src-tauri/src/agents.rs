@@ -9,7 +9,8 @@ use std::{
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, MutexGuard, OnceLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        mpsc,
     },
     thread,
     time::{Duration, Instant},
@@ -58,12 +59,14 @@ pub struct ClaudeState {
     pub codex: bool,
     pub antigravity: bool,
     pub opencode: bool,
+    pub stale: bool,
     pub error: Option<String>,
 }
 
 struct Shared {
     states: Mutex<HashMap<String, AgentState>>,
     server: Mutex<Option<Running>>,
+    bind_error: Mutex<Option<String>>,
 }
 
 struct Running {
@@ -75,18 +78,28 @@ struct Running {
 
 fn shared() -> &'static Shared {
     static SHARED: OnceLock<Shared> = OnceLock::new();
-    SHARED.get_or_init(|| Shared { states: Mutex::new(HashMap::new()), server: Mutex::new(None) })
+    SHARED.get_or_init(|| Shared {
+        states: Mutex::new(HashMap::new()),
+        server: Mutex::new(None),
+        bind_error: Mutex::new(None),
+    })
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+pub fn listener_error() -> Option<String> {
+    lock(&shared().bind_error).clone()
+}
+
 pub fn state(tool: &str) -> AgentState {
     let mut state = lock(&shared().states).get(tool).cloned().unwrap_or_default();
     // shortcut: sessions of one tool share a state, the last event wins; keep one
     // per session id if people run several side by side.
-    if state.phase == Phase::Working && state.updated.is_some_and(|at| at.elapsed() > STALE) {
+    if matches!(state.phase, Phase::Working | Phase::Waiting)
+        && state.updated.is_some_and(|at| at.elapsed() > STALE)
+    {
         state.phase = Phase::Idle;
     }
     state
@@ -95,52 +108,89 @@ pub fn state(tool: &str) -> AgentState {
 /// Starts, stops or moves the loopback endpoint that receives hooks.
 pub fn configure(port: u16, token: String, enabled: bool) {
     let shared = shared();
-    let mut server = lock(&shared.server);
-    let mut close = false;
-    if let Some(running) = server.as_mut() {
-        if enabled && !token.is_empty() && running.port == port {
-            *lock(&running.token) = token;
-            return;
+    let old = {
+        let mut server = lock(&shared.server);
+        if let Some(running) = server.as_mut() {
+            if enabled && !token.is_empty() && running.port == port {
+                *lock(&running.token) = token;
+                return;
+            }
+            running.stop.store(true, Ordering::Relaxed);
         }
-        running.stop.store(true, Ordering::Relaxed);
-        close = true;
-    }
-    if close
-        && let Some(running) = server.take()
+        server.take()
+    };
+    if let Some(running) = old
         && let Some(handle) = running.handle
     {
         let _ = handle.join();
     }
     if !enabled || token.is_empty() {
+        *lock(&shared.bind_error) = None;
         return;
     }
     let stop = Arc::new(AtomicBool::new(false));
     let shared_token = Arc::new(Mutex::new(token));
     let thread_stop = stop.clone();
     let thread_token = shared_token.clone();
+    let (ready_tx, ready_rx) = mpsc::sync_channel(1);
     let handle = thread::Builder::new()
         .name("deckflux-agents".into())
-        .spawn(move || serve(thread_stop, port, thread_token))
+        .spawn(move || serve(thread_stop, port, thread_token, ready_tx))
         .ok();
-    *server = Some(Running { port, stop, token: shared_token, handle });
+    match ready_rx.recv_timeout(Duration::from_secs(2)) {
+        Ok(Ok(())) => {
+            *lock(&shared.bind_error) = None;
+            *lock(&shared.server) = Some(Running { port, stop, token: shared_token, handle });
+        }
+        Ok(Err(e)) => {
+            *lock(&shared.bind_error) = Some(format!("error.claudeSettings|port {port}: {e}"));
+            if let Some(h) = handle {
+                let _ = h.join();
+            }
+        }
+        Err(_) => {
+            stop.store(true, Ordering::Relaxed);
+            *lock(&shared.bind_error) = Some(format!("error.claudeSettings|port {port}"));
+        }
+    }
 }
 
-fn serve(stop: Arc<AtomicBool>, port: u16, token: Arc<Mutex<String>>) {
+fn serve(
+    stop: Arc<AtomicBool>,
+    port: u16,
+    token: Arc<Mutex<String>>,
+    ready: mpsc::SyncSender<Result<(), String>>,
+) {
     let listener = match TcpListener::bind(("127.0.0.1", port)) {
-        Ok(listener) => listener,
+        Ok(listener) => {
+            let _ = ready.send(Ok(()));
+            listener
+        }
         Err(e) => {
-            log::line(&format!("AI hooks endpoint cannot listen on port {port}: {e}"));
+            let msg = e.to_string();
+            log::line(&format!("AI hooks endpoint cannot listen on port {port}: {msg}"));
+            let _ = ready.send(Err(msg));
             return;
         }
     };
     if listener.set_nonblocking(true).is_err() {
         return;
     }
+    let active = Arc::new(AtomicUsize::new(0));
     while !stop.load(Ordering::Relaxed) {
         match listener.accept() {
             Ok((stream, _)) => {
                 let token = lock(&token).clone();
-                let _ = handle(stream, &token);
+                if active.load(Ordering::Relaxed) < 8 {
+                    active.fetch_add(1, Ordering::Relaxed);
+                    let active = active.clone();
+                    let _ = thread::Builder::new().name("deckflux-agent-req".into()).spawn(move || {
+                        let _ = handle(stream, &token);
+                        active.fetch_sub(1, Ordering::Relaxed);
+                    });
+                } else {
+                    respond(stream, 503);
+                }
             }
             Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(40));
@@ -160,6 +210,7 @@ fn respond(mut stream: TcpStream, status: u16) {
         400 => "Bad Request",
         403 => "Forbidden",
         413 => "Payload Too Large",
+        503 => "Service Unavailable",
         _ => "OK",
     };
     let text =
@@ -168,6 +219,7 @@ fn respond(mut stream: TcpStream, status: u16) {
 }
 
 fn handle(mut stream: TcpStream, token: &str) -> Result<(), ()> {
+    let deadline = Instant::now() + Duration::from_secs(2);
     let _ = stream.set_nonblocking(false);
     let _ = stream.set_read_timeout(Some(Duration::from_millis(800)));
     let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
@@ -175,6 +227,11 @@ fn handle(mut stream: TcpStream, token: &str) -> Result<(), ()> {
     let mut buffer = [0u8; 1024];
     let mut split = None;
     while head.len() < 8192 {
+        let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+            respond(stream, 400);
+            return Ok(());
+        };
+        let _ = stream.set_read_timeout(Some(left));
         let read = stream.read(&mut buffer).map_err(|_| ())?;
         if read == 0 {
             break;
@@ -209,19 +266,28 @@ fn handle(mut stream: TcpStream, token: &str) -> Result<(), ()> {
             }
         }
     }
-    let mut body = head[split..].to_vec();
+    if method != "POST" || !path.starts_with("/event") || provided_token != token {
+        respond(stream, 403);
+        return Ok(());
+    }
     if content_length > 32768 {
         respond(stream, 413);
         return Ok(());
     }
-    if body.len() < content_length {
-        let mut rest = vec![0u8; content_length - body.len()];
-        stream.read_exact(&mut rest).map_err(|_| ())?;
-        body.extend_from_slice(&rest);
-    }
-    if method != "POST" || !path.starts_with("/event") || provided_token != token {
-        respond(stream, 403);
-        return Ok(());
+    let mut body = head[split..].to_vec();
+    while body.len() < content_length {
+        let Some(left) = deadline.checked_duration_since(Instant::now()) else {
+            respond(stream, 400);
+            return Ok(());
+        };
+        let _ = stream.set_read_timeout(Some(left));
+        let need = (content_length - body.len()).min(buffer.len());
+        let read = stream.read(&mut buffer[..need]).map_err(|_| ())?;
+        if read == 0 {
+            respond(stream, 400);
+            return Ok(());
+        }
+        body.extend_from_slice(&buffer[..read]);
     }
     let Ok(value) = serde_json::from_slice::<Value>(&body) else {
         respond(stream, 400);
@@ -378,6 +444,26 @@ pub fn antigravity_hooks_path() -> Option<PathBuf> {
 
 fn is_ours(command: &str, kind: &str, tool: &str) -> bool {
     command.contains("--agent ") && command.contains(&format!(" {kind} {tool}"))
+}
+
+fn command_matches(command: &str, kind: &str, tool: &str, port: u16, token: &str) -> bool {
+    if port == 0 || token.is_empty() {
+        return is_ours(command, kind, tool);
+    }
+    command.contains(&format!("--agent {port} {token} {kind} {tool}"))
+}
+
+fn is_our_plugin_current(path: &Path, port: u16, token: &str) -> (bool, bool) {
+    let Ok(text) = fs::read_to_string(path) else { return (false, false) };
+    if !text.starts_with(OPENCODE_MARK) {
+        return (false, false);
+    }
+    if port == 0 || token.is_empty() {
+        return (true, false);
+    }
+    let current =
+        text.contains(&format!("127.0.0.1:{port}/event")) && text.contains(&format!("\"{token}\""));
+    (current, !current)
 }
 
 fn read_settings(path: &Path) -> Result<Value, String> {
@@ -586,38 +672,74 @@ pub fn remove_claude_statusline(path: &Path, backup: &Path) -> Result<(), String
 
 /// Whether our hooks and status line are present in Claude Code's settings.
 pub fn claude_state(path: &Path) -> ClaudeState {
+    claude_state_for(path, 0, "")
+}
+
+pub fn claude_state_for(path: &Path, port: u16, token: &str) -> ClaudeState {
     let settings = match read_settings(path) {
         Ok(settings) => settings,
         Err(error) => return ClaudeState { error: Some(error), ..Default::default() },
     };
-    let hooks = has_hooks(&settings, "claude");
-    let statusline = settings
-        .get("statusLine")
-        .and_then(|line| line.get("command"))
-        .and_then(Value::as_str)
-        .is_some_and(|command| is_ours(command, "statusline", "claude"));
-    ClaudeState { hooks, statusline, ..Default::default() }
+    let (hooks, stale_hooks) = hook_status(&settings, "claude", port, token);
+    let line_cmd =
+        settings.get("statusLine").and_then(|line| line.get("command")).and_then(Value::as_str);
+    let statusline = line_cmd.is_some_and(|c| command_matches(c, "statusline", "claude", port, token));
+    let stale_line =
+        !statusline && line_cmd.is_some_and(|c| is_ours(c, "statusline", "claude"));
+    ClaudeState {
+        hooks,
+        statusline,
+        stale: stale_hooks || stale_line,
+        error: listener_error(),
+        ..Default::default()
+    }
+}
+
+fn hook_status(settings: &Value, tool: &str, port: u16, token: &str) -> (bool, bool) {
+    let cmds: Vec<&str> = settings
+        .get("hooks")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, v)| v.as_array())
+        .flatten()
+        .filter_map(|group| group.get("hooks").and_then(Value::as_array))
+        .flatten()
+        .filter_map(|hook| hook.get("command").and_then(Value::as_str))
+        .collect();
+    let current = cmds.iter().any(|c| command_matches(c, "hook", tool, port, token));
+    let stale = !current && cmds.iter().any(|c| is_ours(c, "hook", tool));
+    (current, stale)
 }
 
 fn has_hooks(settings: &Value, tool: &str) -> bool {
-    settings.get("hooks").and_then(Value::as_object).is_some_and(|hooks| {
-        hooks
-            .values()
-            .filter_map(Value::as_array)
-            .flatten()
-            .filter_map(|group| group.get("hooks").and_then(Value::as_array))
-            .flatten()
-            .filter_map(|hook| hook.get("command").and_then(Value::as_str))
-            .any(|command| is_ours(command, "hook", tool))
-    })
+    hook_status(settings, tool, 0, "").0
 }
 
 /// Fills in what Codex's and Antigravity's files hold of ours.
-pub fn other_state(state: &mut ClaudeState) {
+pub fn other_state_for(state: &mut ClaudeState, port: u16, token: &str) {
     let read = |path: Option<PathBuf>| path.and_then(|p| read_settings(&p).ok());
-    state.codex = read(codex_hooks_path()).is_some_and(|s| has_hooks(&s, "codex"));
-    state.antigravity = read(antigravity_hooks_path()).is_some_and(|s| s.get("deckflux").is_some());
-    state.opencode = opencode_plugin_path().is_some_and(|p| is_our_plugin(&p));
+    let (codex, codex_stale) =
+        read(codex_hooks_path()).map_or((false, false), |s| hook_status(&s, "codex", port, token));
+    state.codex = codex;
+    let ag = read(antigravity_hooks_path());
+    let ag_cmds: Vec<&str> = ag
+        .as_ref()
+        .and_then(|s| s.get("deckflux").and_then(Value::as_object))
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, v)| v.as_array())
+        .flatten()
+        .filter_map(|h| h.get("command").and_then(Value::as_str))
+        .collect();
+    state.antigravity =
+        ag_cmds.iter().any(|c| command_matches(c, "hook", "antigravity", port, token));
+    let ag_stale =
+        !state.antigravity && ag_cmds.iter().any(|c| is_ours(c, "hook", "antigravity"));
+    let (opencode, opencode_stale) = opencode_plugin_path()
+        .map_or((false, false), |p| is_our_plugin_current(&p, port, token));
+    state.opencode = opencode;
+    state.stale |= codex_stale || ag_stale || opencode_stale;
 }
 
 #[cfg(test)]
@@ -886,6 +1008,43 @@ mod tests {
             thread::sleep(Duration::from_millis(10));
         }
         assert_eq!(state("test_http").phase, Phase::Waiting);
+
+        // An occupied port surfaces a bind error instead of pretending to run.
+        let occupied = TcpListener::bind("127.0.0.1:0").unwrap();
+        let busy_port = occupied.local_addr().unwrap().port();
+        configure(busy_port, "tok".into(), true);
+        assert!(listener_error().is_some());
+
         configure(port, String::new(), false);
+        assert!(listener_error().is_none());
+    }
+
+    #[test]
+    fn detects_stale_hooks_and_expires_waiting_phase() {
+        let dir = temp_dir("stale");
+        let path = dir.join(".claude").join("settings.json");
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let old_cmd = "\"C:\\DeckFlux\\deckflux.exe\" --agent 45870 oldtok hook claude";
+        install_claude_hooks(&path, old_cmd).unwrap();
+        let s = claude_state_for(&path, 45871, "newtok");
+        assert!(!s.hooks);
+        assert!(s.stale);
+        let current = claude_state_for(&path, 45870, "oldtok");
+        assert!(current.hooks);
+        assert!(!current.stale);
+        let _ = fs::remove_dir_all(dir);
+
+        {
+            let mut map = lock(&shared().states);
+            map.insert(
+                "test_wait_expiry".into(),
+                AgentState {
+                    phase: Phase::Waiting,
+                    limits: Vec::new(),
+                    updated: Instant::now().checked_sub(STALE + Duration::from_secs(5)),
+                },
+            );
+        }
+        assert_eq!(state("test_wait_expiry").phase, Phase::Idle);
     }
 }

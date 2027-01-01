@@ -37,6 +37,8 @@ pub struct Usage {
 struct Entry {
     usage: Usage,
     asked: Option<Instant>,
+    refreshing: bool,
+    request_id: u64,
 }
 
 fn cache() -> &'static Mutex<HashMap<String, Entry>> {
@@ -48,6 +50,7 @@ fn cache() -> &'static Mutex<HashMap<String, Entry>> {
 pub fn refresh() {
     for entry in cache().lock().unwrap_or_else(|e| e.into_inner()).values_mut() {
         entry.asked = None;
+        entry.refreshing = true;
     }
 }
 
@@ -67,17 +70,33 @@ fn program(tool: &str) -> Option<PathBuf> {
     }
 }
 
-/// Whether the last answer is here yet.
-pub fn answered(tool: &str) -> bool {
-    let usage = get(tool, "");
-    !usage.limits.is_empty() || usage.tokens.is_some() || usage.problem.is_some()
+/// Current usage and whether a background refresh is currently in flight.
+pub fn status(tool: &str) -> (Usage, bool) {
+    status_with(tool, "", fetch_tool)
+}
+
+fn fetch_tool(tool: &str, pool: &str) -> Usage {
+    match tool {
+        "claude" => claude(),
+        "codex" => codex(),
+        "opencode" => opencode(),
+        _ => antigravity(pool),
+    }
 }
 
 /// What is known now; starts a refresh in the background when that is old.
 /// `pool` picks Antigravity's model group: empty for Gemini, `3p` for the others.
 pub fn get(tool: &str, pool: &str) -> Usage {
+    status_with(tool, pool, fetch_tool).0
+}
+
+fn status_with(
+    tool: &str,
+    pool: &str,
+    fetcher: fn(&str, &str) -> Usage,
+) -> (Usage, bool) {
     if !matches!(tool, "claude" | "codex" | "antigravity" | "opencode") {
-        return Usage::default();
+        return (Usage::default(), false);
     }
     let pool = if tool != "antigravity" {
         ""
@@ -91,16 +110,17 @@ pub fn get(tool: &str, pool: &str) -> Usage {
     let entry = cache.entry(key.clone()).or_default();
     if entry.asked.is_none_or(|at| at.elapsed() >= EVERY) {
         entry.asked = Some(Instant::now());
+        entry.refreshing = true;
+        entry.request_id += 1;
+        let request_id = entry.request_id;
         let tool = tool.to_string();
         thread::spawn(move || {
-            let usage = match tool.as_str() {
-                "claude" => claude(),
-                "codex" => codex(),
-                "opencode" => opencode(),
-                _ => antigravity(pool),
-            };
+            let usage = fetcher(&tool, pool);
             let mut cache = self::cache().lock().unwrap_or_else(|e| e.into_inner());
             let entry = cache.entry(key).or_default();
+            if entry.request_id == request_id {
+                entry.refreshing = false;
+            }
             if entry.usage != usage {
                 entry.usage = usage;
                 drop(cache);
@@ -108,7 +128,7 @@ pub fn get(tool: &str, pool: &str) -> Usage {
             }
         });
     }
-    entry.usage.clone()
+    (entry.usage.clone(), entry.refreshing)
 }
 
 /// Finds a program on the path, also as the `.cmd` shim that npm installs.
@@ -353,6 +373,7 @@ fn claude_tokens() -> Option<u64> {
     let mut seen = SEEN.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
     let since = SystemTime::now().checked_sub(Duration::from_secs(86_400))?;
     let mut folders = vec![root];
+    let mut active = std::collections::HashSet::new();
     while let Some(folder) = folders.pop() {
         for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
             let path = entry.path();
@@ -365,11 +386,13 @@ fn claude_tokens() -> Option<u64> {
                 let from = seen.read.get(&path).copied().unwrap_or(0);
                 if meta.len() > from {
                     let read = read_transcript(&path, from, &mut seen.answers);
-                    seen.read.insert(path, from + read);
+                    seen.read.insert(path.clone(), from + read);
                 }
+                active.insert(path);
             }
         }
     }
+    seen.read.retain(|path, _| active.contains(path));
     let since = since.duration_since(UNIX_EPOCH).ok()?.as_secs() as i64;
     seen.answers.retain(|_, (at, _)| *at >= since);
     Some(seen.answers.values().map(|(_, tokens)| tokens).sum())
@@ -467,6 +490,38 @@ mod tests {
         let line = br#"{"timestamp":"1970-01-01T00:00:05Z","message":{"id":"a","usage":{"input_tokens":2,"output_tokens":3,"cache_read_input_tokens":100}}}"#;
         assert_eq!(transcript_line(line), Some(("a".into(), (5, 5))));
         assert_eq!(transcript_line(br#"{"type":"user"}"#), None);
+    }
+
+    #[test]
+    fn refresh_reports_checking_until_background_fetch_finishes() {
+        fn slow_fetch(_: &str, _: &str) -> Usage {
+            thread::sleep(Duration::from_millis(40));
+            Usage { tokens: Some(42), ..Usage::default() }
+        }
+        {
+            let mut map = cache().lock().unwrap();
+            map.insert(
+                "opencode/".into(),
+                Entry {
+                    usage: Usage { tokens: Some(1), ..Usage::default() },
+                    asked: Some(Instant::now()),
+                    refreshing: false,
+                    request_id: 0,
+                },
+            );
+        }
+        refresh();
+        let (before, checking) = status_with("opencode", "", slow_fetch);
+        assert!(checking);
+        assert_eq!(before.tokens, Some(1));
+        for _ in 0..40 {
+            let (cur, busy) = status_with("opencode", "", slow_fetch);
+            if !busy && cur.tokens == Some(42) {
+                return;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        panic!("refresh did not complete");
     }
 }
 

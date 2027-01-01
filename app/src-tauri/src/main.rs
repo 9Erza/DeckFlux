@@ -431,11 +431,11 @@ fn ai_status(refresh: bool) -> Vec<AiTool> {
     ["claude", "codex", "antigravity", "opencode"]
         .into_iter()
         .map(|id| {
-            let checking = !usage::answered(id);
+            let (usage, checking) = usage::status(id);
             AiTool {
                 id,
                 installed: usage::installed(id),
-                problem: usage::get(id, "").problem,
+                problem: usage.problem,
                 checking,
             }
         })
@@ -512,11 +512,12 @@ fn remove_claude_statusline(app: State<'_, App>) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn claude_integration() -> agents::ClaudeState {
+fn claude_integration(app: State<'_, App>) -> agents::ClaudeState {
+    let settings = app.lock().engine.config().agents.clone().unwrap_or_default();
     match agents::claude_settings_path() {
         Some(path) => {
-            let mut state = agents::claude_state(&path);
-            agents::other_state(&mut state);
+            let mut state = agents::claude_state_for(&path, settings.port, &settings.token);
+            agents::other_state_for(&mut state, settings.port, &settings.token);
             state
         }
         None => agents::ClaudeState {
