@@ -202,6 +202,8 @@ async fn serve(
     let mut watched = false;
     // The brightness the deck was last told.
     let mut lamp = None;
+    // Whether its screens were turned off.
+    let mut sleeping = false;
     // The revision last drawn; none yet.
     let mut seen = 0;
     // What each screen shows, so only changes are sent.
@@ -239,10 +241,25 @@ async fn serve(
                 app.lock().values.remove(d.id);
             }
         }
+        // Dark while locked, so nothing is on show, and when nobody is there.
+        let dark = locked || asleep;
+        if dark != sleeping {
+            sleeping = dark;
+            if dark {
+                deck.sleep().await?;
+            } else {
+                deck.wake().await?;
+                // The deck may have lost what it showed.
+                shown.clear();
+                seen = 0;
+                lamp = None;
+            }
+        }
+        // Nothing is written to a sleeping deck, as that could light it again.
         let redraw = {
             let mut shared = app.lock();
             let dirty = shared.revision != std::mem::replace(&mut seen, shared.revision);
-            ((due && !locked && !asleep) || dirty).then(|| {
+            (!dark && (due || dirty)).then(|| {
                 shared.engine.on_deck(d.id, |engine| {
                     let keys = (0..d.keys).map(|i| (Screen::Key(i), d.key_image, Control::Key(i)));
                     let strip = d.strip_image.into_iter().flat_map(|size| {
@@ -271,10 +288,8 @@ async fn serve(
                             })
                         })
                         .collect();
-                    // Dark while locked, so nothing is on show.
                     let hour = chrono::Local::now().hour() as u8;
-                    let brightness =
-                        if locked || asleep { 0 } else { engine.config().brightness_at(hour) };
+                    let brightness = engine.config().brightness_at(hour);
                     (changed, (dirty || lamp != Some(brightness)).then_some(brightness))
                 })
             })
@@ -315,8 +330,7 @@ async fn serve(
         }
 
         if app.lock().quitting {
-            deck.set_brightness(0).await?;
-            return deck.flush().await;
+            return deck.off().await;
         }
 
         // Input ends the wait at once; the timeout only paces redraws and holds.

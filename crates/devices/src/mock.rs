@@ -51,6 +51,18 @@ impl Deck for MockDeck {
         Ok(self.inputs.pop_front().into_iter().collect())
     }
 
+    async fn sleep(&mut self) -> Result<(), DeviceError> {
+        Ok(())
+    }
+
+    async fn wake(&mut self) -> Result<(), DeviceError> {
+        Ok(())
+    }
+
+    async fn off(&mut self) -> Result<(), DeviceError> {
+        Ok(())
+    }
+
     async fn keep_alive(&mut self) -> Result<(), DeviceError> {
         Ok(())
     }

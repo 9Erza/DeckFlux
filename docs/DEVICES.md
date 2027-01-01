@@ -55,3 +55,10 @@ DeckFlux, brightness changes, unplugging and plugging back redraws it.
 
 One deck of each model can be connected at a time. Each keeps its own chosen profile; the window
 has a deck selector when more than one is connected.
+
+## Turning the screens off
+
+Brightness 0 leaves the backlight lit (seen on both owned decks). `CRT HAN` turns the screens off
+and `CRT DIS` turns them on again; on quit `CRT CLE DC` clears them first. These are what
+[DeckBridge](https://github.com/lukasMega/DeckBridge/pull/332) reports for the 293S, with key
+input still arriving while asleep. Not yet checked here, and that report does not cover the AKP05E.

@@ -44,6 +44,10 @@ pub struct Input {
 
 pub type DeviceError = Box<dyn Error + Send + Sync>;
 
+/// `CRT DIS`, which wakes a sleeping screen. `mirajazz` sends it only once per
+/// connection and has no call for it.
+const WAKE: [u8; 9] = [0x00, b'C', b'R', b'T', 0x00, 0x00, b'D', b'I', b'S'];
+
 pub trait Deck: Send {
     fn descriptor(&self) -> &Descriptor;
 
@@ -60,6 +64,16 @@ pub trait Deck: Send {
         &mut self,
         percent: u8,
     ) -> impl Future<Output = Result<(), DeviceError>> + Send;
+
+    /// Turns the screens and their backlight off; input still arrives.
+    /// Brightness zero is not enough: these decks keep glowing at it.
+    fn sleep(&mut self) -> impl Future<Output = Result<(), DeviceError>> + Send;
+
+    /// Turns the screens on again. Send the brightness and every image after it.
+    fn wake(&mut self) -> impl Future<Output = Result<(), DeviceError>> + Send;
+
+    /// Leaves the deck blank and dark, for when the application quits.
+    fn off(&mut self) -> impl Future<Output = Result<(), DeviceError>> + Send;
 
     /// Waits up to `timeout` for input. An empty result means nothing happened.
     fn read(&mut self, timeout: Duration) -> impl Future<Output = Result<Vec<Input>, DeviceError>>;

@@ -49,7 +49,9 @@ Still to check:
 New on 2027-01-01, to check:
 
 1. Choosing a program for a key (Browse) puts its icon on the key.
-2. Quit from the tray turns both decks dark; starting again draws them.
+2. Quit from the tray turns both decks off; starting again draws them. The same for Win+L and
+   the idle time: off, then back with all images; the first press only wakes. Brightness 0 only
+   dimmed them (seen by the owner), so the sleep command is used now; not yet seen on hardware.
 3. A profile set to follow a program on one deck leaves the other alone.
 4. "Icon sets folder" in the icon picker opens the folder; pictures put there show up after Refresh.
 5. Dragging an action from the list onto a key or a knob assigns it (tried only with a simulated

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: the decks only dimmed, instead of going dark, on quit, on a locked computer and when idle.
 - Fixed: the application froze when its window was open and a Program key was on a deck.
 - A program can be picked from the list of installed ones.
 - Actions and ready-made buttons can be dragged from the list onto a key or a knob.

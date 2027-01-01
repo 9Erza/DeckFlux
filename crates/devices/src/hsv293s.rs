@@ -106,6 +106,18 @@ impl Deck for Hsv293s {
         Ok(self.device.set_brightness(percent).await?)
     }
 
+    async fn sleep(&mut self) -> Result<(), DeviceError> {
+        Ok(self.device.sleep().await?)
+    }
+
+    async fn wake(&mut self) -> Result<(), DeviceError> {
+        Ok(self.device.write_extended_data(&mut crate::WAKE.to_vec()).await?)
+    }
+
+    async fn off(&mut self) -> Result<(), DeviceError> {
+        Ok(self.device.shutdown().await?)
+    }
+
     async fn read(&mut self, timeout: Duration) -> Result<Vec<Input>, DeviceError> {
         self.reader.read(Some(timeout)).await?;
         let raw = std::mem::take(&mut *RAW.lock().unwrap_or_else(|e| e.into_inner()));
