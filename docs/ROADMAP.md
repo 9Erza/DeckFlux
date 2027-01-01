@@ -123,6 +123,11 @@ or anyone else's artwork.
 - Running plugins made for Elgato, Mirabox and AJAZZ software, unofficially: the user adds the
   files, DeckFlux ships none. Needs research into each format and its licence terms.
 
+## Rarity tiers (idea)
+
+Mascots, and later icon sets, marked with a tier such as common, rare, epic and legendary, shown
+in the picker and perhaps on the tile. How a tier is earned or given is not decided.
+
 ## Later
 
 Twitch and Philips Hue, macOS support ([MACOS.md](MACOS.md)), a release when the owner asks.
