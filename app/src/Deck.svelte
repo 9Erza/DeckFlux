@@ -44,6 +44,20 @@
       },
     };
   }
+  // The whole deck stays in view: a short window shrinks it instead of cutting off the knobs.
+  function fit(node) {
+    const main = node.closest("main");
+    if (!main) return;
+    const run = () => {
+      node.style.zoom = 1;
+      const room = main.getBoundingClientRect().bottom - node.getBoundingClientRect().top - main.scrollTop - 24;
+      node.style.zoom = Math.max(0.6, Math.min(1, room / node.offsetHeight));
+    };
+    const watch = new ResizeObserver(run);
+    watch.observe(main);
+    watch.observe(node.querySelector(".knobs") ?? node.firstElementChild);
+    return { destroy: () => watch.disconnect() };
+  }
 </script>
 
 {#snippet screen(control, kind)}
@@ -94,7 +108,7 @@
   </button>
 {/snippet}
 
-<div class="body" style:--keys={layout.key_columns} style:--knobs={layout.knobs || 1}>
+<div class="body" use:fit style:--keys={layout.key_columns} style:--knobs={layout.knobs || 1}>
   {#if name}
     <div class="brand">{name}</div>
   {/if}
