@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Tidier editor: the tools of the open page or folder have their own row, and the welcome screen
+  is clearer.
 - An on-screen deck: a small window of 15 keys that stays on top, needs no hardware and does not
   take the keyboard from the program in use. Open it from the tray, the editor or `deckflux --panel`.
 - A clock can show the time of another time zone; give the key a label to name the place.

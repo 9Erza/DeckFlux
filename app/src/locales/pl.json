@@ -405,5 +405,6 @@
   "fields.zoneOwn": "Tego komputera",
   "tray.panel": "Deck na ekranie",
   "deck.screen": "Deck na ekranie",
-  "app.panel": "Otwórz deck na ekranie"
+  "app.panel": "Otwórz deck na ekranie",
+  "app.deletePage": "Usuń stronę"
 }

@@ -44,6 +44,16 @@ button:hover:not(:disabled) {
   border-color: #4a5366;
   background-color: #283040;
 }
+button.primary,
+button.primary:hover:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #06121c;
+  font-weight: 600;
+}
+button.primary:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
 button:disabled {
   opacity: 0.4;
   cursor: default;

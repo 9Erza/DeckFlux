@@ -553,14 +553,14 @@
       <h2 id="welcome-title">{t("welcome.title")}</h2>
       <p>{t("welcome.text")}</p>
       {#each Object.keys(STARTERS) as id (id)}
-        <label class="check">
+        <label class="check card">
           <input type="checkbox" bind:group={starters} value={id} />
           {t(`welcome.${id}`)}
         </label>
       {/each}
       <div class="buttons">
         <button onclick={() => finishWelcome([])}>{t("welcome.skip")}</button>
-        <button onclick={() => finishWelcome(starters)}>{t("welcome.start")}</button>
+        <button class="primary" disabled={!starters.length} onclick={() => finishWelcome(starters)}>{t("welcome.start")}</button>
       </div>
     </div>
   </div>
@@ -852,18 +852,23 @@
             <option value={id}>{t(`page.${id}`)}</option>
           {/each}
         </select>
-        {#if folder !== "root"}
+      </nav>
+      {#if folder !== "root"}
+        <div class="tools">
           <input aria-label={t("app.folderName")} title={t("app.renameFolder")} value={folder} onchange={renameFolder} />
           {#if pages.includes(folder)}
             <button title={t("app.pageEarlier")} aria-label={t("app.pageEarlier")} disabled={pages[0] === folder} onclick={() => movePage(-1)}>‹</button>
             <button title={t("app.pageLater")} aria-label={t("app.pageLater")} disabled={pages.at(-1) === folder} onclick={() => movePage(1)}>›</button>
-            <button onclick={copyPage}>{t("app.copyPage")}</button>
+            <button title={t("app.copyPage")} aria-label={t("app.copyPage")} onclick={copyPage}>
+              <Icon name="copy" size={15} />
+            </button>
           {/if}
           <button onclick={deleteFolder} onblur={() => (confirming = "")}>
-            {t(confirming === "folder" ? "app.confirmDelete" : "app.deleteFolder")}
+            <Icon name="trash" size={15} />
+            {t(confirming === "folder" ? "app.confirmDelete" : pages.includes(folder) ? "app.deletePage" : "app.deleteFolder")}
           </button>
-        {/if}
-      </nav>
+        </div>
+      {/if}
       <Deck
         {layout}
         name={deck ? deckName(deck) : ""}
@@ -912,6 +917,7 @@
     display: grid;
     place-items: center;
     background: #000a;
+    backdrop-filter: blur(3px);
   }
   .modal > div {
     width: min(480px, 90vw);
@@ -921,13 +927,29 @@
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 14px;
+    box-shadow: 0 24px 64px #000c;
   }
   .modal .check {
     flex-direction: row;
     align-items: center;
   }
+  .modal .card {
+    gap: 0.7rem;
+    margin-bottom: 0.5rem;
+    padding: 0.7rem 0.85rem;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .modal .card:hover {
+    border-color: #4a5366;
+  }
+  .modal .card:has(:checked) {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
   .modal li {
-    overflow-wrap: anywhere;
     overflow-wrap: anywhere;
   }
   .modal .buttons {
@@ -993,6 +1015,14 @@
     padding: 0.6rem 1rem;
     background: var(--panel);
     border-bottom: 1px solid var(--line);
+  }
+  /* Every control in the bar is the same height. */
+  header button,
+  header select {
+    height: 2.2rem;
+  }
+  header button {
+    min-width: 2.2rem;
   }
   strong {
     display: flex;
@@ -1101,7 +1131,18 @@
     gap: 0.35rem;
     width: min(100%, 580px);
   }
-  nav button {
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    width: min(100%, 580px);
+  }
+  .tools input {
+    flex: 1;
+    min-width: 8rem;
+  }
+  nav button,
+  .tools button {
     display: inline-flex;
     align-items: center;
     gap: 0.4rem;
