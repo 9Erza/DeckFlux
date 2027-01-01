@@ -99,7 +99,7 @@ export const COMMANDS = {
     stream: { icon: "video" },
     mute: { icon: "mic" },
     virtual_camera: { icon: "camera" },
-    save_replay: { icon: "check" },
+    save_replay: { icon: "replay" },
     replay: { icon: "repeat" },
     level: { icon: "volume-up" },
     pause_recording: { icon: "video" },

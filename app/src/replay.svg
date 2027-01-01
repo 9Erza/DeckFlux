@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+  <!-- A tape that runs back on itself, in the colours of PlayTape, which is ours too. -->
+  <defs>
+    <linearGradient id="tape" x1="0" y1="0" x2="1" y2="0.7">
+      <stop offset="0" stop-color="#d3bcff"/>
+      <stop offset="0.45" stop-color="#9a5cf6"/>
+      <stop offset="1" stop-color="#4c2ac4"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#tape)" stroke="#cbb2ff" stroke-width="0.25" stroke-linejoin="round" d="M5.2 5.6 10.6 1.9v2.2H16c4.5 0 7.7 2.6 7.7 6.3 0 5.6-5 9.8-14 9.5-3.8-.1-6.9.6-9.3 2.7 1-5.200 3.5-7.800 8.300-7.800 3.200 0 5.600.6 8.100-.4 1.900-.8 2.900-2 2.900-3.5 0-2-1.7-3.3-4.4-3.300h-4.7v2.2z"/>
+  <g fill="#000">
+    <path d="M7 16.2h2l-.45 2h-2z"/>
+    <path d="M10.6 16.3h2l-.45 2h-2z"/>
+    <path d="M14.2 16.1h2l-.45 2h-2z"/>
+  </g>
+  <path fill="#ede6ff" stroke="#ede6ff" stroke-width="1" stroke-linejoin="round" d="M11.7 9.4 15.5 11.3 11.7 13.3z"/>
+</svg>

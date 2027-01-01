@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- "Save replay" has its own icon, a tape running back on itself.
 - OBS scenes and inputs are picked from a list, and a button with none chosen says so.
 - When OBS is on the computer, the window offers to add the OBS Bridge in one click.
 - Album art sits in a rounded card. A program's volume moves by 1% a notch (2, 5 or 10 to choose),
