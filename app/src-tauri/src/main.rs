@@ -44,6 +44,8 @@ pub struct Shared {
     pub values: BTreeMap<&'static str, BTreeMap<String, String>>,
     /// Set on the way out, so the decks are darkened first.
     pub quitting: bool,
+    /// Buttons whose action has just failed, until when they say so.
+    pub failed: BTreeMap<String, std::time::Instant>,
     /// Raised when the decks have to be redrawn.
     pub revision: u64,
     pub path: PathBuf,
@@ -405,6 +407,7 @@ fn main() {
                 values: BTreeMap::new(),
                 decks: BTreeMap::new(),
                 quitting: false,
+                failed: BTreeMap::new(),
                 revision: 1,
                 path,
                 load_error,

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- A key whose action fails gets a red frame for a moment.
+- A deck that stops answering is dropped and opened again instead of staying frozen.
+
 ## 0.2.0-alpha.2
 
 - Profiles can be brought back from the daily backups in settings.

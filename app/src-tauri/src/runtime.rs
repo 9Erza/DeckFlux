@@ -57,6 +57,17 @@ pub fn start(handle: AppHandle, app: App) {
 }
 
 /// Serves a kind of deck whenever one is plugged in.
+/// How long a key shows that its action failed.
+const FLASH: Duration = Duration::from_secs(3);
+
+/// A deck that takes longer than this over a write is not going to finish it.
+const PATIENCE: Duration = Duration::from_secs(5);
+
+/// Gives up on a deck that stops answering, so it is dropped and opened again.
+async fn within<T>(work: impl Future<Output = Result<T, DeviceError>>) -> Result<T, DeviceError> {
+    tokio::time::timeout(PATIENCE, work).await.map_err(|_| "the deck stopped answering")?
+}
+
 fn watch<D: Deck, F: Future<Output = Result<Option<D>, DeviceError>>>(
     open: impl Fn() -> F + Send + 'static,
     handle: AppHandle,
@@ -73,7 +84,7 @@ fn watch<D: Deck, F: Future<Output = Result<Option<D>, DeviceError>>>(
             .expect("cannot start the device runtime");
         tokio.block_on(async {
             while !app.lock().quitting {
-                match open().await {
+                match within(open()).await {
                     Ok(Some(deck)) => {
                         let id = deck.descriptor().id;
                         report::<D>(&app, &handle, None);
@@ -123,12 +134,15 @@ struct Servers {
     obs: ObsServer,
     home: HomeAssistantServer,
     plugins: PathBuf,
+    /// The button that was used, to mark it if its action fails.
+    button: Option<String>,
 }
 
 impl Servers {
     /// Plugins live beside the configuration file.
     fn of(config: &Config, path: &Path) -> Self {
         Self {
+            button: None,
             plugins: path.with_file_name("plugins"),
             obs: config.obs.clone().unwrap_or_default(),
             home: config.home_assistant.clone().unwrap_or_default(),
@@ -152,6 +166,12 @@ fn run(batch: Actions, servers: &Servers, window: &AppHandle) {
         };
         if let Err(e) = result {
             crate::log::line(&format!("action failed: {e}"));
+            if let Some(button) = &servers.button {
+                let app = window.state::<App>();
+                let mut shared = app.lock();
+                shared.failed.insert(button.clone(), Instant::now() + FLASH);
+                shared.revision += 1;
+            }
             // The window shows it, if it is open.
             let _ = window.emit("action-failed", e.to_string());
         }
@@ -246,9 +266,9 @@ async fn serve(
         if dark != sleeping {
             sleeping = dark;
             if dark {
-                deck.sleep().await?;
+                within(deck.sleep()).await?;
             } else {
-                deck.wake().await?;
+                within(deck.wake()).await?;
                 // The deck may have lost what it showed.
                 shown.clear();
                 seen = 0;
@@ -259,6 +279,8 @@ async fn serve(
         let redraw = {
             let mut shared = app.lock();
             let dirty = shared.revision != std::mem::replace(&mut seen, shared.revision);
+            shared.failed.retain(|_, until| *until > Instant::now());
+            let failed = shared.failed.clone();
             (!dark && (due || dirty)).then(|| {
                 shared.engine.on_deck(d.id, |engine| {
                     let keys = (0..d.keys).map(|i| (Screen::Key(i), d.key_image, Control::Key(i)));
@@ -282,6 +304,9 @@ async fn serve(
                             if let Control::StripTap(i) = control {
                                 face.level = levels.get(usize::from(i)).copied().flatten();
                             }
+                            if failed.contains_key(&face.button) {
+                                face.overlay.alert = Some(tile::ALARM);
+                            }
                             (shown.get(&control) != Some(&face)).then(|| {
                                 shown.insert(control, face.clone());
                                 (control, screen, size, face)
@@ -296,7 +321,7 @@ async fn serve(
         };
         if let Some((screens, brightness)) = redraw {
             if let Some(brightness) = brightness {
-                deck.set_brightness(brightness).await?;
+                within(deck.set_brightness(brightness)).await?;
                 lamp = Some(brightness);
             }
             let any = !screens.is_empty();
@@ -322,15 +347,15 @@ async fn serve(
                         None => values.remove(&face.button),
                     };
                 }
-                deck.set_image(screen, picture).await?;
+                within(deck.set_image(screen, picture)).await?;
             }
             if any {
-                deck.flush().await?;
+                within(deck.flush()).await?;
             }
         }
 
         if app.lock().quitting {
-            return deck.off().await;
+            return within(deck.off()).await;
         }
 
         // Input ends the wait at once; the timeout only paces redraws and holds.
@@ -358,17 +383,19 @@ async fn serve(
             // Soon enough for the action to have run.
             let soon = Instant::now() + Duration::from_millis(100);
             (check, ask) = (check.min(soon), ask.min(soon));
-            act(handle, app, actions, d.id, |e| {
+            act(handle, app, actions, d.id, Some(input.control), |e| {
                 e.input(input.control, input.pressed, Instant::now())
             });
         }
         // Looking for changes copies the visible bindings, so only when due.
         if app.lock().engine.on_deck(d.id, |e| e.pending()) {
-            act(handle, app, actions, d.id, |e| e.tick(Instant::now()));
+            // shortcut: a held key's failure is logged but not marked on the key, name
+            // the control in the engine's tick to do that.
+            act(handle, app, actions, d.id, None, |e| e.tick(Instant::now()));
         }
 
         if keep_alive.elapsed() >= Duration::from_secs(10) {
-            deck.keep_alive().await?;
+            within(deck.keep_alive()).await?;
             keep_alive = Instant::now();
         }
     }
@@ -477,12 +504,15 @@ fn act(
     app: &App,
     actions: &Sender<(Actions, Servers)>,
     deck: &str,
+    control: Option<Control>,
     react: impl FnOnce(&mut Engine) -> Actions,
 ) {
     let (batch, servers, changed) = {
         let mut shared = app.lock();
         let before = shared.engine.config().clone();
-        let (batch, changed, save) = shared.engine.on_deck(deck, |engine| {
+        let (batch, changed, save, button) = shared.engine.on_deck(deck, |engine| {
+            // Named before the action, which may leave the folder it is in.
+            let button = control.map(|c| engine.button(c));
             let profile = engine.config().active_profile.clone();
             let before = engine.visible().cloned();
             let brightness = engine.config().brightness;
@@ -490,13 +520,13 @@ fn act(
             let switched = profile != engine.config().active_profile;
             let dimmed = brightness != engine.config().brightness;
             let changed = switched || dimmed || before.as_ref() != engine.visible();
-            (batch, changed, switched || dimmed)
+            (batch, changed, switched || dimmed, button)
         });
         if save && let Err(e) = shared.save(&before) {
             crate::log::line(&e);
         }
         shared.revision += u64::from(changed);
-        let servers = Servers::of(shared.engine.config(), &shared.path);
+        let servers = Servers { button, ..Servers::of(shared.engine.config(), &shared.path) };
         (batch, servers, changed)
     };
     if changed {

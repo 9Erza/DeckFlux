@@ -58,6 +58,10 @@ New on 2027-01-01, to check:
 6. Picking an installed program for a Program key starts it.
 7. "Restore profiles from a backup" in settings opens the backups and adds the chosen profiles.
 
+After alpha.2, to check:
+
+1. A key that opens a missing program gets a red frame for a few seconds.
+
 ## Known limits
 
 - Long text is pasted through the clipboard, which comes back as plain text.
