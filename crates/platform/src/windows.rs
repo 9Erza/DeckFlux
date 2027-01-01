@@ -34,12 +34,19 @@ pub fn foreground_program() -> Option<String> {
     program_of(unsafe { GetForegroundWindow() })
 }
 
-/// Every visible window with a title, front to back.
+/// Every other program's visible window with a title, front to back.
 fn windows() -> Vec<HWND> {
     unsafe extern "system" fn collect(window: HWND, list: LPARAM) -> BOOL {
         // SAFETY: `list` is the vector below, alive for the whole enumeration.
         unsafe {
-            if IsWindowVisible(window).as_bool() && GetWindowTextLengthW(window) > 0 {
+            // Asking our own window for its title waits for the thread that draws it,
+            // which may itself be waiting for the caller: skip ours before asking.
+            let mut process = 0;
+            GetWindowThreadProcessId(window, Some(&mut process));
+            if process != std::process::id()
+                && IsWindowVisible(window).as_bool()
+                && GetWindowTextLengthW(window) > 0
+            {
                 (*(list.0 as *mut Vec<HWND>)).push(window);
             }
         }
@@ -121,4 +128,53 @@ pub fn now_playing() -> Option<(String, String)> {
     let title = media.Title().ok()?.to_string();
     let artist = media.Artist().ok()?.to_string();
     (!title.is_empty()).then_some((title, artist))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{sync::mpsc, thread, time::Duration};
+
+    use ::windows::{
+        Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_POPUP, WS_VISIBLE,
+        },
+        core::w,
+    };
+
+    #[test]
+    fn listing_windows_does_not_wait_for_our_own() {
+        let (shown, wait_shown) = mpsc::channel();
+        let (finish, wait_finish) = mpsc::channel::<()>();
+        // A titled window whose thread handles no messages, as a busy interface does.
+        let owner = thread::spawn(move || {
+            // SAFETY: a system window class; the window is destroyed on its own thread.
+            unsafe {
+                let window = CreateWindowExW(
+                    WINDOW_EX_STYLE::default(),
+                    w!("STATIC"),
+                    w!("DeckFlux test"),
+                    WS_POPUP | WS_VISIBLE,
+                    0,
+                    0,
+                    0,
+                    0,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+                .unwrap();
+                shown.send(()).unwrap();
+                let _ = wait_finish.recv();
+                let _ = DestroyWindow(window);
+            }
+        });
+        wait_shown.recv().unwrap();
+        let (done, wait_done) = mpsc::channel();
+        thread::spawn(move || done.send(super::windows().len()));
+        let listed = wait_done.recv_timeout(Duration::from_secs(5));
+        finish.send(()).unwrap();
+        owner.join().unwrap();
+        assert!(listed.is_ok(), "waited for our own window");
+    }
 }

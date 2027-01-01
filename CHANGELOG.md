@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: the application froze when its window was open and a Program key was on a deck.
 - A program can be picked from the list of installed ones.
 - Actions and ready-made buttons can be dragged from the list onto a key or a knob.
 - Your own icon sets: pictures in the `icons` folder, one folder per set.

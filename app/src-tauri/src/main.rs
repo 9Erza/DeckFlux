@@ -307,10 +307,21 @@ fn show_window(app: &AppHandle) {
 /// Asks the device threads to turn their screens off and gives them a moment.
 fn darken(handle: &AppHandle) {
     let Some(app) = handle.try_state::<App>() else { return };
-    app.lock().quitting = true;
+    // Never waits for the lock: quitting has to finish even if a device thread hangs.
     let end = std::time::Instant::now() + std::time::Duration::from_millis(800);
-    while !app.lock().decks.is_empty() && std::time::Instant::now() < end {
+    let mut asked = false;
+    while std::time::Instant::now() < end {
+        if let Ok(mut shared) = app.0.try_lock() {
+            shared.quitting = true;
+            asked = true;
+            if shared.decks.is_empty() {
+                return;
+            }
+        }
         std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    if !asked {
+        log::line("quitting without darkening the decks: the state stayed locked");
     }
 }
 
