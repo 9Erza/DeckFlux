@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0-alpha.2
 
 - Profiles can be brought back from the daily backups in settings.
 - Fixed: the decks only dimmed, instead of going dark, on quit, on a locked computer and when idle.
@@ -12,7 +12,7 @@
 - A profile can follow programs on one deck only.
 - The decks go dark when DeckFlux quits; `deckflux --quit` quits the running one.
 
-## 0.2.0 (not released)
+## 0.2.0-alpha.1
 
 First version meant for other people.
 

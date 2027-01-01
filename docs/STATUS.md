@@ -1,6 +1,6 @@
 # Status and next steps
 
-Last updated 2026-12-31. The first public release is `v0.2.0-alpha.1`, Windows only.
+Last updated 2027-01-01. The current release is `v0.2.0-alpha.2`, Windows only.
 
 To release: set the version in `Cargo.toml`, `tauri.conf.json` and `app/package.json`, write
 `docs/releases/v<version>.md`, then either push the tag `v<version>` or run the release workflow by
@@ -49,9 +49,8 @@ Still to check:
 New on 2027-01-01, to check:
 
 1. Choosing a program for a key (Browse) puts its icon on the key.
-2. Quit from the tray turns both decks off; starting again draws them. The same for Win+L and
-   the idle time: off, then back with all images; the first press only wakes. Brightness 0 only
-   dimmed them (seen by the owner), so the sleep command is used now; not yet seen on hardware.
+2. Seen by the owner: both decks turn off on quit and on Win+L, and come back after unlocking.
+   Still to check: the idle time, and that the first press then only wakes the deck.
 3. A profile set to follow a program on one deck leaves the other alone.
 4. "Icon sets folder" in the icon picker opens the folder; pictures put there show up after Refresh.
 5. Dragging an action from the list onto a key or a knob assigns it (tried only with a simulated
@@ -73,5 +72,5 @@ New on 2027-01-01, to check:
 
 ## Ideas for next time
 
-- Twitch, Spotify and Philips Hue actions; world clock with time zones.
-- Twitch actions (needs an application registered by the owner).
+- Twitch, Spotify and Philips Hue actions; a deck on the screen; world clock with time zones.
+- Twitch actions need an application registered by the owner.
