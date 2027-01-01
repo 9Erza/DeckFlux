@@ -27,7 +27,7 @@ use std::{
 };
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use deckflux_core::{Config, Engine};
+use deckflux_core::{Action, ActionRef, Config, Engine, Profile};
 use serde::Serialize;
 use tauri::{
     AppHandle, Manager, RunEvent, State, WebviewWindowBuilder, Wry,
@@ -161,6 +161,9 @@ impl Shared {
             let config = self.engine.config().clone();
             if let Err(e) = self.save_with(&config, &before, &secrets::System) {
                 log::line(&e);
+                if self.load_error.is_none() {
+                    self.pending_save = Some((before, Instant::now() + Duration::from_secs(10)));
+                }
             }
         }
     }
@@ -638,8 +641,25 @@ fn export_config(app: State<'_, App>, path: PathBuf) -> Result<(), String> {
 }
 
 /// Reads such a file. Nothing changes until the window saves what the user accepts.
+#[derive(Debug, Serialize)]
+struct Imported {
+    profiles: BTreeMap<String, Profile>,
+    skipped: Vec<String>,
+}
+
+// Skip a whole compound action rather than silently changing its behaviour.
+fn importable(action: &ActionRef) -> bool {
+    match action.resolve() {
+        None | Some(Action::DialTurn { .. } | Action::DialMixerNext { .. }) => false,
+        Some(Action::Sequence { steps, .. }) => steps.iter().all(importable),
+        Some(Action::Toggle { first, second }) => importable(&first) && importable(&second),
+        Some(Action::Dial { press, .. }) => press.as_ref().is_none_or(importable),
+        _ => true,
+    }
+}
+
 #[tauri::command]
-fn read_export(path: PathBuf) -> Result<Config, String> {
+fn read_export(path: PathBuf) -> Result<Imported, String> {
     const MAX_EXPORT_BYTES: u64 = 16 * 1024 * 1024;
     let meta = std::fs::metadata(&path).map_err(|_| "error.noFile".to_string())?;
     if !meta.is_file() {
@@ -648,7 +668,30 @@ fn read_export(path: PathBuf) -> Result<Config, String> {
     if meta.len() > MAX_EXPORT_BYTES {
         return Err("error.fileTooLarge".into());
     }
-    Config::load(&path).map_err(|e| e.to_string())
+    let mut profiles = Config::load(&path).map_err(|e| e.to_string())?.profiles;
+    let mut skipped = Vec::new();
+    for profile in profiles.values_mut() {
+        for (folder, controls) in &mut profile.folders {
+            for (control, binding) in controls {
+                for (slot, entry) in [
+                    ("action", &mut binding.action),
+                    ("long_action", &mut binding.long_action),
+                    ("double_action", &mut binding.double_action),
+                ] {
+                    if let Some(action) = entry
+                        && !importable(action)
+                    {
+                        skipped.push(format!(
+                            "{} / {folder} / {control} / {slot} ({})",
+                            profile.name, action.id
+                        ));
+                        *entry = None;
+                    }
+                }
+            }
+        }
+    }
+    Ok(Imported { profiles, skipped })
 }
 
 /// Asks GitHub for a newer release. Only ever on the user's request.
@@ -859,7 +902,10 @@ fn main() {
                         if disk != config {
                             match disk.save(&path) {
                                 Ok(()) => secrets::scrub(&path.with_file_name("backups")),
-                                Err(e) => log::line(&format!("cannot save: {e}")),
+                                Err(e) => {
+                                    plain_secrets = true;
+                                    log::line(&format!("cannot save: {e}"));
+                                }
                             }
                         } else if plain_secrets {
                             secrets::scrub(&path.with_file_name("backups"));
@@ -1082,10 +1128,40 @@ mod tests {
         shared.defer_save(Config { brightness: 55, ..shared.engine.config().clone() });
         assert!(!path.exists());
         assert!(!shared.pending_save_due());
+        shared.path = dir.join("blocked/config.json");
+        std::fs::write(dir.join("blocked"), b"").unwrap();
         shared.flush_pending_save();
+        assert!(shared.pending_save.is_some());
+        assert!(!shared.pending_save_due());
+        shared.path = path.clone();
+        shared.quitting = true;
+        shared.flush_pending_save();
+        assert!(shared.pending_save.is_none());
         assert_eq!(Config::load(&path).unwrap().brightness, 70);
         assert!(!shared.pending_save_due());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn import_skips_invalid_nested_actions_and_keeps_other_slots() {
+        let (dir, path) = temp_path("import");
+        let mut config = Config::default();
+        let profile = config.profiles.values_mut().next().unwrap();
+        profile.folders.entry("root".into()).or_default().insert(
+            "key:0".parse().unwrap(),
+            serde_json::from_value(serde_json::json!({
+                "action":{"id":"dial","version":1,"params":{"modes":[],"press":{
+                    "id":"sequence","version":1,"params":{"steps":[{"id":"run","version":1,"params":{}}]}
+                }}},
+                "long_action":{"id":"back","version":1}
+            })).unwrap());
+        config.save(&path).unwrap();
+        let result = read_export(path).unwrap();
+        assert_eq!(result.skipped.len(), 1);
+        let b =
+            &result.profiles.values().next().unwrap().folders["root"][&"key:0".parse().unwrap()];
+        assert!(b.action.is_none() && b.long_action.is_some());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

@@ -204,8 +204,15 @@ Checked against the owner's requests on 2027-01-01:
   - Favicons and their redirects stay on the page's own origin; cross-host icon links are ignored.
   - When the credential store refuses a secret, it stays in `config.json` and Settings shows a
     warning; on Unix `config.json` is written with mode `0600`.
-  - Changes made on a deck, including brightness turns, are saved once the input settles.
+  - A background thread checks every 400 ms for deck changes idle for at least 400 ms, even
+    after unplug. Disk failures retry after about 11 seconds and on exit. Writes still hold the
+    shared lock and can delay shutdown. Daily copies omit OBS, Home Assistant and AI credentials.
+  - Both USB readers discard queued input on open. The runtime also bounds asynchronous reads
+    to five seconds. Check unplug during a turn and reconnect on both models.
   - macOS `Zoom`/`History` dial shortcuts use Command (undo `Command+Z`, redo `Command+Shift+Z`).
+  - Discord input and output turns use the last sent target for up to 800 ms while waiting
+    for an echo. External changes in that interval may be superseded. OBS WebSocket refreshes
+    scene items after add/remove/reorder and rename events. Verify both on live clients.
   - Discord reload/disconnect requests that do not confirm now reset the worker so an old session
     cannot keep publishing or survive Disconnect.
   - Imported payloads with odd shapes are skipped instead of crashing the import, and errors are

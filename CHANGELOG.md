@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- A Discord status tile alone no longer requests member details or avatars.
+
+- Keep toggles valid after deleting a folder, isolate program volume assignments and reject
+  Windows UNC and device paths before reading sound files.
+
+- Keep rapid Discord volume turns across delayed replies and refresh OBS WebSocket scene
+  items after creation, removal, reordering and input renames.
+
+- Retry failed deck saves, save after unplug, omit integration credentials from daily backups
+  and discard stale USB input when reconnecting.
+
+- Profile import lists invalid and unsupported actions before confirmation and skips them as units.
+
 - Stabilized configuration and integration handling: protected every save path against unreadable
   or newer configuration files, added daily backups and secret rollback on failed saves, isolated
   on-screen deck settings with delta updates and multi-touch support, expanded profile import

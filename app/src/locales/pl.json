@@ -284,6 +284,7 @@
   "app.openLogs": "Otwórz folder z logami",
   "app.export": "Eksportuj profile…",
   "app.import": "Importuj profile…",
+  "import.skipped": "Te błędne lub nieobsługiwane akcje zostaną pominięte w całości.",
   "import.title": "Zaimportować te profile?",
   "import.warning": "Ich przyciski mogą robić na Twoim komputerze to, co poniżej. Importuj tylko pliki, którym ufasz.",
   "import.accept": "Importuj",

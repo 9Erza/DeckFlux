@@ -78,7 +78,7 @@ No user IDs, tokens, nicknames, avatars, or channel names were kept.
 - **Discord action** (`Action::Discord`):
   - `mute` — toggles confirmed self mute; optional speaking ring (hollow grey while silent, green while speaking).
   - `deafen` — toggles confirmed self deafen.
-  - `status` — shows connection/in-channel state and ping (never the channel name).
+  - `status` — shows connection/in-channel state and ping (never the channel name). It does not request member details or avatars.
   - `member` — “Who's talking” tile for slot `1..16`; shows the speaker's avatar and name in a green ring, or the channel's people when nobody talks. Pressing does nothing; a knob still sets a member's volume. Names and avatars follow the privacy switches above.
 - **Discord dial modes**:
   - `discord_mic` — Discord input volume (0–100%).

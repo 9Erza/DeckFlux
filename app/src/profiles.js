@@ -57,8 +57,9 @@ export function mapAction(action, fn) {
   if (action.id === "sequence" && Array.isArray(p?.steps)) {
     p.steps = p.steps.map((s) => mapAction(s, fn)).filter(Boolean);
   } else if (action.id === "toggle" && p) {
-    if (p.first) p.first = mapAction(p.first, fn);
-    if (p.second) p.second = mapAction(p.second, fn);
+    // Both branches are required. A deleted destination must not disable the other one.
+    for (const side of ["first", "second"])
+      if (p[side]) p[side] = mapAction(p[side], fn) ?? { id: "sequence", version: 1, params: { steps: [] } };
   } else if (action.id === "dial" && p?.press) {
     p.press = mapAction(p.press, fn) ?? null;
   }
@@ -102,14 +103,14 @@ export function addProfiles(config, incoming, newId = () => crypto.randomUUID())
   );
   const relink = (action) =>
     mapAction(action, (a) => {
-      if (a.id === "switch_profile" && a.params) a.params.profile = ids[a.params.profile] ?? "";
+      if (a.id === "switch_profile" && a.params) a.params.profile = Object.hasOwn(ids, a.params.profile) ? ids[a.params.profile] : "";
       return a;
     });
   const names = new Set(Object.values(config.profiles).map((p) => p.name));
   const added = [];
   for (const [id, source] of Object.entries(incoming)) {
+    if (!Object.hasOwn(ids, id)) continue;
     const key = ids[id];
-    if (!key) continue;
     const profile = structuredClone(source);
     delete profile.apps;
     if (!profile.folders || typeof profile.folders !== "object" || Array.isArray(profile.folders)) {
