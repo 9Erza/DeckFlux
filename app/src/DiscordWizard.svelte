@@ -57,8 +57,8 @@
   function update(patch) {
     onchange({
       client_id: trimmed,
-      show_members: false,
-      show_avatars: false,
+      show_members: true,
+      show_avatars: true,
       hide_names: false,
       ...settings,
       ...patch,

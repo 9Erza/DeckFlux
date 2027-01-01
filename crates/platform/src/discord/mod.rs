@@ -75,6 +75,8 @@ pub struct DiscordMember {
     pub self_muted: bool,
     pub server_muted: bool,
     pub suppressed: bool,
+    /// Hears nothing: deafened by themselves or by the server.
+    pub deaf: bool,
     pub speaking: bool,
     pub is_self: bool,
     pub avatar_hash: Option<String>,
@@ -288,9 +290,12 @@ pub fn live_state(
     match command {
         DiscordCmd::Mute => match state.mute {
             Some(muted) => {
-                live.on = Some(muted);
+                // Deafened includes muted, and the key says so as Discord does.
+                live.deaf = state.deaf == Some(true);
+                live.on = Some(muted || live.deaf);
                 if speak {
-                    live.speaking = Some(state.speaking && !muted && state.in_channel);
+                    live.speaking =
+                        Some(state.speaking && !muted && !live.deaf && state.in_channel);
                 }
             }
             None => live.note = Some("tile.discordNoData"),
@@ -323,6 +328,7 @@ pub fn live_state(
                     picture: (!hide_names).then(|| m.avatar.clone()).flatten(),
                     speaking: m.speaking && !m.silenced(),
                     muted: m.silenced(),
+                    deaf: m.deaf || (m.is_self && state.deaf == Some(true)),
                 });
                 live.people = Some(Arc::new(people.collect()));
             }
@@ -1141,6 +1147,9 @@ fn parse_member(data: &Value, own_id: &str) -> Option<DiscordMember> {
     let server_muted = data.pointer("/voice_state/mute").and_then(Value::as_bool).unwrap_or(false);
     let suppressed =
         data.pointer("/voice_state/suppress").and_then(Value::as_bool).unwrap_or(false);
+    let deaf = ["/voice_state/self_deaf", "/voice_state/deaf"]
+        .iter()
+        .any(|at| data.pointer(at).and_then(Value::as_bool) == Some(true));
     let avatar_hash = data.pointer("/user/avatar").and_then(Value::as_str).map(str::to_string);
     let is_self = user_id == own_id;
     Some(DiscordMember {
@@ -1151,6 +1160,7 @@ fn parse_member(data: &Value, own_id: &str) -> Option<DiscordMember> {
         self_muted,
         server_muted,
         suppressed,
+        deaf,
         speaking: false,
         is_self,
         avatar_hash,
@@ -1379,9 +1389,15 @@ fn worker(
                                 let _ = reply.send(Err("error.discordNoData".into()));
                                 continue;
                             };
+                            let args = if lock(&state).deaf == Some(true) {
+                                // As Discord's own button: the microphone brings the sound back too.
+                                json!({ "mute": false, "deaf": false })
+                            } else {
+                                json!({ "mute": !cur })
+                            };
                             if let Err(e) = s.send_cmd(
                                 "SET_VOICE_SETTINGS",
-                                json!({ "mute": !cur }),
+                                args,
                                 ReplyKind::VoiceSettings(Some(reply.clone())),
                             ) {
                                 let _ = reply.send(Err(e.into()));
@@ -1537,6 +1553,16 @@ fn worker(
                 }
             }
 
+            // Only two download at a time, and nothing else would ask for the rest.
+            if want_avatars
+                && lock(&state)
+                    .members
+                    .iter()
+                    .any(|m| m.avatar.is_none() && m.avatar_hash.is_some())
+            {
+                update(&state, &changed, |st| s.queue_avatars(true, st));
+            }
+
             if let Err(e) = s.sync_subscriptions(want_speaking || want_members, want_members) {
                 drop_session = Some((DiscordStatus::Offline, e));
             } else if let Err(e) = s.flush_pending(&state) {
@@ -1633,6 +1659,7 @@ mod tests {
                 self_muted: false,
                 server_muted: false,
                 suppressed: false,
+                deaf: false,
                 speaking: true,
                 is_self: true,
                 avatar_hash: None,
@@ -1662,6 +1689,7 @@ mod tests {
             self_muted: false,
             server_muted: false,
             suppressed: false,
+            deaf: false,
             speaking: true,
             is_self: false,
             avatar_hash: Some("hash".into()),
@@ -1689,6 +1717,7 @@ mod tests {
                 self_muted: false,
                 server_muted: false,
                 suppressed: false,
+                deaf: false,
                 speaking: false,
                 is_self: false,
                 avatar_hash: None,

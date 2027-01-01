@@ -33,6 +33,8 @@ pub struct LiveState {
     pub bar: Option<u8>,
     /// Whether the input is heard right now (speaking indicator).
     pub speaking: Option<bool>,
+    /// A microphone switch whose owner hears nothing either.
+    pub deaf: bool,
     /// Whether it reaches the server or application it controls.
     pub online: Option<bool>,
     /// A picture for the key (album art).
@@ -47,6 +49,7 @@ pub struct Person {
     pub picture: Option<Arc<Picture>>,
     pub speaking: bool,
     pub muted: bool,
+    pub deaf: bool,
 }
 
 /// Never shows a name, so that logs cannot carry one.

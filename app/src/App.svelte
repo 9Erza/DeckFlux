@@ -596,7 +596,7 @@
   }
 
   function setDiscord(patch) {
-    edit((c) => (c.discord = { client_id: "", show_members: false, show_avatars: false, hide_names: false, ...c.discord, ...patch }));
+    edit((c) => (c.discord = { client_id: "", show_members: true, show_avatars: true, hide_names: false, ...c.discord, ...patch }));
   }
 
   let bridge = $state.raw(null);

@@ -1242,8 +1242,9 @@ fn face(slot: &ScreenSlot, language: Option<&str>, lit: &[Control], load: &mut L
         let icon = binding.and_then(|b| b.icon.as_deref()).unwrap_or_default();
         let stock = icon.is_empty() || icon.starts_with("lucide:");
         if matches!(command, DiscordCmd::Mute | DiscordCmd::Deafen) && stock {
-            let headset = *command == DiscordCmd::Deafen;
-            overlay.voice = Some(Voice { headset, off, speaking: live.speaking });
+            let headset = *command == DiscordCmd::Deafen || live.deaf;
+            let speaking = live.speaking.filter(|_| !live.deaf);
+            overlay.voice = Some(Voice { headset, off, speaking });
             overlay.speaking = None;
         }
     }
