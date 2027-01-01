@@ -170,7 +170,7 @@ pub enum Action {
     /// A live tile: what an AI coding tool is doing, and the limits it reports.
     /// Pressing brings its window to the front.
     Agent {
-        /// `fox`, `robot`, `jelly` or `none`; empty picks the tool's own.
+        /// A mascot's name or `none`; empty picks the tool's own.
         #[serde(default)]
         mascot: String,
         /// `usage` shows reset times and tokens instead of a mascot.
@@ -179,6 +179,12 @@ pub enum Action {
         /// Antigravity's model group: empty for Gemini, `3p` for the others.
         #[serde(default)]
         pool: String,
+        /// `used` counts what is spent; empty counts what is left.
+        #[serde(default)]
+        count: String,
+        /// The mascot does not move.
+        #[serde(default)]
+        still: bool,
         tool: String,
     },
     /// Controls OBS Studio through its WebSocket server. `name` is the scene or

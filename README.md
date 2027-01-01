@@ -1,14 +1,20 @@
-# DeckFlux
+# DeckFlux: free software for affordable macro decks
 
-DeckFlux is a free, open-source application for Stream Deck-style macro keypads: you choose what
-each key, knob and screen does, and it runs from the tray. It needs no account, sends no
-telemetry and works offline.
+**An open-source alternative to Stream Deck software, made for the cheaper decks** such as the
+AJAZZ AKP05E or a 15-key deck on Mirabox 293S hardware (FHOU). You choose what each key, knob
+and screen does, and it runs from the tray. No account, no subscription, no telemetry, and it
+works offline.
+
+Got a budget deck and unhappy with its bundled program?
+[Download DeckFlux](https://github.com/9Erza/DeckFlux/releases) (Windows) and check the
+[tested devices](#devices-and-what-has-been-tested). *Po polsku: darmowy program do tańszych
+stream decków (np. AJAZZ i klonów Mirabox), z interfejsem po polsku.*
 
 > [!IMPORTANT]
 > **Alpha.** DeckFlux is young and changes quickly. It runs on Windows, and only a few things have
 > been checked by hand on real hardware (see [what has been tested](#devices-and-what-has-been-tested)).
 
-![The DeckFlux editor with an AJAZZ AKP05E](docs/images/editor-keys-and-knobs.png)
+![The DeckFlux editor showing an AJAZZ AKP05E with keys, a touch strip and four knobs](docs/images/editor-keys-and-knobs.png)
 
 ## What it does
 
@@ -36,6 +42,17 @@ telemetry and works offline.
   and under 1% of one core [on the computer it was measured on](docs/ARCHITECTURE.md#resource-use).
 - **No hardware needed to try it**: an on-screen deck of 6, 15 or 32 keys.
 - **English and Polish** ([adding a language](docs/TRANSLATING.md) needs no code).
+
+## AI tool tiles
+
+Keys that show whether Claude Code, Codex or Antigravity is working, waiting for you or done, and
+how much of your limits is left or used, with 20 animated mascots to choose from. A guide in the
+settings takes you through connecting your own accounts ([details](docs/AI-TOOLS.md)). In the
+current source; not in a published release yet.
+
+![DeckFlux's own mascots](docs/images/mascots.png)
+
+![Choosing a mascot in the editor](docs/images/ai-tile-editor.png)
 
 ## Devices and what has been tested
 

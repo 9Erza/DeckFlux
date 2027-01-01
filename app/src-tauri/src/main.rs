@@ -384,6 +384,43 @@ fn shell_word(path: &str) -> String {
     }
 }
 
+#[derive(serde::Serialize)]
+struct AiTool {
+    id: &'static str,
+    installed: bool,
+    /// Why there are no limits; `None` once they were read.
+    problem: Option<&'static str>,
+    checking: bool,
+}
+
+/// What the setup guide needs to know about each tool.
+#[tauri::command(async)]
+fn ai_status(refresh: bool) -> Vec<AiTool> {
+    if refresh {
+        usage::refresh();
+    }
+    ["claude", "codex", "antigravity"]
+        .into_iter()
+        .map(|id| {
+            let checking = !usage::answered(id);
+            AiTool {
+                id,
+                installed: usage::installed(id),
+                problem: usage::get(id, "").problem,
+                checking,
+            }
+        })
+        .collect()
+}
+
+/// The mascots with a picture of each, for the editor.
+#[tauri::command]
+fn mascots() -> Vec<(&'static str, String)> {
+    mascot::previews()
+        .map(|(name, png)| (name, format!("data:image/png;base64,{}", STANDARD.encode(png))))
+        .collect()
+}
+
 /// Adds or removes DeckFlux's hooks in one tool's own settings.
 #[tauri::command]
 fn ai_hooks(app: State<'_, App>, tool: &str, install: bool) -> Result<(), String> {
@@ -657,6 +694,8 @@ fn main() {
             previews,
             media_sources,
             ai_hooks,
+            ai_status,
+            mascots,
             install_claude_statusline,
             remove_claude_statusline,
             claude_integration,

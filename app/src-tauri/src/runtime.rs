@@ -874,12 +874,20 @@ fn clock_ms(ms: u64) -> String {
 }
 
 /// A tile of an AI tool: its phase, usage limits and a pulse while it waits.
+struct AgentLook<'a> {
+    mascot: &'a str,
+    view: &'a str,
+    pool: &'a str,
+    used: bool,
+    still: bool,
+}
+
 fn agent_face(
     button: &str,
     language: Option<&str>,
     binding: Option<&deckflux_core::Binding>,
     tool: &str,
-    (mascot, view, pool): (&str, &str, &str),
+    AgentLook { mascot, view, pool, used, still }: AgentLook,
 ) -> Face {
     let word = |key: &str| i18n::text(language, &i18n::system_language(), key);
     let state = crate::agents::state(tool);
@@ -891,10 +899,11 @@ fn agent_face(
         Phase::Waiting => "agent.waiting",
         Phase::Done => "agent.done",
     };
-    let pulse = SystemTime::now()
+    let millis = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
-        .map(|d| d.as_millis() / 500 % 2 == 0)
-        .unwrap_or(true);
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let pulse = (millis / 500).is_multiple_of(2);
     let alert = match state.phase {
         Phase::NoData | Phase::Idle => None,
         Phase::Working => Some(tile::ACCENT),
@@ -910,13 +919,13 @@ fn agent_face(
     let shown = match mascot {
         _ if detailed || image.is_some() => None,
         "none" => None,
-        "fox" | "robot" | "jelly" => Some(mascot),
-        _ => match tool {
+        "" => match tool {
             "claude" | "claude_app" => Some("fox"),
             "codex" | "chatgpt" => Some("robot"),
             "antigravity" => Some("jelly"),
             _ => None,
         },
+        name => Some(name),
     };
     let phase = word(phase_key);
     let status = if shown.is_some() { phase } else { format!("{name} · {phase}") };
@@ -928,11 +937,12 @@ fn agent_face(
         .iter()
         .map(|limit| {
             let left = 100u32.saturating_sub(limit.percent) as u8;
-            let mut text = format!("{} {left}%", limit.label);
+            let shown = if used { 100 - left } else { left };
+            let mut text = format!("{} {shown}%", limit.label);
             if let Some(at) = limit.resets_at.filter(|at| *at > now && (detailed || left == 0)) {
                 text = format!("{text} · {}", span(at - now));
             }
-            (text, left)
+            (text, shown, left)
         })
         .collect::<Vec<_>>();
     let note = match usage.tokens {
@@ -944,7 +954,10 @@ fn agent_face(
         agent: Some(tile::AgentOverlay {
             status,
             status_color: alert.unwrap_or([235; 3]),
-            mascot: shown.and_then(|name| crate::mascot::picture(name, state.phase)),
+            mascot: shown.and_then(|name| {
+                let frame = if still { 0 } else { crate::mascot::frame(state.phase, millis) };
+                crate::mascot::picture(name, state.phase, frame)
+            }),
             bars,
             note,
         }),
@@ -987,8 +1000,8 @@ fn face(slot: &ScreenSlot, language: Option<&str>, lit: &[Control], load: &mut L
     if let Some(Action::NowPlaying { source, .. }) = &action {
         return now_playing_face(&slot.button, language, binding, source);
     }
-    if let Some(Action::Agent { tool, mascot, view, pool }) = &action {
-        let look = (mascot.as_str(), view.as_str(), pool.as_str());
+    if let Some(Action::Agent { tool, mascot, view, pool, count, still }) = &action {
+        let look = AgentLook { mascot, view, pool, used: count == "used", still: *still };
         return agent_face(&slot.button, language, binding, tool, look);
     }
     let tile = slot.tile.clone();

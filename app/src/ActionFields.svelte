@@ -79,6 +79,11 @@
     set("modes", action.params.modes.with(index, mode));
   }
 
+  let mascotList = $state.raw([]);
+  $effect(() => {
+    if (action?.id === "agent" && !mascotList.length) invoke("mascots").then((list) => (mascotList = list || []));
+  });
+
   // Media sessions that could be followed by a now-playing key or media dial.
   let mediaSources = $state.raw([]);
   let needsMedia = $derived(
@@ -636,14 +641,34 @@
       <option value="usage">{t("fields.agentViewUsage")}</option>
     </select>
   </label>
+  <label>
+    {t("fields.agentCount")}
+    <select value={action.params?.count ?? ""} onchange={(e) => set("count", e.target.value)}>
+      <option value="">{t("fields.agentCountLeft")}</option>
+      <option value="used">{t("fields.agentCountUsed")}</option>
+    </select>
+  </label>
   {#if action.params?.view !== "usage"}
-    <label>
-      {t("fields.agentMascot")}
-      <select value={action.params?.mascot ?? ""} onchange={(e) => set("mascot", e.target.value)}>
-        {#each ["", "fox", "robot", "jelly", "none"] as mascot (mascot)}
-          <option value={mascot}>{t(`agent.mascot.${mascot || "own"}`)}</option>
-        {/each}
-      </select>
+    <div class="mascots" role="group" aria-label={t("fields.agentMascot")}>
+      {#each [["", null], ...mascotList, ["none", null]] as [name, picture] (name)}
+        <button
+          type="button"
+          class:chosen={(action.params?.mascot ?? "") === name}
+          aria-pressed={(action.params?.mascot ?? "") === name}
+          title={t(`agent.mascot.${name || "own"}`)}
+          onclick={() => set("mascot", name)}
+        >
+          {#if picture}<img src={picture} alt={t(`agent.mascot.${name}`)} />{:else}{t(`agent.mascot.${name || "own"}`)}{/if}
+        </button>
+      {/each}
+    </div>
+    <label class="check">
+      <input
+        type="checkbox"
+        checked={action.params?.still !== true}
+        onchange={(e) => set("still", !e.target.checked)}
+      />
+      {t("fields.agentAnimate")}
     </label>
   {/if}
   {#if action.params?.tool === "antigravity"}
@@ -968,6 +993,26 @@
 {/if}
 
 <style>
+  .mascots {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+    gap: 4px;
+  }
+  .mascots button {
+    min-height: 56px;
+    padding: 2px;
+    font-size: 11px;
+    overflow: hidden;
+    background: #000;
+    color: #fff;
+  }
+  .mascots button.chosen {
+    outline: 2px solid var(--accent, #38bdf8);
+  }
+  .mascots img {
+    width: 52px;
+    height: 52px;
+  }
   input[type="search"] {
     width: 100%;
     box-sizing: border-box;

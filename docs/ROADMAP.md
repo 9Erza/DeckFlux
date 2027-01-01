@@ -9,7 +9,7 @@ Landed on 2027-01-01: the live-state foundation and OBS session (stage 0), dials
 (stage 2), and AI tool tiles with hooks, limits and
 mascots (stage 6, [AI tools](AI-TOOLS.md)). Still open in stage 1: strip widgets across
 several zones and pages of widgets, and the Spotify and Discord dial functions which wait for
-stages 4 and 5. Still open in stage 6: a waiting sound and moving
+stages 4 and 5. Still open in stage 6: a waiting sound. Done since: moving
 mascots.
 
 A stage is done when its acceptance points are checked for real (on the running program, the

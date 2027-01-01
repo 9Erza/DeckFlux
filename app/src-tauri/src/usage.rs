@@ -44,6 +44,35 @@ fn cache() -> &'static Mutex<HashMap<String, Entry>> {
     CACHE.get_or_init(Default::default)
 }
 
+/// Forgets when the tools were asked, so the next look asks again.
+pub fn refresh() {
+    for entry in cache().lock().unwrap_or_else(|e| e.into_inner()).values_mut() {
+        entry.asked = None;
+    }
+}
+
+/// Whether the tool's command line program is installed.
+pub fn installed(tool: &str) -> bool {
+    program(tool).is_some()
+}
+
+fn program(tool: &str) -> Option<PathBuf> {
+    match tool {
+        "antigravity" => {
+            let local = std::env::var_os("LOCALAPPDATA");
+            find("agy", local.map(|p| PathBuf::from(p).join("agy").join("bin")))
+        }
+        "claude" | "codex" => find(tool, None),
+        _ => None,
+    }
+}
+
+/// Whether the last answer is here yet.
+pub fn answered(tool: &str) -> bool {
+    let usage = get(tool, "");
+    !usage.limits.is_empty() || usage.problem.is_some()
+}
+
 /// What is known now; starts a refresh in the background when that is old.
 /// `pool` picks Antigravity's model group: empty for Gemini, `3p` for the others.
 pub fn get(tool: &str, pool: &str) -> Usage {
@@ -159,7 +188,7 @@ fn answer(text: &str, id: u64) -> Option<Value> {
 }
 
 fn codex() -> Usage {
-    let Some(program) = find("codex", None) else { return missing() };
+    let Some(program) = program("codex") else { return missing() };
     let text = run(&program, &["app-server"], CODEX_ASK, |text| {
         answer(text, 2).is_some() && answer(text, 3).is_some()
     });
@@ -207,8 +236,7 @@ fn parse_codex(text: &str, today: &[String]) -> Usage {
 // Antigravity: `agy usage --json`.
 
 fn antigravity(pool: &str) -> Usage {
-    let also = std::env::var_os("LOCALAPPDATA").map(|p| PathBuf::from(p).join("agy").join("bin"));
-    let Some(program) = find("agy", also) else { return missing() };
+    let Some(program) = program("antigravity") else { return missing() };
     let text = run(&program, &["usage", "--json"], "", |_| false);
     parse_antigravity(&text.unwrap_or_default(), pool)
 }
@@ -249,7 +277,7 @@ fn missing() -> Usage {
 // Claude Code: `claude -p /usage` for the limits, its transcripts for tokens.
 
 fn claude() -> Usage {
-    let mut usage = match find("claude", None) {
+    let mut usage = match program("claude") {
         Some(program) => {
             let args = ["-p", "/usage", "--no-session-persistence", "--strict-mcp-config"];
             parse_claude(&run(&program, &args, "", |_| false).unwrap_or_default())
