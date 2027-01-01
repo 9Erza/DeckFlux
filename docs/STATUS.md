@@ -1,6 +1,8 @@
 # Status and next steps
 
-Last updated 2027-01-01. The current release is `v0.2.0-alpha.2`, Windows only.
+Last updated 2027-01-01. The current release is `v0.2.0-alpha.2`, Windows only. `main` is ahead
+of it (see the [changelog](../CHANGELOG.md), "Unreleased"). What to build next is in
+[ROADMAP.md](ROADMAP.md).
 
 To release: set the version in `Cargo.toml`, `tauri.conf.json` and `app/package.json`, write
 `docs/releases/v<version>.md`, then either push the tag `v<version>` or run the release workflow by
@@ -85,8 +87,8 @@ After alpha.2, to check:
 - Check that an OBS password or Home Assistant token entered before moves to
   Credential Manager (entries named `DeckFlux`), and that OBS and Home Assistant still work.
 
-## Ideas for next time
+## Also open
 
-- Twitch, Spotify and Philips Hue actions.
-- Twitch actions need an application registered by the owner.
+- The editor is checked in a browser with a stand-in deck, not by clicking the program's own window.
+- The resource figures were taken before the tile styles; measure again.
 - Measure resource use on a slower computer (see [ARCHITECTURE.md](ARCHITECTURE.md#resource-use)).

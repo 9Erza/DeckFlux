@@ -53,6 +53,7 @@ target/
 .claude/worktrees/
 CLAUDE.local.md
 AGENTS.override.md
+*.local.md
 .aider.chat.history.md
 .aider.input.history
 .aider.tags.cache*/

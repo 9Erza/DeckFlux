@@ -42,6 +42,10 @@ The core imports no Tauri, operating system or HID library.
   The window draws the background; the device loop writes the value, a graph or a ring and the
   warning frame on it (`ab_glyph`, a system font), so it works with the window closed. Only
   screens that changed are sent. While the window is open it shows those very pictures.
+- **A live tile's look is in the key's `style`** (`face`, `font`, `accent`, `text_color`), which the
+  core does not interpret. Faces are drawn in Rust from rounded strokes (`art.rs`), with system
+  fonts and a seven-segment lettering of our own; the window asks for the same drawings as
+  previews (`previews` command), so what it offers is what the deck shows.
 - **Nothing is read unless a screen shows it.** Statistics are cached for as long as they take
   to change. What may take seconds (a command, a web address, the weather, the playing track)
   is asked on its own thread (`feeds.rs`), and a failure is retried within 30 seconds.
@@ -95,6 +99,16 @@ tiles: two clocks and eight readings.
 
 Almost all memory with a window open belongs to WebView2, which is why closing a window destroys
 it. The numbers have not been taken on a slower computer, where the same work costs a larger share.
+
+## Where things are
+
+| To change | Look in |
+|-----------|---------|
+| a new action | `crates/core/src/action.rs`, `crates/platform`, `app/src/actions.js`, `ActionFields.svelte`, `locales/*.json` |
+| what a live tile shows | `app/src-tauri/src/runtime.rs` (`face`), `readings.rs`, `feeds.rs` |
+| how it is drawn | `app/src-tauri/src/tile.rs`, `art.rs`; static icon and label in `app/src/render.js` |
+| the editor | `app/src/App.svelte`, `Inspector.svelte`, `ActionFields.svelte`, `Deck.svelte` |
+| device support | `crates/devices`, `tools/probe` |
 
 ## Running it
 
