@@ -54,7 +54,8 @@ impl MediaSession {
 /// Picks the best media session index using consistent priority for display and controls:
 /// playing current > any playing > paused current > any active session.
 fn choose_session_index(items: &[(String, bool, bool)], current_source: &str) -> Option<usize> {
-    let is_current = |src: &str| !current_source.is_empty() && src.eq_ignore_ascii_case(current_source);
+    let is_current =
+        |src: &str| !current_source.is_empty() && src.eq_ignore_ascii_case(current_source);
     items
         .iter()
         .position(|(src, playing, _)| *playing && is_current(src))
@@ -452,10 +453,8 @@ mod imp {
                 sessions.push(found);
             }
             let current = self.current_source();
-            let meta: Vec<(String, bool, bool)> = sessions
-                .iter()
-                .map(|s| (s.source.clone(), s.playing, s.has_session()))
-                .collect();
+            let meta: Vec<(String, bool, bool)> =
+                sessions.iter().map(|s| (s.source.clone(), s.playing, s.has_session())).collect();
             let chosen = super::choose_session_index(&meta, &current)
                 .and_then(|idx| sessions.get(idx))
                 .cloned();
@@ -521,9 +520,8 @@ mod imp {
         fn run(&self, command: MediaCommand, state: &Mutex<MediaState>) -> Result<(), String> {
             match command {
                 MediaCommand::Toggle { source } => {
-                    let session = self
-                        .session_for(&source)
-                        .ok_or_else(|| "error.notPlaying".to_string())?;
+                    let session =
+                        self.session_for(&source).ok_or_else(|| "error.notPlaying".to_string())?;
                     let ok = session
                         .TryTogglePlayPauseAsync()
                         .map_err(media_error)?
@@ -532,9 +530,8 @@ mod imp {
                     if ok { Ok(()) } else { Err("error.mediaUnavailable".into()) }
                 }
                 MediaCommand::Next { source } => {
-                    let session = self
-                        .session_for(&source)
-                        .ok_or_else(|| "error.notPlaying".to_string())?;
+                    let session =
+                        self.session_for(&source).ok_or_else(|| "error.notPlaying".to_string())?;
                     let ok = session
                         .TrySkipNextAsync()
                         .map_err(media_error)?
@@ -543,9 +540,8 @@ mod imp {
                     if ok { Ok(()) } else { Err("error.mediaUnavailable".into()) }
                 }
                 MediaCommand::Previous { source } => {
-                    let session = self
-                        .session_for(&source)
-                        .ok_or_else(|| "error.notPlaying".to_string())?;
+                    let session =
+                        self.session_for(&source).ok_or_else(|| "error.notPlaying".to_string())?;
                     let ok = session
                         .TrySkipPreviousAsync()
                         .map_err(media_error)?
@@ -871,16 +867,11 @@ mod tests {
 
     #[test]
     fn prefers_current_session_consistently_when_paused() {
-        let sessions = vec![
-            ("chrome.exe".into(), false, true),
-            ("spotify.exe".into(), false, true),
-        ];
+        let sessions =
+            vec![("chrome.exe".into(), false, true), ("spotify.exe".into(), false, true)];
         assert_eq!(choose_session_index(&sessions, "spotify.exe"), Some(1));
         assert_eq!(choose_session_index(&sessions, ""), Some(0));
-        let playing = vec![
-            ("chrome.exe".into(), false, true),
-            ("spotify.exe".into(), true, true),
-        ];
+        let playing = vec![("chrome.exe".into(), false, true), ("spotify.exe".into(), true, true)];
         assert_eq!(choose_session_index(&playing, "chrome.exe"), Some(1));
     }
 }

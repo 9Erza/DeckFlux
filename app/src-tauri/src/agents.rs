@@ -184,10 +184,11 @@ fn serve(
                 if active.load(Ordering::Relaxed) < 8 {
                     active.fetch_add(1, Ordering::Relaxed);
                     let active = active.clone();
-                    let _ = thread::Builder::new().name("deckflux-agent-req".into()).spawn(move || {
-                        let _ = handle(stream, &token);
-                        active.fetch_sub(1, Ordering::Relaxed);
-                    });
+                    let _ =
+                        thread::Builder::new().name("deckflux-agent-req".into()).spawn(move || {
+                            let _ = handle(stream, &token);
+                            active.fetch_sub(1, Ordering::Relaxed);
+                        });
                 } else {
                     respond(stream, 503);
                 }
@@ -670,7 +671,7 @@ pub fn remove_claude_statusline(path: &Path, backup: &Path) -> Result<(), String
     Ok(())
 }
 
-/// Whether our hooks and status line are present in Claude Code's settings.
+#[cfg(test)]
 pub fn claude_state(path: &Path) -> ClaudeState {
     claude_state_for(path, 0, "")
 }
@@ -683,9 +684,9 @@ pub fn claude_state_for(path: &Path, port: u16, token: &str) -> ClaudeState {
     let (hooks, stale_hooks) = hook_status(&settings, "claude", port, token);
     let line_cmd =
         settings.get("statusLine").and_then(|line| line.get("command")).and_then(Value::as_str);
-    let statusline = line_cmd.is_some_and(|c| command_matches(c, "statusline", "claude", port, token));
-    let stale_line =
-        !statusline && line_cmd.is_some_and(|c| is_ours(c, "statusline", "claude"));
+    let statusline =
+        line_cmd.is_some_and(|c| command_matches(c, "statusline", "claude", port, token));
+    let stale_line = !statusline && line_cmd.is_some_and(|c| is_ours(c, "statusline", "claude"));
     ClaudeState {
         hooks,
         statusline,
@@ -712,6 +713,7 @@ fn hook_status(settings: &Value, tool: &str, port: u16, token: &str) -> (bool, b
     (current, stale)
 }
 
+#[cfg(test)]
 fn has_hooks(settings: &Value, tool: &str) -> bool {
     hook_status(settings, tool, 0, "").0
 }
@@ -734,10 +736,9 @@ pub fn other_state_for(state: &mut ClaudeState, port: u16, token: &str) {
         .collect();
     state.antigravity =
         ag_cmds.iter().any(|c| command_matches(c, "hook", "antigravity", port, token));
-    let ag_stale =
-        !state.antigravity && ag_cmds.iter().any(|c| is_ours(c, "hook", "antigravity"));
-    let (opencode, opencode_stale) = opencode_plugin_path()
-        .map_or((false, false), |p| is_our_plugin_current(&p, port, token));
+    let ag_stale = !state.antigravity && ag_cmds.iter().any(|c| is_ours(c, "hook", "antigravity"));
+    let (opencode, opencode_stale) =
+        opencode_plugin_path().map_or((false, false), |p| is_our_plugin_current(&p, port, token));
     state.opencode = opencode;
     state.stale |= codex_stale || ag_stale || opencode_stale;
 }

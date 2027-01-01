@@ -378,8 +378,8 @@ fn icon_for_cached(path: &str) -> Option<Arc<Picture>> {
 fn cached_monitor_brightness() -> Option<u8> {
     let (cached, refresh) = {
         let mut s = lock(state());
-        let due =
-            !s.monitor_busy && s.monitor_asked.is_none_or(|at| at.elapsed() >= Duration::from_secs(10));
+        let due = !s.monitor_busy
+            && s.monitor_asked.is_none_or(|at| at.elapsed() >= Duration::from_secs(10));
         if due {
             s.monitor_busy = true;
             s.monitor_asked = Some(Instant::now());

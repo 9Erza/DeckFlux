@@ -99,10 +99,7 @@ mod tests {
             let mut map = feeds.0.lock().unwrap();
             let old = Instant::now().checked_sub(Duration::from_secs(7200));
             for i in 0..70 {
-                map.insert(
-                    format!("k{i}"),
-                    Entry { reading: None, next: old, busy: false },
-                );
+                map.insert(format!("k{i}"), Entry { reading: None, next: old, busy: false });
             }
         }
         let _ = feeds.get("fresh".into(), Duration::from_secs(60), || {

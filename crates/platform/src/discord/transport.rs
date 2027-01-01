@@ -196,7 +196,10 @@ mod platform {
         let exe = String::from_utf16_lossy(&buf[..len as usize]);
         let name = Path::new(&exe).file_name().and_then(|s| s.to_str()).unwrap_or("");
         if !super::is_discord_exe_name(name) {
-            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "pipe peer is not Discord"));
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "pipe peer is not Discord",
+            ));
         }
         Ok(())
     }
@@ -308,8 +311,7 @@ mod platform {
                 for index in 0..10 {
                     let path = dir.join(format!("discord-ipc-{index}"));
                     let Ok(meta) = std::fs::symlink_metadata(&path) else { continue };
-                    if meta.file_type().is_symlink()
-                        || own_uid.is_some_and(|uid| meta.uid() != uid)
+                    if meta.file_type().is_symlink() || own_uid.is_some_and(|uid| meta.uid() != uid)
                     {
                         continue;
                     }
@@ -468,9 +470,7 @@ mod tests {
             Win32::{
                 Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
                 Storage::FileSystem::PIPE_ACCESS_DUPLEX,
-                System::Pipes::{
-                    CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_WAIT,
-                },
+                System::Pipes::{CreateNamedPipeW, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_WAIT},
             },
             core::PCWSTR,
         };

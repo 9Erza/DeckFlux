@@ -269,8 +269,9 @@ impl Live {
         }
         if let Some(worker) = &inner.discord {
             let members = merged.discord_members && inner.discord_settings.show_members;
-            let avatars =
-                members && inner.discord_settings.show_avatars && !inner.discord_settings.hide_names;
+            let avatars = members
+                && inner.discord_settings.show_avatars
+                && !inner.discord_settings.hide_names;
             worker.set_wants(merged.discord_speaking, members, avatars);
         }
         crate::media::set_wanted(merged.media, self.changed.clone());

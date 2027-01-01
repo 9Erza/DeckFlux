@@ -132,11 +132,8 @@ impl Deck for ScreenDeck {
     async fn flush(&mut self) -> Result<(), DeviceError> {
         let images = std::mem::take(&mut self.dirty);
         if !images.is_empty() {
-            let view = View {
-                keys: self.descriptor.keys,
-                columns: self.descriptor.key_columns,
-                images,
-            };
+            let view =
+                View { keys: self.descriptor.keys, columns: self.descriptor.key_columns, images };
             let _ = self.handle.emit_to(LABEL, "panel-changed", view);
         }
         Ok(())

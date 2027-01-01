@@ -620,15 +620,14 @@ fn collect_wanted(action: &Action, primary: bool, visible: bool, wanted: &mut Wa
     match action {
         Action::Obs { command, speak, .. } => {
             wanted.obs = true;
-            wanted.obs_meters |= primary
-                && visible
-                && (*command == Obs::Level || (*command == Obs::Mute && *speak));
+            wanted.obs_meters |=
+                primary && visible && (*command == Obs::Level || (*command == Obs::Mute && *speak));
         }
         Action::Discord { command, speak, .. } => {
             wanted.discord = true;
             if primary && visible {
-                wanted.discord_speaking |= *command == DiscordCmd::Member
-                    || (*speak && *command == DiscordCmd::Mute);
+                wanted.discord_speaking |=
+                    *command == DiscordCmd::Member || (*speak && *command == DiscordCmd::Mute);
                 wanted.discord_members |=
                     matches!(command, DiscordCmd::Member | DiscordCmd::Status);
             }

@@ -90,11 +90,7 @@ pub fn get(tool: &str, pool: &str) -> Usage {
     status_with(tool, pool, fetch_tool).0
 }
 
-fn status_with(
-    tool: &str,
-    pool: &str,
-    fetcher: fn(&str, &str) -> Usage,
-) -> (Usage, bool) {
+fn status_with(tool: &str, pool: &str, fetcher: fn(&str, &str) -> Usage) -> (Usage, bool) {
     if !matches!(tool, "claude" | "codex" | "antigravity" | "opencode") {
         return (Usage::default(), false);
     }

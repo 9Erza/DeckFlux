@@ -448,7 +448,8 @@ fn worker(
             #[cfg(not(windows))]
             set_disconnected(&state, &changed, Some("error.obsUnsupported"));
             #[cfg(windows)]
-            let wait = probe.saturating_duration_since(Instant::now()).min(Duration::from_millis(200));
+            let wait =
+                probe.saturating_duration_since(Instant::now()).min(Duration::from_millis(200));
             #[cfg(not(windows))]
             let wait = Duration::from_millis(200);
             if let Ok((at, request)) = rx.recv_timeout(wait)

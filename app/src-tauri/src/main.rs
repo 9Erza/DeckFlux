@@ -432,12 +432,7 @@ fn ai_status(refresh: bool) -> Vec<AiTool> {
         .into_iter()
         .map(|id| {
             let (usage, checking) = usage::status(id);
-            AiTool {
-                id,
-                installed: usage::installed(id),
-                problem: usage.problem,
-                checking,
-            }
+            AiTool { id, installed: usage::installed(id), problem: usage.problem, checking }
         })
         .collect()
 }
@@ -920,10 +915,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!(
             "deckflux-main-{tag}-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
         ));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("config.json");
@@ -954,8 +946,7 @@ mod tests {
             deck_errors: BTreeMap::new(),
             first_run: false,
         };
-        let mut next = Config::default();
-        next.brightness = 90;
+        let next = Config { brightness: 90, ..Default::default() };
         assert!(shared.save_with(&next, shared.engine.config(), &vault).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), r#"{"version":99}"#);
         assert_eq!(vault.read("obs-password").as_deref(), Some("keep"));
@@ -980,20 +971,21 @@ mod tests {
             deck_errors: BTreeMap::new(),
             first_run: false,
         };
-        let mut next = Config::default();
-        next.brightness = 42;
+        let next = Config { brightness: 42, ..Default::default() };
         shared.save_with(&next, shared.engine.config(), &vault).unwrap();
         let backups: Vec<_> = std::fs::read_dir(dir.join("backups")).unwrap().collect();
         assert_eq!(backups.len(), 1);
 
         // Saving to a directory fails and leaves engine & vault consistent.
         let blocked = Shared { path: dir.clone(), ..shared };
-        let mut with_obs = Config::default();
-        with_obs.obs = Some(deckflux_core::ObsServer {
-            mode: deckflux_core::ObsMode::Websocket,
-            port: 4455,
-            password: "secret".into(),
-        });
+        let with_obs = Config {
+            obs: Some(deckflux_core::ObsServer {
+                mode: deckflux_core::ObsMode::Websocket,
+                port: 4455,
+                password: "secret".into(),
+            }),
+            ..Default::default()
+        };
         assert!(blocked.save_with(&with_obs, blocked.engine.config(), &vault).is_err());
         assert_eq!(vault.read("obs-password"), None);
         assert_eq!(blocked.engine.config().brightness, 60);
