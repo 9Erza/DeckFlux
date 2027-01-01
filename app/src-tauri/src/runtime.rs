@@ -605,7 +605,7 @@ fn wanted(engine: &Engine, knobs: u8) -> Wanted {
                     wanted.discord = true;
                     if primary && visible {
                         wanted.discord_speaking |=
-                            speak && matches!(command, DiscordCmd::Mute | DiscordCmd::Member);
+                            command == DiscordCmd::Member || (speak && command == DiscordCmd::Mute);
                         wanted.discord_members |=
                             matches!(command, DiscordCmd::Member | DiscordCmd::Status);
                     }
@@ -1226,7 +1226,8 @@ fn face(slot: &ScreenSlot, language: Option<&str>, lit: &[Control], load: &mut L
             overlay.speaking = None;
         }
     }
-    let image = image.filter(|_| overlay.voice.is_none());
+    overlay.people = live.as_ref().and_then(|l| l.people.clone());
+    let image = image.filter(|_| overlay.voice.is_none() && overlay.people.is_none());
     // A message such as "set up Discord" is unreadable across the key's own icon and label.
     let image = image.filter(|_| live.as_ref().is_none_or(|l| l.note.is_none()));
     Face {

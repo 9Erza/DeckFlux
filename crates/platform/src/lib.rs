@@ -43,7 +43,7 @@ pub use sensors::{battery, cpu_temperature, disk_free, disk_used, memory, uptime
 mod sound;
 pub use dial::{DialReading, view as dial_view};
 pub use home::home_assistant;
-pub use live::{LiveState, Picture, Tone, Wanted, live};
+pub use live::{LiveState, Person, Picture, Tone, Wanted, live};
 pub use media::{MediaCommand, MediaSession, MediaSource, MediaState};
 pub use sound::sound_devices;
 

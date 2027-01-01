@@ -29,7 +29,7 @@ use serde_json::{Value, json};
 
 use crate::{
     dial::DialReading,
-    live::{LiveState, Picture, Tone},
+    live::{LiveState, Person, Picture, Tone},
 };
 
 pub use oauth::{OAuthError, TokenBundle, TokenStore};
@@ -232,7 +232,6 @@ pub fn live_state(
     state: &DiscordState,
     command: DiscordCmd,
     speak: bool,
-    slot: usize,
     hide_names: bool,
 ) -> LiveState {
     match state.status {
@@ -315,21 +314,18 @@ pub fn live_state(
         DiscordCmd::Member => {
             if !state.in_channel {
                 live.note = Some("tile.discordIdle");
-                return live;
-            }
-            let Some((idx, member)) = state.member_by_slot(slot) else {
+            } else if state.members.is_empty() {
+                // Discord always lists at least the user, unless the list is switched off here.
                 live.note = Some("tile.discordEmpty");
-                return live;
-            };
-            live.on = Some(member.muted || member.self_muted || member.server_muted);
-            live.text = Some(member.display_name(idx, hide_names));
-            if speak {
-                live.speaking = Some(member.speaking && !member.silenced());
+            } else {
+                let people = state.members.iter().enumerate().map(|(i, m)| Person {
+                    name: m.display_name(i, hide_names),
+                    picture: (!hide_names).then(|| m.avatar.clone()).flatten(),
+                    speaking: m.speaking && !m.silenced(),
+                    muted: m.silenced(),
+                });
+                live.people = Some(Arc::new(people.collect()));
             }
-            if !hide_names {
-                live.picture = member.avatar.clone();
-            }
-            live.bar = Some(member.volume.min(200) / 2);
         }
     }
     live
@@ -1372,7 +1368,7 @@ fn worker(
                 continue;
             }
             match req {
-                Request::Action { command, slot, reply } => {
+                Request::Action { command, reply, .. } => {
                     let Some(s) = session.as_mut() else {
                         let _ = reply.send(Err("error.discordOffline".into()));
                         continue;
@@ -1407,39 +1403,7 @@ fn worker(
                             }
                         }
                         DiscordCmd::Member => {
-                            let snap = lock(&state).clone();
-                            let Some(uid) = s.resolve_target(&snap, slot) else {
-                                let _ = reply.send(Err("error.discordEmpty".into()));
-                                continue;
-                            };
-                            // Self-guard: never send SET_USER_VOICE_SETTINGS on own user_id (4010).
-                            if uid == s.own_id {
-                                let Some(cur) = snap.mute else {
-                                    let _ = reply.send(Err("error.discordNoData".into()));
-                                    continue;
-                                };
-                                if let Err(e) = s.send_cmd(
-                                    "SET_VOICE_SETTINGS",
-                                    json!({ "mute": !cur }),
-                                    ReplyKind::VoiceSettings(Some(reply.clone())),
-                                ) {
-                                    let _ = reply.send(Err(e.into()));
-                                    session = None;
-                                }
-                            } else {
-                                let cur = snap
-                                    .members
-                                    .iter()
-                                    .find(|m| m.user_id == uid)
-                                    .map(|m| m.muted)
-                                    .unwrap_or(false);
-                                s.pending_users.entry(uid.clone()).or_default().target_mute =
-                                    Some(!cur);
-                                update(&state, &changed, |st| {
-                                    st.locked_user_id = Some(uid);
-                                });
-                                let _ = reply.send(Ok(()));
-                            }
+                            let _ = reply.send(Ok(()));
                         }
                         DiscordCmd::Status => {
                             let _ = reply.send(Ok(()));
@@ -1630,32 +1594,26 @@ mod tests {
     #[test]
     fn distinct_live_states_for_every_status() {
         let mut s = DiscordState::default();
-        assert_eq!(
-            live_state(&s, DiscordCmd::Mute, false, 0, true).note,
-            Some("tile.discordSetup")
-        );
+        assert_eq!(live_state(&s, DiscordCmd::Mute, false, true).note, Some("tile.discordSetup"));
 
         s.status = DiscordStatus::NeedsAuth;
-        assert_eq!(live_state(&s, DiscordCmd::Mute, false, 0, true).note, Some("tile.discordAuth"));
+        assert_eq!(live_state(&s, DiscordCmd::Mute, false, true).note, Some("tile.discordAuth"));
 
         s.status = DiscordStatus::Offline;
-        assert_eq!(live_state(&s, DiscordCmd::Mute, false, 0, true).note, Some("tile.discordOff"));
+        assert_eq!(live_state(&s, DiscordCmd::Mute, false, true).note, Some("tile.discordOff"));
 
         s.status = DiscordStatus::Ready;
-        assert_eq!(
-            live_state(&s, DiscordCmd::Mute, false, 0, true).note,
-            Some("tile.discordNoData")
-        );
+        assert_eq!(live_state(&s, DiscordCmd::Mute, false, true).note, Some("tile.discordNoData"));
 
         s.mute = Some(true);
         s.speaking = true;
         s.in_channel = true;
-        let muted = live_state(&s, DiscordCmd::Mute, true, 0, true);
+        let muted = live_state(&s, DiscordCmd::Mute, true, true);
         assert_eq!(muted.on, Some(true));
         assert_eq!(muted.speaking, Some(false));
 
         s.mute = Some(false);
-        let talking = live_state(&s, DiscordCmd::Mute, true, 0, true);
+        let talking = live_state(&s, DiscordCmd::Mute, true, true);
         assert_eq!(talking.on, Some(false));
         assert_eq!(talking.speaking, Some(true));
     }

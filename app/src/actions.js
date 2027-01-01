@@ -256,9 +256,7 @@ export function summary(action, profiles = {}) {
     case "obs":
       return p.name ? `OBS: ${p.name}` : `OBS: ${commandTitle("obs", p.command)}`;
     case "discord":
-      return p.command === "member"
-        ? `Discord: #${(p.slot ?? 0) + 1}`
-        : `Discord: ${commandTitle("discord", p.command)}`;
+      return `Discord: ${commandTitle("discord", p.command)}`;
     case "microphone":
       return t("summary.mic", { command: commandTitle("microphone", p.command) });
     case "app_volume":

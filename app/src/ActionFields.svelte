@@ -488,23 +488,13 @@
       {/each}
     </select>
   </label>
-  {#if command === "mute" || command === "member"}
+  {#if command === "mute"}
     <label class="check">
       <input type="checkbox" checked={!!action.params.speak} onchange={(e) => set("speak", e.target.checked)} />
       {t("fields.discordSpeak")}
     </label>
   {/if}
   {#if command === "member"}
-    <label>
-      {t("fields.discordSlot")}
-      <input
-        type="number"
-        min="1"
-        max="16"
-        value={(action.params.slot ?? 0) + 1}
-        onchange={(e) => set("slot", whole(e, 1, 16) - 1)}
-      />
-    </label>
     <p>{t("fields.discordMemberHint")}</p>
   {/if}
   <p>{t("fields.discordHint")}</p>
