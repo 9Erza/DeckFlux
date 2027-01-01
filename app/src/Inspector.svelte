@@ -63,7 +63,9 @@
 
   function restyle(patch) {
     const next = { ...style, ...patch };
-    for (const [name, value] of Object.entries(next)) if (!value) delete next[name];
+    for (const [name, value] of Object.entries(next)) {
+      if (value === "" || value === null || value === undefined) delete next[name];
+    }
     onupdate({ style: Object.keys(next).length ? next : undefined });
   }
 
@@ -74,6 +76,7 @@
     timer: ["", "ring", "bar"],
     weather: ["", "text"],
     monitor: ["number", "graph", "ring", "bar", "needle"],
+    now_playing: ["", "art", "text", "ring"],
   };
   const TYPEFACES = ["", "heavy", "mono", "serif", "segment"];
   const ACCENTS = [undefined, "#22c55e", "#f59e0b", "#f97316", "#ef4444", "#ec4899", "#a855f7", "#ffffff"];
@@ -82,7 +85,13 @@
   let shape = $derived(kind === "monitor" ? (binding.action.params.gauge ?? "number") : (style.face ?? ""));
   // Only some shapes have something to colour.
   let tinted = $derived(
-    { clock: ["stack", "analog", "ring"], date: ["", "big"], timer: ["ring", "bar"], monitor: ["graph", "ring", "bar", "needle"] }[kind]?.includes(shape),
+    {
+      clock: ["stack", "analog", "ring"],
+      date: ["", "big"],
+      timer: ["ring", "bar"],
+      monitor: ["graph", "ring", "bar", "needle"],
+      now_playing: ["", "art", "text", "ring"],
+    }[kind]?.includes(shape),
   );
   let previews = $state.raw([]);
   $effect(() => {
@@ -308,6 +317,32 @@
       </div>
     {/if}
     {#if shape !== "analog"}{@render typefaces()}{/if}
+    {#if kind === "now_playing"}
+      <details class="media-options">
+        <summary>{t("inspector.nowPlayingOptions")}</summary>
+        <label class="check">
+          <input type="checkbox" checked={style.show_program === true} onchange={(e) => restyle({ show_program: e.target.checked })} />
+          {t("fields.nowPlayingShowProgram")}
+        </label>
+        <label class="check">
+          <input type="checkbox" checked={style.show_artist !== false} onchange={(e) => restyle({ show_artist: e.target.checked })} />
+          {t("fields.nowPlayingShowArtist")}
+        </label>
+        <label>
+          {t("fields.nowPlayingTime")}
+          <select value={style.time ?? "left"} onchange={(e) => restyle({ time: e.target.value })}>
+            <option value="left">{t("fields.nowPlayingTimeLeft")}</option>
+            <option value="position">{t("fields.nowPlayingPosition")}</option>
+            <option value="both">{t("fields.nowPlayingBoth")}</option>
+            <option value="none">{t("fields.nowPlayingNoTime")}</option>
+          </select>
+        </label>
+        <label class="check">
+          <input type="checkbox" checked={style.scroll === true} onchange={(e) => restyle({ scroll: e.target.checked })} />
+          {t("fields.nowPlayingScroll")}
+        </label>
+      </details>
+    {/if}
     {#if tinted}
       <span class="caption">{t("inspector.accent")}</span>
       <div class="swatches" role="group" aria-label={t("inspector.accent")}>

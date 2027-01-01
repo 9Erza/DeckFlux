@@ -94,11 +94,20 @@ Checked by tests and on this computer, not yet by hand on the decks:
 - No OBS level meter subscription is active while no OBS meter/speaking key is visible; the CPU and
   memory figures with live keys still need measuring after this change.
 
+Now playing, checked on 2027-01-01 against the owner's paused Spotify through Windows media
+sessions: program name "Spotify" and its 128 px icon, title, artist, position and length (101963 of
+216140 ms), 160 px album art, and seeking one dial step forward and back while paused (position
+restored). The new formats (album art, text, ring with time, artist and time line, program icon)
+were generated as PNG samples at 120x120 and 176x112 and looked at; tests cover the drawn title,
+progress and scrolling. Not yet checked by hand or live: play/pause and next/previous presses (the
+owner's Spotify was paused and was not started), a browser video with a timeline or without one,
+a session without a timeline, two programs playing with a chosen source, the four-tick scrolling
+on a physical deck, and the editor screen for the new style options.
+
 OBS setup still needed from the owner: enable the WebSocket server in OBS and enter its password in
-DeckFlux settings. Discord still needs an application created in the Discord Developer Portal (and
-the `rpc`/voice scopes verified with a spike) before its integration can be built. Spotify Web API
-needs each user's own client ID (Premium, development mode); now playing without an account works
-through Windows media sessions.
+DeckFlux settings. Spotify Web API (optional) needs each user's own client ID. Discord still needs
+an application created in the Discord Developer Portal (and the `rpc`/voice scopes verified with a
+spike) before its integration can be built.
 
 ## Known limits
 
@@ -112,6 +121,10 @@ through Windows media sessions.
   with such a key on a deck has not been measured yet.
 - Dials are displayed on the strip zones of the deck that has four knobs; the strip-wide widgets
   (now playing bar, VU meter, status) are not built yet.
+- Now playing follows any session Windows publishes; choosing a followed session by its source id
+  is supported in the action and editor, and seeking/skipping dials use the player Windows shows.
+- Media player artwork and program icons are shown only where the player publishes them or the
+  program has a window with an icon.
 
 ## Also check
 

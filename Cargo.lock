@@ -980,6 +980,7 @@ dependencies = [
  "com-policy-config",
  "deckflux-core",
  "enigo",
+ "image",
  "open",
  "rodio",
  "semver",

@@ -72,11 +72,18 @@ pub fn turn(dial: &str, mode: &DialMode, steps: i32) -> Result<(), ExecuteError>
             adjust_program(&selected, delta)
         }
         DialFunction::MicGain => adjust_input(delta),
-        DialFunction::Seek => {
-            media::command(MediaCommand::SeekBy(i64::from(amount) * 1000)).map_err(|e| e.into())
-        }
+        DialFunction::Seek => media::command(MediaCommand::SeekBy {
+            source: String::new(),
+            delta_ms: i64::from(amount) * 1000,
+        })
+        .map_err(|e| e.into()),
         DialFunction::Track => {
-            let command = if steps < 0 { MediaCommand::Previous } else { MediaCommand::Next };
+            let source = String::new();
+            let command = if steps < 0 {
+                MediaCommand::Previous { source }
+            } else {
+                MediaCommand::Next { source }
+            };
             media::command(command).map_err(|e| e.into())
         }
         DialFunction::ObsVolume { input } => {

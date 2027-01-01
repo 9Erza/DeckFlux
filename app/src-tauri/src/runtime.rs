@@ -250,6 +250,8 @@ async fn serve(
     // The live state revision and time of the last redraw, to cap the redraw rate.
     let mut last_live = 0;
     let mut last_redraw = Instant::now();
+    // Whether a now-playing key or dial is visible, to move its time on.
+    let mut media_visible = false;
     // What each screen shows, so only changes are sent.
     let mut shown: BTreeMap<Control, Face> = BTreeMap::new();
     loop {
@@ -305,15 +307,18 @@ async fn serve(
         let live_rev = live.revision();
         // The fast path for meters and speaking rings, capped at ten redraws a second.
         let live_due = live_rev != last_live && last_redraw.elapsed() >= Duration::from_millis(100);
+        let media_due = media_visible && last_redraw.elapsed() >= Duration::from_millis(250);
         let redraw = {
             let mut shared = app.lock();
             let dirty = shared.revision != std::mem::replace(&mut seen, shared.revision);
             shared.failed.retain(|_, until| *until > Instant::now());
             let failed = shared.failed.clone();
-            (!dark && (due || dirty || live_due)).then(|| {
+            (!dark && (due || dirty || live_due || media_due)).then(|| {
                 shared.engine.on_deck(d.id, |engine| {
                     live.set_obs(engine.config().obs.clone().unwrap_or_default());
-                    live.want(d.id, wanted(engine));
+                    let ask_wanted = wanted(engine);
+                    media_visible = ask_wanted.media;
+                    live.want(d.id, ask_wanted);
                     let keys = (0..d.keys).map(|i| (Screen::Key(i), d.key_image, Control::Key(i)));
                     let strip = d.strip_image.into_iter().flat_map(|size| {
                         (0..d.knobs).map(move |i| (Screen::Strip(i), size, Control::StripTap(i)))
@@ -360,10 +365,7 @@ async fn serve(
             }
             let any = !screens.is_empty();
             for (control, screen, (width, height), face) in screens {
-                let from_picture = face.picture.as_ref().and_then(|p| {
-                    image::RgbaImage::from_raw(p.width, p.height, p.rgba.clone())
-                        .map(DynamicImage::ImageRgba8)
-                });
+                let from_picture = face.picture.as_ref().map(|p| fit_picture(p, width, height));
                 let mut picture = from_picture
                     .or_else(|| face.image.as_deref().and_then(decode_data_url))
                     .unwrap_or_else(|| DynamicImage::new_rgb8(width, height));
@@ -474,7 +476,7 @@ fn wanted(engine: &Engine) -> Wanted {
                     }
                 }
             }
-            Action::NowPlaying => wanted.media = true,
+            Action::NowPlaying { .. } => wanted.media = true,
             _ => {}
         }
     };
@@ -562,12 +564,150 @@ fn dial_face(engine: &Engine, control: Control, dial: &DialView) -> Face {
     }
 }
 
+/// Cuts and scales a picture to cover a screen.
+fn fit_picture(picture: &deckflux_platform::Picture, width: u32, height: u32) -> DynamicImage {
+    let Some(source) =
+        image::RgbaImage::from_raw(picture.width, picture.height, picture.rgba.clone())
+    else {
+        return DynamicImage::new_rgb8(width, height);
+    };
+    if width == 0 || height == 0 {
+        return DynamicImage::new_rgb8(width, height);
+    }
+    let scale = (width as f32 / source.width().max(1) as f32)
+        .max(height as f32 / source.height().max(1) as f32);
+    let resized_w = ((source.width() as f32 * scale).ceil() as u32).max(width);
+    let resized_h = ((source.height() as f32 * scale).ceil() as u32).max(height);
+    let resized = image::imageops::resize(
+        &source,
+        resized_w,
+        resized_h,
+        image::imageops::FilterType::Triangle,
+    );
+    let x = (resized_w - width) / 2;
+    let y = (resized_h - height) / 2;
+    DynamicImage::ImageRgba8(image::imageops::crop_imm(&resized, x, y, width, height).to_image())
+}
+
+/// A now-playing screen: album art when chosen, title, artist, time and progress.
+fn now_playing_face(
+    engine: &Engine,
+    control: Control,
+    binding: Option<&deckflux_core::Binding>,
+    source: &str,
+) -> Face {
+    let language = engine.config().language.as_deref();
+    let word = |key: &str| i18n::text(language, &i18n::system_language(), key);
+    let media = deckflux_platform::media_state();
+    let chosen = media.pick(source);
+    let style = binding.and_then(|b| b.style.as_ref());
+    let part = |name: &str| style.and_then(|s| s[name].as_str()).unwrap_or_default();
+    let flag =
+        |name: &str, fallback: bool| style.and_then(|s| s[name].as_bool()).unwrap_or(fallback);
+    let face = tile::MediaFace::named(part("face"));
+    let show_program = flag("show_program", false);
+    let show_artist = flag("show_artist", true);
+    let show_time = part("time") != "none";
+    let scroll = flag("scroll", false);
+    let (live, title, artist, program, icon, playing, art, time, progress) = match chosen {
+        Some(session) if session.has_session() => {
+            let position = session.position_now();
+            let has_timeline = session.has_timeline();
+            let time = if show_time && has_timeline {
+                match part("time") {
+                    "position" => clock_ms(position),
+                    "both" => format!("{} / {}", clock_ms(position), clock_ms(session.duration_ms)),
+                    _ => format!("-{}", clock_ms(session.duration_ms.saturating_sub(position))),
+                }
+            } else {
+                String::new()
+            };
+            let progress = has_timeline
+                .then(|| ((position * 100) / session.duration_ms.max(1)).min(100) as u8);
+            (
+                true,
+                session.display_title(),
+                if show_artist { session.artist.clone() } else { String::new() },
+                if show_program { session.program_name.clone() } else { String::new() },
+                if show_program { session.icon.clone() } else { None },
+                session.playing,
+                session.art.clone(),
+                time,
+                progress,
+            )
+        }
+        _ => (
+            false,
+            word("tile.nowPlayingNone"),
+            String::new(),
+            if show_program && !source.is_empty() {
+                deckflux_platform::media_source_name(source)
+            } else {
+                String::new()
+            },
+            None,
+            false,
+            None,
+            String::new(),
+            None,
+        ),
+    };
+    let use_art = matches!(face, tile::MediaFace::Auto | tile::MediaFace::Art) && art.is_some();
+    let tick = if scroll {
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64 / 250)
+            .unwrap_or(0)
+    } else {
+        0
+    };
+    let media_overlay = tile::MediaOverlay {
+        title,
+        artist,
+        program,
+        program_icon: icon,
+        playing,
+        time,
+        progress,
+        face,
+        show_program,
+        scroll,
+        tick,
+        art: use_art,
+        live,
+    };
+    let overlay = Overlay {
+        media: Some(media_overlay),
+        typeface: Typeface::named(Some(part("font"))),
+        accent: Some(part("accent")).filter(|a| !a.is_empty()).map(|a| tile::color(Some(a))),
+        ..Overlay::default()
+    };
+    Face {
+        button: engine.button(control),
+        image: binding.and_then(|b| b.image.clone()),
+        overlay,
+        color: tile::color(Some(part("text_color")).filter(|c| !c.is_empty())),
+        level: None,
+        picture: if use_art { art } else { None },
+        on: false,
+    }
+}
+
+fn clock_ms(ms: u64) -> String {
+    duration(Duration::from_millis(ms))
+}
+
 fn face(engine: &Engine, control: Control, lit: &[Control], load: &mut Load) -> Face {
     let binding = engine.visible().and_then(|v| v.get(&control));
     if let Control::StripTap(knob) = control
         && let Some(dial) = engine.dial(knob, Instant::now())
     {
         return dial_face(engine, control, &dial);
+    }
+    if let Some(Action::NowPlaying { source }) =
+        binding.and_then(|b| b.action.as_ref()).and_then(|a| a.resolve())
+    {
+        return now_playing_face(engine, control, binding, &source);
     }
     let tile = engine.tile(control, Instant::now());
     let action = binding.and_then(|b| b.action.as_ref()).and_then(|a| a.resolve());

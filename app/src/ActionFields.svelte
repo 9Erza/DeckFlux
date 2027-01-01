@@ -78,6 +78,16 @@
     set("modes", action.params.modes.with(index, mode));
   }
 
+  // Media sessions that could be followed by a now-playing key.
+  let mediaSources = $state.raw([]);
+  $effect(() => {
+    if (action?.id === "now_playing") {
+      invoke("media_sources")
+        .then((list) => (mediaSources = list || []))
+        .catch(() => (mediaSources = []));
+    }
+  });
+
   let plugins = $state.raw([]);
   $effect(() => {
     if (action?.id === "plugin") invoke("list_plugins").then((list) => (plugins = list));
@@ -576,6 +586,20 @@
   {/if}
   <p>{t("fields.weatherHint")}</p>
 {:else if action?.id === "now_playing"}
+  <label>
+    {t("fields.nowPlayingSource")}
+    <select value={action.params?.source ?? ""} onchange={(e) => set("source", e.target.value)}>
+      <option value="">{t("fields.nowPlayingSourceAuto")}</option>
+      {#each mediaSources as s (s.source)}
+        <option value={s.source}>
+          {s.name}{s.title ? ` — ${s.title}` : ""}{s.playing ? " ♪" : ""}
+        </option>
+      {/each}
+      {#if action.params?.source && !mediaSources.some((s) => s.source === action.params.source)}
+        <option value={action.params.source}>{action.params.source}</option>
+      {/if}
+    </select>
+  </label>
   <p>{t("fields.nowPlayingHint")}</p>
 {:else if action?.id === "status"}
   <label>

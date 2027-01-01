@@ -400,6 +400,14 @@ fn the_night_dims_the_deck_also_over_midnight() {
 }
 
 #[test]
+fn an_old_now_playing_button_still_resolves_and_follows_the_default_player() {
+    let old = action("now_playing", serde_json::Value::Null);
+    assert_eq!(old.resolve(), Some(Action::NowPlaying { source: String::new() }));
+    let chosen = action("now_playing", json!({ "source": "spotify.exe" }));
+    assert_eq!(chosen.resolve(), Some(Action::NowPlaying { source: "spotify.exe".into() }));
+}
+
+#[test]
 fn a_dial_turns_its_mode_and_press_steps_to_the_next() {
     let mut config = Config::default();
     let dial = action(
