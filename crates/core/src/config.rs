@@ -200,7 +200,7 @@ impl Default for Config {
     }
 }
 
-/// What a new installation shows: a link to support the author on the last key,
+/// What a new installation shows: a link to support the author on the first key,
 /// which the user can change or remove like any other.
 fn starter_controls() -> Controls {
     let support = Binding {
@@ -213,7 +213,7 @@ fn starter_controls() -> Controls {
         }),
         ..Binding::default()
     };
-    Controls::from([(Control::Key(9), support)])
+    Controls::from([(Control::Key(0), support)])
 }
 
 #[derive(Debug)]

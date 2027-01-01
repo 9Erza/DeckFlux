@@ -1,5 +1,6 @@
 // Whole pages of ready-made keys, as data. Titles are `page.<id>` in the locales.
 import { PRESETS, presetAction } from "./presets.js";
+import { STARTERS } from "./starters.js";
 
 const action = (id, params) => ({ id, version: 1, ...(params && { params }) });
 const stat = (source, gauge = "number", warn, alarm) => ({
@@ -48,6 +49,9 @@ export const PAGES = {
   editing: set("editing"),
   browser: set("browser"),
   windows: set("windows"),
+  ai: STARTERS.ai.keys,
+  discord: STARTERS.discord.keys,
+  streaming: STARTERS.streaming.keys,
 };
 
 /**

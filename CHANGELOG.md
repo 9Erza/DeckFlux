@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The support key now starts at the top left, also on new profiles; remove it like any other.
+- A first-start tour: choose keys (now also AI tools and Discord), connect them with help, and
+  read four hints. It can be run again from the settings.
+- New ready-made pages: AI tools, Discord and Streaming.
 - Moving mascots cost far less processor time: translations and pictures are no longer read again
   for every frame, and unchanged frames are not sent.
 - A mascot falls asleep after a quiet spell; choose how long at the tile, or never.

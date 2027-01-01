@@ -50,7 +50,7 @@ fn a_held_key_runs_its_second_action_instead() {
 #[test]
 fn a_new_installation_links_to_the_author_and_brightness_stays_visible() {
     let mut config = Config::default();
-    let support = &config.profiles["default"].folders[ROOT_FOLDER][&Control::Key(9)];
+    let support = &config.profiles["default"].folders[ROOT_FOLDER][&Control::Key(0)];
     assert!(support.action.as_ref().unwrap().resolve().is_some());
 
     bind(
@@ -293,7 +293,7 @@ fn swipes_turn_pages_and_a_held_counter_starts_over() {
     engine.tick(now + Duration::from_secs(1));
     assert_eq!(engine.tile(Control::Key(0), now), Some(Tile::Counter(0)));
     engine.input(Control::SwipeLeft, true, now);
-    assert!(!engine.visible().unwrap().contains_key(&Control::Key(0)));
+    assert_eq!(engine.tile(Control::Key(0), now), None);
 }
 
 #[test]

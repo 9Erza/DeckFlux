@@ -12,7 +12,7 @@
   import { addProfiles, effects } from "./profiles.js";
   import { createHistory } from "./history.js";
   import { PAGES, pageControls } from "./pages.js";
-  import { STARTERS, applyStarters } from "./starters.js";
+  import { STARTERS, applyStarters, supportKey } from "./starters.js";
   import { LANGUAGES, errorText, setLanguage, t } from "./i18n.svelte.js";
   import { readIcon, renderImage } from "./render.js";
 
@@ -436,14 +436,16 @@
     });
   }
 
-  function addProfile(copyOf) {
+  async function addProfile(copyOf) {
     const id = crypto.randomUUID();
     folder = "root";
+    const support = supportKey();
+    await draw(support, screenSize("key:0"));
     edit((c) => {
       const count = Object.keys(c.profiles).length + 1;
       c.profiles[id] = copyOf
         ? { ...structuredClone(copyOf), apps: undefined, name: t("app.profileCopy", { name: copyOf.name }) }
-        : { name: t("app.profileNumber", { n: count }), folders: { root: {} } };
+        : { name: t("app.profileNumber", { n: count }), folders: { root: { "key:0": support } } };
       c.active_profile = id;
     });
   }
@@ -514,16 +516,27 @@
     return `${actionTitle(id)}: ${rest.join(": ")}`;
   }
 
+  // The steps of the first-start tour after the choice of keys.
+  let tour = $state("");
+
   async function finishWelcome(chosen) {
+    const first = firstRun;
+    tour = chosen.includes("ai") ? "ai" : chosen.includes("discord") ? "discord" : "tips";
     firstRun = false;
-    const next = structuredClone(config);
+    const next = structuredClone($state.snapshot(config));
     const controls = next.profiles[next.active_profile].folders.root;
     const mac = navigator.userAgent.includes("Mac");
     applyStarters(controls, chosen, layout.keys, t, mac);
     // Only a new configuration has the built-in name; later names are the user's.
-    next.profiles[next.active_profile].name = t("app.defaultProfile");
+    if (first) next.profiles[next.active_profile].name = t("app.defaultProfile");
     await save(next);
     await redrawAll();
+    if (tour === "ai") await refreshClaude();
+  }
+
+  function nextStep() {
+    const after = tour === "ai" && starters.includes("discord") ? "discord" : "tips";
+    tour = tour === "tips" ? "" : after;
   }
 
   async function checkUpdate() {
@@ -655,7 +668,7 @@
   </div>
 {/if}
 
-{#if firstRun && config && !loadError}
+{#if (tour === "pick" || (firstRun && !tour)) && config && !loadError}
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
     <div>
       <h2 id="welcome-title">{t("welcome.title")}</h2>
@@ -669,6 +682,37 @@
       <div class="buttons">
         <button onclick={() => finishWelcome([])}>{t("welcome.skip")}</button>
         <button class="primary" disabled={!starters.length} onclick={() => finishWelcome(starters)}>{t("welcome.start")}</button>
+      </div>
+    </div>
+  </div>
+{:else if tour && config}
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+    <div>
+      <h2 id="tour-title">{t(`welcome.${tour}Title`)}</h2>
+      {#if tour === "ai"}
+        {#if config.agents?.enabled}
+          <AiSetup {claude} onaction={claudeAction} />
+        {:else}
+          <p>{t("welcome.aiText")}</p>
+          <label class="check">
+            <input type="checkbox" checked={false} onchange={toggleAgents} />
+            {t("app.agentsEnabled")}
+          </label>
+        {/if}
+      {:else if tour === "discord"}
+        <p>{t("welcome.discordText")}</p>
+        <DiscordWizard settings={config.discord} onchange={setDiscord} />
+      {:else}
+        <ul>
+          <li>{t("welcome.tipKey")}</li>
+          <li>{t("welcome.tipDrag")}</li>
+          <li>{t("welcome.tipPages")}</li>
+          <li>{t("welcome.tipTray")}</li>
+        </ul>
+      {/if}
+      <div class="buttons">
+        {#if tour !== "tips"}<button onclick={() => (tour = "")}>{t("welcome.later")}</button>{/if}
+        <button class="primary" onclick={nextStep}>{t(tour === "tips" ? "welcome.done" : "welcome.next")}</button>
       </div>
     </div>
   </div>
@@ -809,6 +853,7 @@
               {/each}
             </select>
           </label>
+          <button onclick={() => { settings = false; starters = []; tour = "pick"; }}>{t("app.runTour")}</button>
           <label class="check">
             <input type="checkbox" checked={!config.fixed_pages} onchange={(e) => edit((c) => (c.fixed_pages = !e.target.checked))} />
             {t("app.swipePages")}
@@ -1162,6 +1207,7 @@
     overflow-wrap: anywhere;
   }
   .modal .buttons {
+    margin-top: 0.75rem;
     display: flex;
     justify-content: flex-end;
     gap: 0.5rem;
