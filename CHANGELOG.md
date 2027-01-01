@@ -8,8 +8,8 @@
   sent to the tile's chosen source. Seek and Track dials choose their own source like Now playing.
 - AI tool tiles show "No data" before any event, return to working after tool use, and clear on
   session end. Claude Code settings are written atomically and a missing or damaged status-line
-  backup stops removal. Claude Code hooks now cover SessionStart, PostToolUse, PostToolUseFailure
-  and SessionEnd.
+  backup stops removal. Claude Code hooks now cover SessionStart, PreToolUse, PostToolUse,
+  PostToolUseFailure and SessionEnd.
 - Optional DeckFlux OBS Bridge for OBS 33.1 on Windows x64. Install, update or remove
   from Settings. Local named pipes work without a WebSocket server or password.
   Automatic and WebSocket-only modes are also available. Replay saves wait for an OBS
