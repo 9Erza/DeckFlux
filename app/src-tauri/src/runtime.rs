@@ -573,6 +573,13 @@ fn decode_data_url(url: &str) -> Option<DynamicImage> {
 mod tests {
     use super::*;
 
+    /// What makes a silent deck be dropped, so that it is opened again.
+    #[tokio::test(start_paused = true)]
+    async fn gives_up_on_a_deck_that_never_answers() {
+        assert!(within(std::future::pending::<Result<(), DeviceError>>()).await.is_err());
+        assert!(within(async { Ok(()) }).await.is_ok());
+    }
+
     #[test]
     fn tells_the_time_of_a_named_zone() {
         let noon = "2027-01-01T12:00:00Z".parse().unwrap();

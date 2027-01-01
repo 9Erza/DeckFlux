@@ -223,7 +223,6 @@ fn export_config(app: State<'_, App>, path: PathBuf) -> Result<(), String> {
     config.deck = None;
     config.deck_names.clear();
     config.decks.clear();
-    config.deck_names.clear();
     config.save(&path).map_err(|e| e.to_string())
 }
 
@@ -423,7 +422,7 @@ fn main() {
                 deck_errors: BTreeMap::new(),
                 first_run,
             };
-            app.manage(Arc::new(panel::Panel::default()));
+            app.manage(Arc::new(panel::Panel::new(&shared.path)));
             let state = App(Arc::new(Mutex::new(shared)));
             app.manage(state.clone());
             runtime::start(app.handle().clone(), state);

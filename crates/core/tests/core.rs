@@ -119,6 +119,25 @@ fn config_round_trip_keeps_unknown_actions_and_refuses_newer_files() {
 }
 
 #[test]
+fn a_file_from_the_first_alpha_still_loads_and_stays_as_it_was() {
+    // Written before profiles could name a deck and clocks a time zone.
+    let old = r#"{"version":1,"brightness":60,"active_profile":"default","profiles":{"default":{
+        "name":"Default","apps":["obs64.exe"],"folders":{"root":{"key:0":{"action":
+        {"id":"clock","version":1,"params":{"seconds":true}}}}}}}}"#;
+    let path = std::env::temp_dir().join(format!("deckflux-old-{}.json", std::process::id()));
+    fs::write(&path, old).unwrap();
+    let config = Config::load(&path).unwrap();
+    config.save(&path).unwrap();
+    let saved: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    fs::remove_file(&path).unwrap();
+    let profile = &saved["profiles"]["default"];
+    assert!(profile.get("deck").is_none());
+    assert_eq!(profile["apps"][0], "obs64.exe");
+    assert_eq!(profile["folders"]["root"]["key:0"]["action"]["params"], json!({"seconds": true}));
+}
+
+#[test]
 fn lights_toggles_by_presses_and_other_actions_by_the_system() {
     let step = |id: &str| json!({ "id": "media", "version": 1, "params": { "command": id } });
     let binding = |action: serde_json::Value| Binding {

@@ -235,7 +235,10 @@ impl Config {
             return Ok(());
         }
         fs::create_dir_all(&folder)?;
-        fs::copy(path, copy)?;
+        // Under another name until whole, or a cut short copy would pass for the day's.
+        let half = folder.join("copying.tmp");
+        fs::copy(path, &half)?;
+        fs::rename(half, copy)?;
         // Only our own files are counted and removed; their names sort by date.
         let ours = |name: &str| name.starts_with("config-") && name.ends_with(".json");
         let mut copies: Vec<_> = fs::read_dir(&folder)?

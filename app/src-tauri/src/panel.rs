@@ -22,7 +22,7 @@ use tauri::{
 };
 use tokio::sync::Notify;
 
-use crate::{App, log, runtime::data_url};
+use crate::{log, runtime::data_url};
 
 pub const LABEL: &str = "panel";
 
@@ -47,6 +47,9 @@ pub const DESCRIPTOR: Descriptor = Descriptor {
 /// What the window and the device loop hand to each other.
 #[derive(Default)]
 pub struct Panel {
+    /// Where [`Saved`] is kept. Held here so that asking never waits for the
+    /// application state, which would let a stuck deck hold up quitting.
+    file: PathBuf,
     /// Key pictures by control, as the window shows them.
     images: Mutex<BTreeMap<String, String>>,
     input: Mutex<Vec<Input>>,
@@ -75,6 +78,12 @@ fn descriptor(keys: u8) -> Descriptor {
 fn window_size(d: &Descriptor) -> LogicalSize<f64> {
     let rows = d.keys / d.key_columns;
     LogicalSize::new(f64::from(d.key_columns) * STEP + 12.0, f64::from(rows) * STEP + 14.0)
+}
+
+impl Panel {
+    pub fn new(config: &Path) -> Self {
+        Self { file: config.with_file_name("panel.json"), ..Self::default() }
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -192,26 +201,20 @@ pub fn open_panel(app: AppHandle) {
     show(&app);
 }
 
-fn saved_file(app: &AppHandle) -> Option<PathBuf> {
-    let state = app.try_state::<App>()?;
-    let path = state.lock().path.with_file_name("panel.json");
-    Some(path)
-}
-
 fn read_saved(file: &Path) -> Saved {
     std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
 }
 
 fn saved(app: &AppHandle) -> Saved {
-    saved_file(app).map(|f| read_saved(&f)).unwrap_or_default()
+    app.try_state::<Arc<Panel>>().map(|p| read_saved(&p.file)).unwrap_or_default()
 }
 
 fn remember(app: &AppHandle, change: impl FnOnce(&mut Saved)) {
-    let Some(file) = saved_file(app) else { return };
-    let mut saved = read_saved(&file);
+    let Some(panel) = app.try_state::<Arc<Panel>>() else { return };
+    let mut saved = read_saved(&panel.file);
     change(&mut saved);
     if let Ok(text) = serde_json::to_vec(&saved)
-        && let Err(e) = std::fs::write(file, text)
+        && let Err(e) = std::fs::write(&panel.file, text)
     {
         log::line(&format!("cannot remember the on-screen deck: {e}"));
     }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: quitting could hang if a deck had stopped answering while the application state was held.
+- A backup cut short no longer counts as the copy of that day.
 - Tidier editor: the tools of the open page or folder have their own row, and the welcome screen
   is clearer.
 - An on-screen deck: a small window of 6, 15 or 32 keys that stays on top, needs no hardware and does not
