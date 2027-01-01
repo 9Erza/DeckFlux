@@ -94,24 +94,64 @@ pub fn restore(config: &mut Config, vault: &impl Vault) -> bool {
     plain
 }
 
-/// The configuration as it goes to disk. `before` is the one it replaces: a
-/// secret is removed from the store only when the user has cleared it.
-pub fn stash(config: &Config, before: &Config, vault: &impl Vault) -> Config {
-    let mut out = config.clone();
-    for name in [OBS, HOME] {
-        let value = secret(config, name);
-        if value.is_empty() {
-            if !secret(before, name).is_empty() {
+/// Pending secret store changes so disk write failures never drop or desync secrets.
+pub struct Staged {
+    pub disk: Config,
+    rollback: Vec<(&'static str, String)>,
+    deletes: Vec<&'static str>,
+}
+
+impl Staged {
+    pub fn finish(self, saved: bool, vault: &impl Vault) {
+        if saved {
+            for name in self.deletes {
                 vault.delete(name);
             }
-        } else if vault.write(name, value) {
-            match name {
-                OBS => out.obs.iter_mut().for_each(|s| s.password.clear()),
-                _ => out.home_assistant.iter_mut().for_each(|s| s.token.clear()),
+        } else {
+            for (name, previous) in self.rollback {
+                if previous.is_empty() {
+                    vault.delete(name);
+                } else {
+                    vault.write(name, &previous);
+                }
             }
         }
     }
-    out
+}
+
+/// Stages secrets into `vault` and returns the stripped `disk` config. Call
+/// [`Staged::finish`] after the disk write succeeds or fails.
+pub fn prepare(config: &Config, before: &Config, vault: &impl Vault) -> Staged {
+    let mut disk = config.clone();
+    let mut rollback = Vec::new();
+    let mut deletes = Vec::new();
+    for name in [OBS, HOME] {
+        let value = secret(config, name);
+        let prev = secret(before, name);
+        if value.is_empty() {
+            if !prev.is_empty() {
+                deletes.push(name);
+            }
+        } else if vault.write(name, value) {
+            if value != prev {
+                rollback.push((name, prev.to_string()));
+            }
+            match name {
+                OBS => disk.obs.iter_mut().for_each(|s| s.password.clear()),
+                _ => disk.home_assistant.iter_mut().for_each(|s| s.token.clear()),
+            }
+        }
+    }
+    Staged { disk, rollback, deletes }
+}
+
+/// The configuration as it goes to disk. `before` is the one it replaces: a
+/// secret is removed from the store only when the user has cleared it.
+pub fn stash(config: &Config, before: &Config, vault: &impl Vault) -> Config {
+    let staged = prepare(config, before, vault);
+    let disk = staged.disk.clone();
+    staged.finish(true, vault);
+    disk
 }
 
 /// Removes secrets that earlier versions left in the backups.
@@ -209,5 +249,29 @@ mod tests {
         assert_eq!(vault.read(OBS).as_deref(), Some("p"));
         stash(&empty, &before, &vault);
         assert_eq!(vault.read(OBS), None);
+    }
+
+    #[test]
+    fn failed_save_rolls_back_secret_changes_and_keeps_cleared_ones() {
+        let vault = Memory::default();
+        let before = with_secrets();
+        stash(&before, &before, &vault);
+
+        // Changing a secret and clearing another, then rolling back on disk failure.
+        let mut next = with_secrets();
+        next.obs.as_mut().unwrap().password = "new-p".into();
+        next.home_assistant.as_mut().unwrap().token.clear();
+        let staged = prepare(&next, &before, &vault);
+        assert_eq!(vault.read(OBS).as_deref(), Some("new-p"));
+        assert_eq!(vault.read(HOME).as_deref(), Some("t"));
+        staged.finish(false, &vault);
+        assert_eq!(vault.read(OBS).as_deref(), Some("p"));
+        assert_eq!(vault.read(HOME).as_deref(), Some("t"));
+
+        // Committing deletes removes only the cleared secret.
+        let staged = prepare(&next, &before, &vault);
+        staged.finish(true, &vault);
+        assert_eq!(vault.read(OBS).as_deref(), Some("new-p"));
+        assert_eq!(vault.read(HOME), None);
     }
 }

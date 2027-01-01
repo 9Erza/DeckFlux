@@ -157,28 +157,39 @@
 
   async function travel(step) {
     const other = step.call(history, config);
+    if (!other) {
+      undoable = history.size;
+      redoable = history.redoSize;
+      return;
+    }
+    const prevFolder = folder;
+    if (!other.profiles[other.active_profile].folders[folder]) folder = "root";
+    if (!(await save(other, false))) {
+      const reverse = step === history.undo ? history.redo : history.undo;
+      reverse.call(history, other);
+      folder = prevFolder;
+    }
     undoable = history.size;
     redoable = history.redoSize;
-    if (!other) return;
-    if (!other.profiles[other.active_profile].folders[folder]) folder = "root";
-    await save(other, false);
   }
   const undo = () => travel(history.undo);
   const redo = () => travel(history.redo);
 
   async function save(next, record = true) {
-    if (record) {
-      history.record(config, next);
-      undoable = history.size;
-      redoable = history.redoSize;
-    }
-    config = next;
-    setLanguage(next.language, systemLanguage);
     try {
       await invoke("save_config", { config: next });
+      if (record) {
+        history.record(config, next);
+        undoable = history.size;
+        redoable = history.redoSize;
+      }
+      config = next;
+      setLanguage(next.language, systemLanguage);
       error = "";
+      return true;
     } catch (e) {
       error = String(e);
+      return false;
     }
   }
 
