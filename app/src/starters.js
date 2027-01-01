@@ -12,6 +12,20 @@ const obs = (command, title, icon) => ({
   action: action("obs", { command, name: "" }),
 });
 
+const discord = (command) => ({
+  title: `command.discord.${command}`,
+  icon: `lucide:${{ mute: "mic", deafen: "headphones", status: "activity" }[command]}`,
+  action: action("discord", { command, speak: true, slot: 0 }),
+});
+// An AI tile draws its own mascot and name, so it takes no label or icon.
+export const agentKey = (tool) => ({ action: action("agent", { tool }) });
+/** The key a new profile starts with; the user may remove it. */
+export const supportKey = () => ({
+  icon: "lucide:cup",
+  color: "#ffdd00",
+  action: action("open", { target: "https://buymeacoffee.com/9erza" }),
+});
+
 /** Each set has keys, placed on the free ones, and may claim the first knob. */
 export const STARTERS = {
   media: {
@@ -42,6 +56,8 @@ export const STARTERS = {
       obs("scene", "command.obs.scene", "layers"),
     ],
   },
+  ai: { keys: ["claude", "codex", "antigravity", "opencode"].map(agentKey) },
+  discord: { keys: [discord("mute"), discord("deafen"), discord("status")] },
 };
 
 /**
@@ -63,7 +79,8 @@ export function applyStarters(controls, chosen, keys, title, mac = false) {
       const copy = structuredClone(button.action);
       if (mac && copy.params.keys)
         copy.params.keys = copy.params.keys.map((k) => (k === "ctrl" ? "meta" : k));
-      put(control, { label: title(button.title), icon: button.icon, action: copy });
+      const look = button.title ? { label: title(button.title), icon: button.icon } : {};
+      put(control, { ...look, action: copy });
     }
     for (const [kind, turn] of Object.entries(knob ?? {}))
       if (!controls[`${kind}:0`]) put(`${kind}:0`, { action: structuredClone(turn) });
