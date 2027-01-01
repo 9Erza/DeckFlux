@@ -204,7 +204,10 @@
   const KNOB_CONTROLS = ["knob-left", "knob-right", "knob-press"];
   const turnsVolume = (a) =>
     a?.id === "app_volume" || (a?.id === "media" && ["volume_up", "volume_down", "mute"].includes(a.params?.command));
-  let knobOf = $derived(KNOB_CONTROLS.includes(selected.split(":")[0]) ? selected.split(":")[1] : null);
+  // The strip zone above a knob is where its bar shows, so the choice is offered there too.
+  let knobOf = $derived(
+    [...KNOB_CONTROLS, "strip-tap"].includes(selected.split(":")[0]) ? selected.split(":")[1] : null,
+  );
   let knobBindings = $derived(knobOf === null ? [] : KNOB_CONTROLS.map((k) => `${k}:${knobOf}`));
   let knobBar = $derived(
     knobBindings.some((c) => turnsVolume(controls[c]?.action))
@@ -1153,6 +1156,7 @@
           onpaste={paste}
           onclear={() => put(selected, {})}
           {knobBar}
+          knobNumber={Number(knobOf) + 1}
           onknobbar={setKnobBar}
           onfile={pickFile}
           onstyleall={styleAll}

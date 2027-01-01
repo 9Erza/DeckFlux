@@ -11,7 +11,7 @@
   let {
     control, binding, profiles, folders, canPaste,
     onupdate, onnewfolder, oncopy, onpaste, onclear, onfile, onstyleall, holds,
-    knobBar = null, onknobbar,
+    knobBar = null, knobNumber, onknobbar,
   } = $props();
 
   const COLORS = [
@@ -286,7 +286,7 @@
         <option value="never">{t("inspector.knobBarNever")}</option>
       </select>
     </label>
-    <p class="hint">{t("inspector.knobBarHint")}</p>
+    <p class="hint">{t("inspector.knobBarHint", { n: knobNumber })}</p>
   {/if}
   {#if isKey}
     <div class="tabs" class:three={holds} role="group" aria-label={t("inspector.when")}>
