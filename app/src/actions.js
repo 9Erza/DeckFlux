@@ -66,6 +66,7 @@ export const DIAL_STEPS = {
 export function newDialMode(fn = "volume") {
   const mode = { function: fn, step: 0, accel: true };
   if (fn === "app_volume") mode.program = "";
+  if (fn === "seek" || fn === "track") mode.source = "";
   if (fn === "obs_volume") mode.input = "";
   if (fn === "discord_member_volume") mode.slot = 0;
   if (fn === "shortcuts") { mode.left = ["ctrl", "z"]; mode.right = ["ctrl", "y"]; }

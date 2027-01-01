@@ -58,8 +58,8 @@ pub fn start(handle: AppHandle, app: App) {
                             | DialFunction::DiscordMic
                             | DialFunction::DiscordOutput
                             | DialFunction::DiscordMemberVolume { .. }
-                            | DialFunction::Seek
-                            | DialFunction::Track
+                            | DialFunction::Seek { .. }
+                            | DialFunction::Track { .. }
                     ))
             };
             if batch.iter().any(slow) {
@@ -592,7 +592,7 @@ fn wanted(engine: &Engine, knobs: u8) -> Wanted {
                 wanted.discord = true;
                 wanted.discord_members = true;
             }
-            DialFunction::Seek | DialFunction::Track => wanted.media = true,
+            DialFunction::Seek { .. } | DialFunction::Track { .. } => wanted.media = true,
             _ => {}
         }
     }
