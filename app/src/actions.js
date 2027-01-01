@@ -161,6 +161,11 @@ export const programTitle = (program) =>
 /** A live tile shows a changing value, which the deck writes over the image. */
 export const isTile = (action) => TILES.includes(action?.id);
 
+/** What a screen that cannot be pressed can show. */
+export const SIDE_ACTIONS = [
+  "clock", "monitor", "weather", "now_playing", "status", "value", "command", "agent", "discord", "obs",
+];
+
 export const TILES = [
   "clock", "timer", "monitor", "counter", "weather", "now_playing", "status", "value", "command",
   "agent",

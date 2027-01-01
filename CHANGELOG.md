@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The side screen of the FHOU deck can also show Discord and OBS, next to AI tools, Now playing and
+  the other live tiles.
 - The program for a volume knob or key is picked from a list of those playing sound, stays after it
   closes, and can be "whatever Now playing shows".
 - The Discord channel member tile is now "Who's talking": the speaker's avatar and name in a green

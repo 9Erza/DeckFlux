@@ -1,7 +1,7 @@
 <script>
   import ActionFields from "./ActionFields.svelte";
   import Icon from "./Icon.svelte";
-  import { controlName, defaultIcon, isTile, onLook, summary } from "./actions.js";
+  import { controlName, defaultIcon, isTile, onLook, SIDE_ACTIONS, summary } from "./actions.js";
   import { invoke } from "@tauri-apps/api/core";
   import { t } from "./i18n.svelte.js";
   import { ICONS } from "./icons.js";
@@ -300,7 +300,7 @@
   {#key `${control} ${when}`}
     <ActionFields
       action={binding[slot]}
-      only={displayOnly ? ["clock", "monitor", "weather", "now_playing", "status", "value", "command", "agent"] : undefined}
+      only={displayOnly ? SIDE_ACTIONS : undefined}
       strip={control.startsWith("strip-tap:") && when === "press"}
       {profiles}
       {folders}

@@ -8,7 +8,7 @@
   import AiSetup from "./AiSetup.svelte";
   import Icon from "./Icon.svelte";
   import Inspector from "./Inspector.svelte";
-  import { actionTitle, newAction, onLook, isTile } from "./actions.js";
+  import { actionTitle, newAction, onLook, isTile, SIDE_ACTIONS } from "./actions.js";
   import { open, save as saveDialog } from "@tauri-apps/plugin-dialog";
   import { addProfiles, effects } from "./profiles.js";
   import { createHistory } from "./history.js";
@@ -245,7 +245,7 @@
   /** An action dragged from the list; the control keeps its own look. */
   function assign(control, { action, icon, title }) {
     // A side screen can only show something.
-    if (control.startsWith("side:") && !isTile(action)) return;
+    if (control.startsWith("side:") && !SIDE_ACTIONS.includes(action.id)) return;
     const current = controls[control] ?? {};
     const label = current.label || (screenSize(control) && title) || undefined;
     selected = control;
