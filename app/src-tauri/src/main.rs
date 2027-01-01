@@ -399,7 +399,7 @@ fn ai_status(refresh: bool) -> Vec<AiTool> {
     if refresh {
         usage::refresh();
     }
-    ["claude", "codex", "antigravity"]
+    ["claude", "codex", "antigravity", "opencode"]
         .into_iter()
         .map(|id| {
             let checking = !usage::answered(id);
@@ -424,6 +424,17 @@ fn mascots() -> Vec<(&'static str, String)> {
 /// Adds or removes DeckFlux's hooks in one tool's own settings.
 #[tauri::command]
 fn ai_hooks(app: State<'_, App>, tool: &str, install: bool) -> Result<(), String> {
+    if tool == "opencode" {
+        let path = agents::opencode_plugin_path().ok_or("error.claudeSettings|no home folder")?;
+        if !install {
+            return agents::remove_opencode_plugin(&path);
+        }
+        let settings = app.lock().engine.config().agents.clone().unwrap_or_default();
+        if !settings.enabled || settings.token.is_empty() {
+            return Err("error.agentsOff".into());
+        }
+        return agents::install_opencode_plugin(&path, settings.port, &settings.token);
+    }
     let path = match tool {
         "claude" => agents::claude_settings_path(),
         "codex" => agents::codex_hooks_path(),

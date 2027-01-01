@@ -629,7 +629,7 @@
   <label>
     {t("fields.agentTool")}
     <select value={action.params?.tool ?? "claude"} onchange={(e) => set("tool", e.target.value)}>
-      {#each ["claude", "codex", "antigravity", "claude_app", "chatgpt"] as tool (tool)}
+      {#each ["claude", "codex", "antigravity", "opencode", "claude_app", "chatgpt"] as tool (tool)}
         <option value={tool}>{t(`agent.tool.${tool}`)}</option>
       {/each}
     </select>

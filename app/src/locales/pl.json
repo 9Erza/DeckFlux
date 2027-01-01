@@ -755,5 +755,9 @@
   "ai.codexTrust": "Potem w Codex wpisz /hooks i zaakceptuj wpisy DeckFlux. Bez tego Codex je pomija.",
   "ai.antigravityLimits": "Antigravity zgłasza pracę i zakończenie, ale nie czekanie na Ciebie.",
   "ai.addKey": "Przypisz do klawisza akcję „Narzędzie AI” i wybierz maskotkę.",
-  "ai.advanced": "Zaawansowane"
+  "ai.advanced": "Zaawansowane",
+  "agent.tool.opencode": "OpenCode",
+  "agent.noTokens": "Brak danych o tokenach",
+  "ai.signedInTokens": "Tokeny się odczytują.",
+  "ai.opencodeNote": "To mała wtyczka w folderze OpenCode. OpenCode nie ma własnych limitów, więc kafelek pokazuje stan i dzisiejsze tokeny."
 }

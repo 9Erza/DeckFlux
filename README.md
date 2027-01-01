@@ -33,7 +33,7 @@ stream decków (np. AJAZZ i klonów Mirabox), z interfejsem po polsku.*
 - **Integrations**: OBS Studio (live state, microphone mute, level meter and speaking ring, replay
   buffer and scenes), Discord Desktop ([local RPC](docs/DISCORD.md): mute, deafen, speaking ring,
   voice status and optional channel members), Home Assistant, and tiles for Claude Code, Codex and
-  Antigravity with mascots, their state and what is left of their limits
+  Antigravity and OpenCode with mascots, their state and what is left of their limits
   ([AI tools](docs/AI-TOOLS.md)).
 - **Organisation**: profiles that follow the program in front, folders, pages, ready-made pages and
   buttons, your own icons, icon sets and colours, undo and redo, export and import, daily backups.
@@ -45,7 +45,7 @@ stream decków (np. AJAZZ i klonów Mirabox), z interfejsem po polsku.*
 
 ## AI tool tiles
 
-Keys that show whether Claude Code, Codex or Antigravity is working, waiting for you or done, and
+Keys that show whether Claude Code, Codex, Antigravity or OpenCode is working, waiting for you or done, and
 how much of your limits is left or used, with 20 animated mascots to choose from. A guide in the
 settings takes you through connecting your own accounts ([details](docs/AI-TOOLS.md)). In the
 current source; not in a published release yet.

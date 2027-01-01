@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- OpenCode 2 on the AI tool tile: its state through a small plugin, and the tokens of today.
 - 20 animated mascots made with Blender, picked from pictures; limits can show what is used; a
   step-by-step guide for connecting each AI tool.
 - AI tool tiles for Claude Code, Codex and Antigravity: our own mascots for each state, bars with

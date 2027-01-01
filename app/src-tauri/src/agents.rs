@@ -57,6 +57,7 @@ pub struct ClaudeState {
     pub statusline: bool,
     pub codex: bool,
     pub antigravity: bool,
+    pub opencode: bool,
     pub error: Option<String>,
 }
 
@@ -337,6 +338,40 @@ pub fn codex_hooks_path() -> Option<PathBuf> {
     Some(folder.or_else(|| Some(home()?.join(".codex")))?.join("hooks.json"))
 }
 
+/// OpenCode loads every plugin in its config folder, on Windows under the home folder too.
+pub fn opencode_plugin_path() -> Option<PathBuf> {
+    let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| {
+        let home = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
+        Some(PathBuf::from(home).join(".config"))
+    })?;
+    Some(config.join("opencode").join("plugins").join("deckflux.js"))
+}
+
+const OPENCODE_PLUGIN: &str = include_str!("opencode.js");
+const OPENCODE_MARK: &str = "// Written by DeckFlux.";
+
+fn is_our_plugin(path: &Path) -> bool {
+    fs::read_to_string(path).is_ok_and(|text| text.starts_with(OPENCODE_MARK))
+}
+
+/// Writes the plugin; a file of that name that is not ours stays.
+pub fn install_opencode_plugin(path: &Path, port: u16, token: &str) -> Result<(), String> {
+    let failed = |e: std::io::Error| format!("error.claudeSettings|{e}");
+    if path.exists() && !is_our_plugin(path) {
+        return Err(format!("error.claudeSettings|{}", path.display()));
+    }
+    let text = OPENCODE_PLUGIN.replace("__PORT__", &port.to_string()).replace("__TOKEN__", token);
+    fs::create_dir_all(path.parent().unwrap_or(path)).map_err(failed)?;
+    fs::write(path, text).map_err(failed)
+}
+
+pub fn remove_opencode_plugin(path: &Path) -> Result<(), String> {
+    if !is_our_plugin(path) {
+        return Ok(());
+    }
+    fs::remove_file(path).map_err(|e| format!("error.claudeSettings|{e}"))
+}
+
 pub fn antigravity_hooks_path() -> Option<PathBuf> {
     Some(home()?.join(".gemini").join("config").join("hooks.json"))
 }
@@ -582,6 +617,7 @@ pub fn other_state(state: &mut ClaudeState) {
     let read = |path: Option<PathBuf>| path.and_then(|p| read_settings(&p).ok());
     state.codex = read(codex_hooks_path()).is_some_and(|s| has_hooks(&s, "codex"));
     state.antigravity = read(antigravity_hooks_path()).is_some_and(|s| s.get("deckflux").is_some());
+    state.opencode = opencode_plugin_path().is_some_and(|p| is_our_plugin(&p));
 }
 
 #[cfg(test)]
@@ -594,6 +630,22 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn writes_the_opencode_plugin_and_removes_only_its_own() {
+        let dir = std::env::temp_dir().join(format!("deckflux-opencode-{}", std::process::id()));
+        let path = dir.join("plugins").join("deckflux.js");
+        install_opencode_plugin(&path, 45870, "secret").unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains("127.0.0.1:45870/event") && text.contains("\"secret\""));
+        remove_opencode_plugin(&path).unwrap();
+        assert!(!path.exists());
+        fs::write(&path, "export default {}").unwrap();
+        assert!(install_opencode_plugin(&path, 1, "x").is_err());
+        remove_opencode_plugin(&path).unwrap();
+        assert!(path.exists());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
