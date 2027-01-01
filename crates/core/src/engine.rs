@@ -65,6 +65,8 @@ pub struct DialView {
     pub key: String,
     /// Set while the mode is a timer.
     pub timer: Option<DialTimer>,
+    /// The night hours are on, so a brightness turn changes the night level.
+    pub night: bool,
 }
 
 /// A dial timer's state to show.
@@ -125,6 +127,8 @@ fn countdown(minutes: u32, seconds: u32) -> Duration {
 /// Tracks the visible profile and folder and turns presses into actions.
 pub struct Engine {
     config: Config,
+    /// The hour of the day, told by the host.
+    hour: u8,
     /// Of the deck named by `config.deck`.
     view: View,
     /// Of the other decks.
@@ -157,6 +161,7 @@ impl Engine {
     pub fn new(config: Config) -> Self {
         Self {
             config,
+            hour: 12,
             view: View::default(),
             parked: HashMap::new(),
             toggled: HashSet::new(),
@@ -167,6 +172,21 @@ impl Engine {
             last_turn: HashMap::new(),
             dial_timers: HashMap::new(),
         }
+    }
+
+    pub fn set_hour(&mut self, hour: u8) {
+        self.hour = hour;
+    }
+
+    /// Changes the brightness that is lit now: the night one during the night.
+    fn nudge_brightness(&mut self, delta: i32) {
+        let night = self.config.is_night(self.hour);
+        let level = match &mut self.config.night {
+            Some(n) if night => &mut n.brightness,
+            _ => &mut self.config.brightness,
+        };
+        // Never fully dark, or the deck looks broken.
+        *level = (i32::from(*level) + delta).clamp(5, 100) as u8;
     }
 
     /// Makes `id` the deck that input, drawing and the editor refer to. A deck
@@ -399,7 +419,8 @@ impl Engine {
         let mode = modes[index].clone();
         let timer =
             matches!(mode.function, DialFunction::Timer).then(|| self.dial_timer(&key, now));
-        Some(DialView { mode, index, count: modes.len(), key, timer })
+        let night = self.config.is_night(self.hour);
+        Some(DialView { mode, index, count: modes.len(), key, timer, night })
     }
 
     fn dial_timer(&self, key: &str, now: Instant) -> DialTimer {
@@ -481,8 +502,7 @@ impl Engine {
                     }
                     DialFunction::Brightness => {
                         let delta = direction * multiplier * mode.step() as i32;
-                        let next = i16::from(self.config.brightness) + delta as i16;
-                        self.config.brightness = next.clamp(5, 100) as u8;
+                        self.nudge_brightness(delta);
                         Vec::new()
                     }
                     _ => vec![(
@@ -732,11 +752,7 @@ impl Engine {
                 self.view.folders.pop();
             }
             Action::Page { step } => self.turn(step),
-            Action::Brightness { step } => {
-                // Never fully dark, or the deck looks broken.
-                let next = i16::from(self.config.brightness) + i16::from(step);
-                self.config.brightness = next.clamp(5, 100) as u8;
-            }
+            Action::Brightness { step } => self.nudge_brightness(step.into()),
             Action::Sequence { steps, delay_ms } => {
                 for (i, step) in steps.iter().enumerate() {
                     if let Some(action) = step.resolve() {

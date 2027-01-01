@@ -65,6 +65,22 @@ fn a_new_installation_links_to_the_author_and_brightness_stays_visible() {
 }
 
 #[test]
+fn at_night_a_brightness_key_changes_the_night_level() {
+    let mut config = Config {
+        night: Some(deckflux_core::Night { from: 22, to: 7, brightness: 20 }),
+        ..Config::default()
+    };
+    let up = action("brightness", json!({"step": 10}));
+    bind(&mut config, ROOT_FOLDER, Control::KnobLeft(1), up);
+    let day = config.brightness;
+    let mut engine = Engine::new(config);
+    engine.set_hour(23);
+    press(&mut engine, Control::KnobLeft(1));
+    assert_eq!(engine.config().brightness_at(23), 30);
+    assert_eq!(engine.config().brightness, day);
+}
+
+#[test]
 fn a_toggle_alternates_between_its_actions() {
     let text = |t: &str| action("text", json!({ "text": t }));
     let mut config = Config::default();

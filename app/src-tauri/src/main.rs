@@ -69,7 +69,7 @@ pub struct Shared {
     /// A change made on a deck, waiting for the input to settle before writing.
     pending_save: Option<(Config, Instant)>,
     /// Whether config.json holds a secret in plain text because the store refused.
-    plain_secrets: AtomicBool,
+    secret_refused: AtomicBool,
 }
 
 /// How long after the last deck change the configuration is written.
@@ -111,14 +111,14 @@ impl Shared {
             log::line(&format!("cannot back up the configuration: {e}"));
         }
         let staged = secrets::prepare(config, before, vault);
-        let plain = staged.keeps_plain();
+        let refused = staged.refused;
         let res = staged.disk.save(&self.path).map_err(|e| e.to_string());
         let saved = res.is_ok();
         staged.finish(saved, vault);
         if saved {
-            let was = self.plain_secrets.swap(plain, Ordering::Relaxed);
-            if plain && !was {
-                log::line("the credential store refused a secret; it stays in config.json");
+            let was = self.secret_refused.swap(refused, Ordering::Relaxed);
+            if refused && !was {
+                log::line("the credential store refused a secret");
             }
         }
         res
@@ -168,8 +168,8 @@ impl Shared {
         }
     }
 
-    pub fn secrets_in_file(&self) -> bool {
-        self.plain_secrets.load(Ordering::Relaxed)
+    pub fn secret_refused(&self) -> bool {
+        self.secret_refused.load(Ordering::Relaxed)
     }
 }
 
@@ -188,7 +188,7 @@ struct Snapshot {
     load_error: Option<String>,
     deck_error: Option<String>,
     first_run: bool,
-    secrets_in_file: bool,
+    secret_refused: bool,
     system_language: String,
     version: &'static str,
 }
@@ -212,7 +212,7 @@ fn get_state(app: State<'_, App>) -> Snapshot {
         load_error: shared.load_error.clone(),
         deck_error: shared.deck_errors.values().next().cloned(),
         first_run: shared.first_run,
-        secrets_in_file: shared.secrets_in_file(),
+        secret_refused: shared.secret_refused(),
         version: env!("CARGO_PKG_VERSION"),
         system_language: i18n::system_language(),
     }
@@ -230,7 +230,7 @@ fn save_config(
         tray.translate(shared.engine.config().language.as_deref());
         shared.first_run = false;
         shared.revision += 1;
-        (shared.engine.config().agents.clone().unwrap_or_default(), shared.secrets_in_file())
+        (shared.engine.config().agents.clone().unwrap_or_default(), shared.secret_refused())
     };
     agents::configure(agents.port, agents.token, agents.enabled);
     Ok(plain)
@@ -892,23 +892,26 @@ fn main() {
             mascot::set_folder(path.with_file_name("mascots"));
             log::start(&app.path().app_log_dir()?);
             log::line(&format!("DeckFlux {} started", env!("CARGO_PKG_VERSION")));
-            let mut plain_secrets = false;
+            let mut secret_refused = false;
             let (config, load_error) = match Config::load(&path) {
                 Ok(mut config) => {
                     // A file from an earlier version still holds its secrets.
                     if secrets::restore(&mut config, &secrets::System) {
-                        let disk = secrets::stash(&config, &config, &secrets::System);
-                        plain_secrets = secrets::holds_plain(&disk);
-                        if disk != config {
+                        let staged = secrets::prepare(&config, &config, &secrets::System);
+                        // A file that already holds them keeps them: nothing is
+                        // dropped unless the owner turns this off.
+                        if staged.refused {
+                            secret_refused = true;
+                            config.plain_secrets = true;
+                            secrets::scrub(&path.with_file_name("backups"));
+                        }
+                        let disk = staged.disk.clone();
+                        staged.finish(true, &secrets::System);
+                        if !secret_refused && disk != config {
                             match disk.save(&path) {
                                 Ok(()) => secrets::scrub(&path.with_file_name("backups")),
-                                Err(e) => {
-                                    plain_secrets = true;
-                                    log::line(&format!("cannot save: {e}"));
-                                }
+                                Err(e) => log::line(&format!("cannot save: {e}")),
                             }
-                        } else if plain_secrets {
-                            secrets::scrub(&path.with_file_name("backups"));
                         }
                     }
                     (config, None)
@@ -935,7 +938,7 @@ fn main() {
                 deck_errors: BTreeMap::new(),
                 first_run,
                 pending_save: None,
-                plain_secrets: AtomicBool::new(plain_secrets),
+                secret_refused: AtomicBool::new(secret_refused),
             };
             app.manage(Arc::new(panel::Panel::new(&shared.path)));
             let state = App(Arc::new(Mutex::new(shared)));
@@ -1053,7 +1056,7 @@ mod tests {
             deck_errors: BTreeMap::new(),
             first_run: false,
             pending_save: None,
-            plain_secrets: AtomicBool::new(false),
+            secret_refused: AtomicBool::new(false),
         };
         let next = Config { brightness: 90, ..Default::default() };
         assert!(shared.save_with(&next, shared.engine.config(), &vault).is_err());
@@ -1080,7 +1083,7 @@ mod tests {
             deck_errors: BTreeMap::new(),
             first_run: false,
             pending_save: None,
-            plain_secrets: AtomicBool::new(false),
+            secret_refused: AtomicBool::new(false),
         };
         let next = Config { brightness: 42, ..Default::default() };
         shared.save_with(&next, shared.engine.config(), &vault).unwrap();
@@ -1119,7 +1122,7 @@ mod tests {
             deck_errors: BTreeMap::new(),
             first_run: false,
             pending_save: None,
-            plain_secrets: AtomicBool::new(false),
+            secret_refused: AtomicBool::new(false),
         };
         let first = shared.engine.config().clone();
         shared.engine.set_config(Config { brightness: 55, ..shared.engine.config().clone() });
