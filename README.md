@@ -1,58 +1,84 @@
-# DeckFlux: free software for affordable macro decks
+<div align="center">
 
-**An open-source alternative to Stream Deck software, made for the cheaper decks** such as the
-AJAZZ AKP05E or a 15-key deck on Mirabox 293S hardware (FHOU). You choose what each key, knob
-and screen does, and it runs from the tray. No account, no subscription, no telemetry, and it
-works offline.
+<img src="app/src-tauri/icons/128x128@2x.png" alt="DeckFlux logo" width="180" />
 
-Got a budget deck and unhappy with its bundled program?
-[Download DeckFlux](https://github.com/9Erza/DeckFlux/releases) (Windows) and check the
-[tested devices](#devices-and-what-has-been-tested). *Po polsku: darmowy program do tańszych
-stream decków (np. AJAZZ i klonów Mirabox), z interfejsem po polsku.*
+# DeckFlux
 
-> [!IMPORTANT]
-> **Alpha.** DeckFlux is young and changes quickly. It runs on Windows, and only a few things have
-> been checked by hand on real hardware (see [what has been tested](#devices-and-what-has-been-tested)).
+**Free, open-source software for affordable macro decks.**
 
-![The DeckFlux editor showing an AJAZZ AKP05E with keys, a touch strip and four knobs](docs/images/editor-keys-and-knobs.png)
+Keys, knobs, touch strips and side screens, live tiles, OBS Studio, Discord and AI tool tiles in one
+small desktop application. No account, no subscription, no telemetry, and it works offline.
+
+[**English**](README.md) · [Polski](README.pl.md)
+
+![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square)
+![Rust](https://img.shields.io/badge/Rust-Tauri%202-B7410E?style=flat-square)
+[![CI](https://github.com/9Erza/DeckFlux/actions/workflows/ci.yml/badge.svg)](https://github.com/9Erza/DeckFlux/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-GPL--3.0--or--later-2EA44F?style=flat-square)](LICENSE)
+![Release](https://img.shields.io/badge/release-v0.2.0-FF5B36?style=flat-square)
+
+</div>
+
+<div align="center">
+
+### [⬇ Download DeckFlux 0.2.0 for Windows](https://github.com/9Erza/DeckFlux/releases/download/v0.2.0/DeckFlux_0.2.0_x64-setup.exe)
+
+[**Website**](https://erza.studio/deckflux/) · [Release notes](https://github.com/9Erza/DeckFlux/releases/tag/v0.2.0) · [Changelog](CHANGELOG.md) · [User guide](docs/GUIDE.md)
+
+Made by [**Erza Studio**](https://erza.studio/): see the other apps there.
+
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/9erza)
+
+<a href="docs/images/en/ajazz.png"><img src="docs/images/en/ajazz.png" alt="The DeckFlux editor with an AJAZZ AKP05E: keys, AI tool tiles, a touch strip and four knobs" width="100%"></a>
+
+</div>
+
+---
+
+## Why DeckFlux
+
+Cheaper decks such as the AJAZZ AKP05E or the 15-key decks on Mirabox 293S hardware (FHOU) are good
+hardware with weak software. DeckFlux is an open-source alternative to Stream Deck software made for
+them. You choose what each key, knob and screen does, and it runs from the tray.
 
 ## What it does
 
 - **Keys, knobs, the touch strip and swipes**, with a second action for holding a key and a third
-  for pressing it twice. A knob can be a dial with modes (volume, mixer, microphone gain, media
-  seek, OBS input volume and scenes, timer, zoom, shortcuts and more), its strip zone showing the
-  mode, value and bar.
-- **Actions**: shortcuts, typing text, media keys, programs and websites, mouse and system
-  commands, sequences, A/B toggles and webhooks.
-- **Sound**: mute the microphone, switch speakers or microphones, change the volume of one program
-  or of the program in front, play sound files.
-- **Live tiles**: processor, memory, disk, network and graphics card readings as a number, graph,
-  ring or bar with warning colours; clock (also for other time zones), timer and Pomodoro, counter, weather, the track playing
-  now (album art, title, artist, time and progress, from a chosen player, wrapping or scrolling long
-  titles), website status, a value from a web API and the output of your own command.
-- **Integrations**: OBS Studio (live state, microphone mute, level meter and speaking ring, replay
-  buffer and scenes), Discord Desktop ([local RPC](docs/DISCORD.md): mute, deafen, speaking ring,
-  voice status and optional channel members), Home Assistant, and tiles for Claude Code, Codex and
-  Antigravity and OpenCode with mascots, their state and what is left of their limits
-  ([AI tools](docs/AI-TOOLS.md)).
-- **Organisation**: profiles that follow the program in front, folders, pages, ready-made pages and
-  buttons, your own icons, icon sets and colours, undo and redo, export and import, daily backups.
+  for pressing it twice. A knob can be a dial with modes (volume, mixer, microphone, media seek, OBS
+  volume and scenes, timer, zoom, shortcuts and more).
+- **Actions**: shortcuts, text, media keys, programs and websites, mouse and system commands,
+  sequences, toggles and webhooks.
+- **Sound**: mute the microphone, switch speakers or microphones, change the volume of one program,
+  play sound files.
+- **Live tiles**: processor, memory, disk, network and graphics card readings, clock, date, timer,
+  counter, weather, the track playing now with album art, website status, web values and the output
+  of your own command.
+- **Integrations**: OBS Studio, Discord Desktop, Home Assistant and AI coding tools.
+- **Organisation**: pages, folders, profiles that follow the program in front, ready-made pages,
+  your own icons and icon sets, undo and redo, export and import, daily backups.
 - **Quiet**: decks go dark on a locked or idle computer and can be dimmed at night. Readings are
   taken only while a tile that shows them is on a deck. In the tray it used about 4 to 16 MB of
-  private working set and under 1% of one core [on the computer it was measured on](docs/ARCHITECTURE.md#resource-use).
+  private working set and under 1% of one core
+  [on the computer it was measured on](docs/ARCHITECTURE.md#resource-use).
 - **No hardware needed to try it**: an on-screen deck of 6, 15 or 32 keys.
 - **English and Polish** ([adding a language](docs/TRANSLATING.md) needs no code).
 
+## 15-key decks with side screens
+
+<a href="docs/images/en/mirabox.png"><img src="docs/images/en/mirabox.png" alt="A 15-key Mirabox 293S deck in the editor, with three screens beside the keys" width="100%"></a>
+
 ## AI tool tiles
 
-Keys that show whether Claude Code, Codex, Antigravity or OpenCode is working, waiting for you or done, and
-how much of your limits is left or used, with 22 animated mascots, or your own GIF, to choose from. A guide in the
-settings takes you through connecting your own accounts ([details](docs/AI-TOOLS.md)). In the
-current source; not in a published release yet.
+Keys that show whether Claude Code, Codex, Antigravity or OpenCode is working, waiting for you or
+done, and how much of your limits is left or used. A guide in the settings takes you through
+connecting your own accounts ([details](docs/AI-TOOLS.md)). The numbers in the screenshot are sample
+values.
 
-![DeckFlux's own mascots](docs/images/mascots.png)
+<a href="docs/images/en/ai-tiles.png"><img src="docs/images/en/ai-tiles.png" alt="AI tool tiles on a deck and the mascot picker in the editor" width="100%"></a>
 
-![Choosing a mascot in the editor](docs/images/ai-tile-editor.png)
+There are 22 animated mascots of DeckFlux's own, or you can use your own GIF:
+
+![The 22 DeckFlux mascots](docs/images/mascots.png)
 
 ## Devices and what has been tested
 
@@ -63,59 +89,45 @@ current source; not in a published release yet.
 
 Other devices, including Elgato's, are not supported yet. A product name does not guarantee
 compatibility, because revisions can differ; [docs/DEVICES.md](docs/DEVICES.md) has the USB ids.
-
-Several of the newest features have only automated tests behind them;
-[docs/STATUS.md](docs/STATUS.md) lists what still needs a check by hand. macOS builds in CI but has
-never been run, so no macOS installer is published. Linux is not supported.
-
-## How to use it
-
-The [user guide](docs/GUIDE.md) covers the first start, knobs and screens, Discord, OBS and AI
-tools.
+Several features have only automated tests behind them; [docs/STATUS.md](docs/STATUS.md) lists what
+still needs a check by hand. macOS builds in CI but has never been run, so there is no macOS
+installer. Linux is not supported.
 
 ## Install
 
-1. Download `DeckFlux_…_x64-setup.exe` from the
-   [releases page](https://github.com/9Erza/DeckFlux/releases) (Windows 10 or 11, 64-bit).
+1. Download `DeckFlux_0.2.0_x64-setup.exe` from the
+   [releases page](https://github.com/9Erza/DeckFlux/releases/latest) (Windows 10 or 11, 64-bit).
 2. The installer is **not code-signed**, so Windows SmartScreen will warn about it. Choose
-   *More info* → *Run anyway* if you trust this repository. To check the file first, compare
-   `Get-FileHash .\DeckFlux_…-setup.exe` with `SHA256SUMS.txt` from the same release.
+   *More info* → *Run anyway* if you trust this repository. The release notes give its SHA-256.
 3. Quit the deck maker's program: only one application can drive a deck.
 
 DeckFlux keeps its settings in `%APPDATA%\io.github.9erza.deckflux`, its log in
 `%LOCALAPPDATA%\io.github.9erza.deckflux\logs`, and the OBS password and Home Assistant token in
-Windows Credential Manager.
+Windows Credential Manager. The [user guide](docs/GUIDE.md) covers the first start, knobs and
+screens, Discord, OBS and AI tools.
 
 ## OBS Studio
 
-In builds that include [DeckFlux OBS Bridge](docs/OBS.md), close OBS, choose Automatic
-or OBS Bridge only under Settings → Integrations and install Bridge. Reopen OBS.
-The plugin targets OBS 33.1 on Windows x64. No WebSocket setup is needed with Bridge.
-Existing WebSocket configurations keep their transport.
+The installer includes [DeckFlux OBS Bridge](docs/OBS.md) for OBS 33.1 on Windows x64. Close OBS,
+press **Install Bridge**, and start OBS again. No WebSocket setup is needed with it; existing
+WebSocket configurations keep working.
 
 ## What goes over the network
 
 Nothing, until you set something up that needs it:
 
 - **Check for updates** asks github.com, only when you press it.
-- **Discord** contacts `discord.com` only for OAuth2 PKCE token exchange, refresh and revoke;
-  `cdn.discordapp.com` is contacted for member avatars while a tile or knob about people is on
-  show (kept in RAM only; Settings can switch the list and the avatars off).
-  All voice control uses local IPC.
-- Setting the address of a key that **opens a web page** asks that site for its icon (only that
-  site's origin is contacted, including redirects).
+- **Discord** contacts `discord.com` only to sign in (OAuth2 PKCE), and `cdn.discordapp.com` for
+  member avatars while a tile about people is shown. Voice control uses local IPC.
+- A key that **opens a web page** asks that site for its icon when you set the address.
 - A **weather** tile sends the town name to [Open-Meteo](https://open-meteo.com).
-- **Website status**, **web value**, **webhook** and **Home Assistant** actions contact the
-  addresses you enter.
-- AI tool events, when you turn them on, arrive on a loopback-only address (`127.0.0.1`) with a
-  private token made for this computer; nothing leaves it. A visible AI tool tile also runs that
-  tool's own program every 5 minutes to ask for your limits, which contacts its maker as usual.
+- **Website status**, **web value**, **webhook** and **Home Assistant** actions contact the addresses
+  you enter.
+- AI tool events arrive on a loopback-only address with a private token made for your computer. A
+  visible AI tool tile also runs that tool's own program every 5 minutes to ask for your limits.
 
-## Imported profiles and plugins
-
-A profile can start programs and send requests. DeckFlux lists what an imported file would be able
-to do before adding it; import only files you trust. [Plugins](docs/PLUGINS.md) are experimental
-programs that run with your rights.
+A profile can start programs and send requests, so import only files you trust.
+[Plugins](docs/PLUGINS.md) are experimental programs that run with your rights.
 
 ## Build from source
 
@@ -130,6 +142,13 @@ npm run tauri build    # installer
 
 The core is written in Rust, the window with Tauri 2 and Svelte 5.
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) describes the parts and the decisions behind them.
+
+## Built with AI assistance
+
+Several AI tools, agents and models helped build DeckFlux, among other things with writing code,
+finding and fixing bugs, testing and benchmarks: Claude Code with Sonnet 5.6 and Opus 5.6, Codex
+with Astra 6.3, Antigravity with Helium, Hydrogen and Carbon, and OpenCode with DeepSeek V4.1 Flash
+1214.
 
 ## Contributing
 

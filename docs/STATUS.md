@@ -1,7 +1,7 @@
 # Status and next steps
 
-Last updated 2027-01-01. The current release is `v0.2.0-alpha.2`, Windows only. `main` is ahead
-of it (see the [changelog](../CHANGELOG.md), "Unreleased"). What to build next is in
+Last updated 2027-01-01. The current release is `v0.2.0`, Windows only; its changes are in the
+[changelog](../CHANGELOG.md). What to build next is in
 [ROADMAP.md](ROADMAP.md).
 
 To release: set the version in `Cargo.toml`, `tauri.conf.json` and `app/package.json`, write
