@@ -661,6 +661,7 @@
   "discord.status.offline": "Discord wyłączony",
   "discord.status.connecting": "Łączenie…",
   "discord.status.ready": "Gotowe",
+  "discord.status.standby": "Autoryzowany (brak aktywnego klawisza)",
   "discord.status.error": "Błąd",
   "discord.inChannel": "Na kanale głosowym · osób: {count}",
   "discord.step1": "Otwórz Developer Portal, kliknij New Application i nadaj neutralną nazwę (np. DeckFlux Local).",

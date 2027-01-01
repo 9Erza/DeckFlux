@@ -661,6 +661,7 @@
   "discord.status.offline": "Discord offline",
   "discord.status.connecting": "Connecting…",
   "discord.status.ready": "Ready",
+  "discord.status.standby": "Authorized (no key active)",
   "discord.status.error": "Error",
   "discord.inChannel": "In voice channel · {count} people",
   "discord.step1": "Open Developer Portal, click New Application and name it neutrally (e.g. DeckFlux Local).",
