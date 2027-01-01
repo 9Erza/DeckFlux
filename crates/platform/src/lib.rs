@@ -215,6 +215,10 @@ impl Gpu {
         None
     }
 
+    pub fn watts(&mut self) -> Option<u32> {
+        None
+    }
+
     pub fn memory_used(&mut self) -> Option<u64> {
         None
     }
