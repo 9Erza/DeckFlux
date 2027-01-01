@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Moving mascots cost far less processor time: translations and pictures are no longer read again
+  for every frame, and unchanged frames are not sent.
+- A mascot falls asleep after a quiet spell; choose how long at the tile, or never.
 - Actions are grouped by what they are for; Discord, smart home and plugins have groups of their own.
 - Pages can be dragged into order; rename, move, copy and delete are in view.
 - Choose when a knob's volume bar shows: always, only while it changes, or never.

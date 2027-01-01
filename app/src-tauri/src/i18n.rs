@@ -2,6 +2,7 @@
 //! interface's, see `app/src/locales`.
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 const LOCALES: &[(&str, &str)] = include!(concat!(env!("OUT_DIR"), "/locales.rs"));
 
@@ -9,9 +10,15 @@ pub fn system_language() -> String {
     sys_locale::get_locale().unwrap_or_else(|| "en".into())
 }
 
-fn texts(code: &str) -> Option<HashMap<String, String>> {
-    let (_, json) = LOCALES.iter().find(|(c, _)| *c == code)?;
-    serde_json::from_str(json).ok()
+/// Every language, read once: screens ask for words many times a second.
+fn texts(code: &str) -> Option<&'static HashMap<String, String>> {
+    static TEXTS: LazyLock<HashMap<&str, HashMap<String, String>>> = LazyLock::new(|| {
+        LOCALES
+            .iter()
+            .filter_map(|(code, json)| Some((*code, serde_json::from_str(json).ok()?)))
+            .collect()
+    });
+    TEXTS.get(code)
 }
 
 /// The text for `key` in the chosen language, else the system's, else English.
@@ -20,7 +27,7 @@ pub fn text(choice: Option<&str>, system: &str, key: &str) -> String {
     [choice, Some(system), Some(short), Some("en")]
         .into_iter()
         .flatten()
-        .find_map(|code| texts(code)?.remove(key))
+        .find_map(|code| texts(code)?.get(key).cloned())
         .unwrap_or_else(|| key.into())
 }
 
@@ -31,7 +38,7 @@ mod tests {
     #[test]
     fn every_language_has_the_same_keys_as_english() {
         let keys = |code| {
-            let mut keys: Vec<String> = texts(code).unwrap().into_keys().collect();
+            let mut keys: Vec<String> = texts(code).unwrap().keys().cloned().collect();
             keys.sort();
             keys
         };

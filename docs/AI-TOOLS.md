@@ -7,8 +7,10 @@ adds the time until each window starts over.
 
 22 mascots (a square pixel buddy for Claude Code and a code cloud for Codex by default, cats, dogs,
 capybara, panda, frog, blobs, robots and more), your own, or none. They breathe, look around, type, pause and hop, calmly, at up
-to about 30 frames a second on the deck (24 were measured on the AJAZZ AKP05E with two moving keys,
-about 9% of one core of a fast processor; a slower computer draws fewer). The movement can be turned
+to about 30 frames a second on the deck, and a picture is only sent when it changes. On an AJAZZ
+AKP05E with three moving mascots and a Now playing tile the whole program took 2.1 to 2.3% of one
+core of a fast processor, about 1% of it without any movement. After a quiet spell (5 minutes
+unless the tile says otherwise) a mascot falls asleep and costs next to nothing. The movement can be turned
 off. Before a tool's first event the key names the tool instead of a state.
 
 Your own mascot: put a folder into `mascots` next to DeckFlux's settings (the editor opens it), with

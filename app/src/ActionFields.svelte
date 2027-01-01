@@ -691,6 +691,15 @@
       />
       {t("fields.agentAnimate")}
     </label>
+    <label>
+      {t("fields.agentSleep")}
+      <select value={action.params.sleep ?? 5} onchange={(e) => set("sleep", Number(e.target.value))}>
+        {#each [1, 5, 15, 60] as n (n)}
+          <option value={n}>{t("summary.minutes", { n })}</option>
+        {/each}
+        <option value={0}>{t("fields.agentNeverSleeps")}</option>
+      </select>
+    </label>
   {/if}
   {#if action.params?.tool === "antigravity"}
     <label>

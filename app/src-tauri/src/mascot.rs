@@ -92,6 +92,9 @@ pub fn step(phase: Phase) -> Duration {
     })
 }
 
+/// A sleeper only breathes, which needs few frames.
+pub const SLEEPING: Duration = Duration::from_millis(200);
+
 /// Rises from nothing and settles again between `from` and `from + long`.
 fn once(t: f32, from: f32, long: f32) -> f32 {
     if t < from || t > from + long {
@@ -137,11 +140,14 @@ pub fn pose(phase: Phase, millis: u128) -> Pose {
     };
     // Room above for the hop.
     let (height, width) = (0.88 + tall, 0.92 - tall * 0.6);
+    // Steps of about half a pixel on a screen: a smaller move is not seen, and
+    // an unchanged picture costs nothing to keep.
+    let part = |value: f32| (value * 200.0).round() as i32 * 5;
     Pose {
-        x: (((1.0 - width) / 2.0 + x) * 1000.0) as i32,
-        y: ((1.0 - height - lift).max(0.0) * 1000.0) as i32,
-        width: (width * 1000.0) as i32,
-        height: (height * 1000.0) as i32,
+        x: part((1.0 - width) / 2.0 + x),
+        y: part((1.0 - height - lift).max(0.0)),
+        width: part(width),
+        height: part(height),
     }
 }
 
