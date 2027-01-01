@@ -640,6 +640,16 @@
               />
             </label>
           {/if}
+          {#if deck?.id === "screen"}
+            <label>
+              {t("app.panelSize")}
+              <select value={deck.keys} onchange={(e) => invoke("set_panel_size", { keys: Number(e.target.value) })}>
+                {#each [[6, "3 × 2"], [15, "5 × 3"], [32, "8 × 4"]] as [keys, name] (keys)}
+                  <option value={keys}>{name}</option>
+                {/each}
+              </select>
+            </label>
+          {/if}
           <label>
             {t("app.brightness", { n: config.brightness })}
             <input

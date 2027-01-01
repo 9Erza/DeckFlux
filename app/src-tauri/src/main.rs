@@ -376,7 +376,8 @@ fn main() {
             open_plugins,
             open_logs,
             panel::open_panel,
-            panel::panel_images,
+            panel::panel_view,
+            panel::set_panel_size,
             panel::panel_press
         ])
         .setup(|app| {
@@ -459,6 +460,8 @@ fn main() {
             }
             if std::env::args().any(|a| a == "--panel") {
                 panel::show(app.handle());
+            } else {
+                panel::reopen(app.handle());
             }
             Ok(())
         })

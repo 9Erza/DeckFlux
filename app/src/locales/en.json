@@ -406,5 +406,6 @@
   "tray.panel": "On-screen deck",
   "deck.screen": "On-screen deck",
   "app.panel": "Open the on-screen deck",
-  "app.deletePage": "Delete page"
+  "app.deletePage": "Delete page",
+  "app.panelSize": "Number of keys"
 }

@@ -4,10 +4,9 @@
   import { listen } from "@tauri-apps/api/event";
   import { onMount } from "svelte";
 
-  const KEYS = 15;
-  let images = $state.raw({});
+  let view = $state.raw({ keys: 0, columns: 1, images: {} });
 
-  const refresh = () => invoke("panel_images").then((next) => (images = next));
+  const refresh = () => invoke("panel_view").then((next) => (view = next));
 
   onMount(() => {
     refresh();
@@ -34,16 +33,16 @@
 
 <svelte:window oncontextmenu={(e) => e.preventDefault()} />
 
-<div class="panel">
-  {#each { length: KEYS } as _, key (key)}
+<div class="panel" style:--columns={view.columns} style:--rows={view.keys / view.columns}>
+  {#each { length: view.keys } as _, key (key)}
     <button
       aria-label={String(key + 1)}
       onpointerdown={(e) => press(e, key)}
       onpointerup={release}
       onpointercancel={release}
     >
-      {#if images[`key:${key}`]}
-        <img src={images[`key:${key}`]} alt="" draggable="false" />
+      {#if view.images[`key:${key}`]}
+        <img src={view.images[`key:${key}`]} alt="" draggable="false" />
       {/if}
     </button>
   {/each}
@@ -54,8 +53,8 @@
     position: fixed;
     inset: 0;
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    grid-template-rows: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+    grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
     gap: 8px;
     padding: 10px;
     background: #0b0d12;

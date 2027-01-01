@@ -26,7 +26,7 @@ telemetry and works offline.
   buttons, your own icons, icon sets and colours, undo and redo, export and import.
 - **Quiet**: decks go dark on a locked or idle computer and can be dimmed at night. Readings are
   taken only while a tile that shows them is on a deck.
-- **No hardware needed to try it**: an on-screen deck of 15 keys.
+- **No hardware needed to try it**: an on-screen deck of 6, 15 or 32 keys.
 - **English and Polish** ([adding a language](docs/TRANSLATING.md) needs no code).
 
 ## Devices and what has been tested

@@ -5,22 +5,32 @@
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, MutexGuard},
+    sync::{
+        Arc, Mutex, MutexGuard,
+        atomic::{AtomicBool, Ordering},
+    },
     time::Duration,
 };
 
 use deckflux_core::Control;
 use deckflux_devices::{Deck, Descriptor, DeviceError, Input, Screen};
 use image::DynamicImage;
+use serde::{Deserialize, Serialize};
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, State, WebviewUrl, WebviewWindowBuilder,
-    WindowEvent,
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, State, WebviewUrl,
+    WebviewWindowBuilder, WindowEvent,
 };
 use tokio::sync::Notify;
 
 use crate::{App, log, runtime::data_url};
 
 pub const LABEL: &str = "panel";
+
+/// The sizes to choose from, as keys and columns.
+const SIZES: [(u8, u8); 3] = [(6, 3), (15, 5), (32, 8)];
+
+/// A key of the window and the gap beside it, in logical pixels.
+const STEP: f64 = 86.0;
 
 pub const DESCRIPTOR: Descriptor = Descriptor {
     id: "screen",
@@ -41,6 +51,30 @@ pub struct Panel {
     images: Mutex<BTreeMap<String, String>>,
     input: Mutex<Vec<Input>>,
     arrived: Notify,
+    /// Set when the size changed, so the deck is connected anew.
+    resized: AtomicBool,
+}
+
+/// What is remembered about the window, in a file beside the configuration.
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Saved {
+    place: Option<(i32, i32)>,
+    open: bool,
+    keys: u8,
+}
+
+fn descriptor(keys: u8) -> Descriptor {
+    let (keys, key_columns) = SIZES
+        .into_iter()
+        .find(|s| s.0 == keys)
+        .unwrap_or((DESCRIPTOR.keys, DESCRIPTOR.key_columns));
+    Descriptor { keys, key_columns, ..DESCRIPTOR }
+}
+
+fn window_size(d: &Descriptor) -> LogicalSize<f64> {
+    let rows = d.keys / d.key_columns;
+    LogicalSize::new(f64::from(d.key_columns) * STEP + 12.0, f64::from(rows) * STEP + 14.0)
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -50,6 +84,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 pub struct ScreenDeck {
     handle: AppHandle,
     panel: Arc<Panel>,
+    descriptor: Descriptor,
 }
 
 impl ScreenDeck {
@@ -61,13 +96,15 @@ impl ScreenDeck {
         let panel = handle.state::<Arc<Panel>>().inner().clone();
         lock(&panel.images).clear();
         lock(&panel.input).clear();
-        Ok(Some(Self { handle, panel }))
+        panel.resized.store(false, Ordering::Relaxed);
+        let descriptor = descriptor(saved(&handle).keys);
+        Ok(Some(Self { handle, panel, descriptor }))
     }
 }
 
 impl Deck for ScreenDeck {
     fn descriptor(&self) -> &Descriptor {
-        &DESCRIPTOR
+        &self.descriptor
     }
 
     async fn set_image(&mut self, screen: Screen, image: DynamicImage) -> Result<(), DeviceError> {
@@ -103,6 +140,9 @@ impl Deck for ScreenDeck {
         if self.handle.get_webview_window(LABEL).is_none() {
             return Err("the on-screen deck was closed".into());
         }
+        if self.panel.resized.load(Ordering::Relaxed) {
+            return Err("the on-screen deck changed its size".into());
+        }
         if lock(&self.panel.input).is_empty() {
             let _ = tokio::time::timeout(timeout, self.panel.arrived.notified()).await;
         }
@@ -114,17 +154,36 @@ impl Deck for ScreenDeck {
     }
 }
 
+#[derive(Serialize)]
+pub struct View {
+    keys: u8,
+    columns: u8,
+    images: BTreeMap<String, String>,
+}
+
 #[tauri::command]
-pub fn panel_images(panel: State<'_, Arc<Panel>>) -> BTreeMap<String, String> {
-    lock(&panel.images).clone()
+pub fn panel_view(app: AppHandle, panel: State<'_, Arc<Panel>>) -> View {
+    let d = descriptor(saved(&app).keys);
+    View { keys: d.keys, columns: d.key_columns, images: lock(&panel.images).clone() }
 }
 
 #[tauri::command]
 pub fn panel_press(panel: State<'_, Arc<Panel>>, key: u8, pressed: bool) {
-    if key < DESCRIPTOR.keys {
+    if key < SIZES[SIZES.len() - 1].0 {
         lock(&panel.input).push(Input { control: Control::Key(key), pressed });
         panel.arrived.notify_one();
     }
+}
+
+#[tauri::command(async)]
+pub fn set_panel_size(app: AppHandle, panel: State<'_, Arc<Panel>>, keys: u8) {
+    let d = descriptor(keys);
+    remember(&app, |saved| saved.keys = d.keys);
+    if let Some(window) = app.get_webview_window(LABEL) {
+        let _ = window.set_size(window_size(&d));
+    }
+    panel.resized.store(true, Ordering::Relaxed);
+    panel.arrived.notify_one();
 }
 
 // Building a window from a command that blocks the main thread deadlocks on Windows.
@@ -133,15 +192,29 @@ pub fn open_panel(app: AppHandle) {
     show(&app);
 }
 
-/// Where the window was left, kept beside the configuration.
-fn place_file(app: &AppHandle) -> Option<PathBuf> {
+fn saved_file(app: &AppHandle) -> Option<PathBuf> {
     let state = app.try_state::<App>()?;
     let path = state.lock().path.with_file_name("panel.json");
     Some(path)
 }
 
-fn saved_place(file: &Path) -> Option<(i32, i32)> {
-    serde_json::from_slice(&std::fs::read(file).ok()?).ok()
+fn read_saved(file: &Path) -> Saved {
+    std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+
+fn saved(app: &AppHandle) -> Saved {
+    saved_file(app).map(|f| read_saved(&f)).unwrap_or_default()
+}
+
+fn remember(app: &AppHandle, change: impl FnOnce(&mut Saved)) {
+    let Some(file) = saved_file(app) else { return };
+    let mut saved = read_saved(&file);
+    change(&mut saved);
+    if let Ok(text) = serde_json::to_vec(&saved)
+        && let Err(e) = std::fs::write(file, text)
+    {
+        log::line(&format!("cannot remember the on-screen deck: {e}"));
+    }
 }
 
 /// Whether a window whose corner is at `place` can still be reached on a monitor
@@ -152,12 +225,15 @@ fn on_monitor(place: (i32, i32), origin: (i32, i32), size: (u32, u32)) -> bool {
 }
 
 pub fn remember_place(app: &AppHandle) {
-    let place = app.get_webview_window(LABEL).and_then(|w| w.outer_position().ok());
-    if let (Some(place), Some(file)) = (place, place_file(app))
-        && let Ok(text) = serde_json::to_vec(&(place.x, place.y))
-        && let Err(e) = std::fs::write(file, text)
-    {
-        log::line(&format!("cannot remember where the on-screen deck was: {e}"));
+    if let Some(place) = app.get_webview_window(LABEL).and_then(|w| w.outer_position().ok()) {
+        remember(app, |saved| saved.place = Some((place.x, place.y)));
+    }
+}
+
+/// Opens the window again if it was open when the application last ended.
+pub fn reopen(app: &AppHandle) {
+    if saved(app).open {
+        show(app);
     }
 }
 
@@ -168,9 +244,10 @@ pub fn show(app: &AppHandle) {
         let _ = window.unminimize();
         return;
     }
+    let size = window_size(&descriptor(saved(app).keys));
     let built = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
         .title("DeckFlux")
-        .inner_size(440.0, 272.0)
+        .inner_size(size.width, size.height)
         .min_inner_size(260.0, 165.0)
         .maximizable(false)
         .always_on_top(true)
@@ -189,7 +266,7 @@ pub fn show(app: &AppHandle) {
             on_monitor(*place, (origin.x, origin.y), (size.width, size.height))
         })
     };
-    let place = place_file(app).and_then(|f| saved_place(&f)).filter(reachable).or_else(|| {
+    let place = saved(app).place.filter(reachable).or_else(|| {
         // Near the lower right corner, above the task bar.
         let monitor = window.primary_monitor().ok()??;
         let (area, size) = (monitor.work_area(), window.outer_size().ok()?);
@@ -202,10 +279,12 @@ pub fn show(app: &AppHandle) {
         let _ = window.set_position(PhysicalPosition::new(x, y));
     }
     let _ = window.show();
+    remember(app, |saved| saved.open = true);
     let handle = app.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { .. } = event {
             remember_place(&handle);
+            remember(&handle, |saved| saved.open = false);
         }
     });
 }
@@ -213,6 +292,13 @@ pub fn show(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unknown_size_is_the_usual_one() {
+        assert_eq!(descriptor(32).key_columns, 8);
+        assert_eq!(descriptor(0).keys, 15);
+        assert_eq!(descriptor(7).keys, 15);
+    }
 
     #[test]
     fn a_place_off_every_monitor_is_not_used() {
