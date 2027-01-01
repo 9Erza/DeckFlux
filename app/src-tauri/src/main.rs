@@ -4,6 +4,7 @@ mod feeds;
 mod i18n;
 mod icons;
 mod log;
+mod panel;
 mod readings;
 mod runtime;
 mod secrets;
@@ -60,6 +61,7 @@ pub struct Shared {
 /// The tray menu entries, kept to change their language.
 struct TrayItems {
     open: MenuItem<Wry>,
+    screen: MenuItem<Wry>,
     quit: MenuItem<Wry>,
 }
 
@@ -67,6 +69,7 @@ impl TrayItems {
     fn translate(&self, language: Option<&str>) {
         let system = i18n::system_language();
         let _ = self.open.set_text(i18n::text(language, &system, "tray.open"));
+        let _ = self.screen.set_text(i18n::text(language, &system, "tray.panel"));
         let _ = self.quit.set_text(i18n::text(language, &system, "tray.quit"));
     }
 }
@@ -339,6 +342,8 @@ fn main() {
             // `deckflux --quit` ends the running one, for installers and scripts.
             if args.iter().any(|a| a == "--quit") {
                 app.exit(0);
+            } else if args.iter().any(|a| a == "--panel") {
+                panel::show(app);
             } else {
                 show_window(app);
             }
@@ -369,7 +374,10 @@ fn main() {
             sound_devices,
             list_plugins,
             open_plugins,
-            open_logs
+            open_logs,
+            panel::open_panel,
+            panel::panel_images,
+            panel::panel_press
         ])
         .setup(|app| {
             // Nothing was running to be told to quit.
@@ -414,21 +422,25 @@ fn main() {
                 deck_errors: BTreeMap::new(),
                 first_run,
             };
+            app.manage(Arc::new(panel::Panel::default()));
             let state = App(Arc::new(Mutex::new(shared)));
             app.manage(state.clone());
             runtime::start(app.handle().clone(), state);
 
             let open = MenuItem::with_id(app, "open", "", true, None::<&str>)?;
+            let screen = MenuItem::with_id(app, "panel", "", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "", true, None::<&str>)?;
-            let items = TrayItems { open: open.clone(), quit: quit.clone() };
+            let items =
+                TrayItems { open: open.clone(), screen: screen.clone(), quit: quit.clone() };
             items.translate(language.as_deref());
             app.manage(items);
             let mut tray = TrayIconBuilder::new()
                 .tooltip("DeckFlux")
-                .menu(&Menu::with_items(app, &[&open, &quit])?)
+                .menu(&Menu::with_items(app, &[&open, &screen, &quit])?)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "open" => show_window(app),
+                    "panel" => panel::show(app),
                     "quit" => app.exit(0),
                     _ => {}
                 })
@@ -445,6 +457,9 @@ fn main() {
             if !std::env::args().any(|a| a == "--hidden") {
                 show_window(app.handle());
             }
+            if std::env::args().any(|a| a == "--panel") {
+                panel::show(app.handle());
+            }
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -452,6 +467,7 @@ fn main() {
 
     app.run(|handle, event| {
         if let RunEvent::Exit = event {
+            panel::remember_place(handle);
             darken(handle);
         }
         // Closing the window frees the webview; the deck keeps working from the tray.

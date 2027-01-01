@@ -402,5 +402,8 @@
   "app.pageLater": "Przesuń stronę dalej",
   "app.copyPage": "Powiel stronę",
   "fields.zone": "Strefa czasowa",
-  "fields.zoneOwn": "Tego komputera"
+  "fields.zoneOwn": "Tego komputera",
+  "tray.panel": "Deck na ekranie",
+  "deck.screen": "Deck na ekranie",
+  "app.panel": "Otwórz deck na ekranie"
 }

@@ -22,6 +22,7 @@ use crate::{
     App, DeckInfo,
     feeds::Feeds,
     i18n,
+    panel::{self, ScreenDeck},
     readings::{Load, face_of_feed},
     tile::{self, Overlay},
 };
@@ -52,8 +53,13 @@ pub fn start(handle: AppHandle, app: App) {
         }
     });
     // Each model of deck has its own thread, so none waits for another.
-    watch(Akp05e::open, handle.clone(), app.clone(), actions.clone(), feeds.clone());
-    watch(Hsv293s::open, handle, app, actions, feeds);
+    let usb = Duration::from_secs(2);
+    watch(Akp05e::open, handle.clone(), app.clone(), actions.clone(), feeds.clone(), usb);
+    watch(Hsv293s::open, handle.clone(), app.clone(), actions.clone(), feeds.clone(), usb);
+    let screen = handle.clone();
+    // Looking for a window costs next to nothing, and it should fill at once.
+    let soon = Duration::from_millis(200);
+    watch(move || ScreenDeck::open(screen.clone()), handle, app, actions, feeds, soon);
 }
 
 /// Serves a kind of deck whenever one is plugged in.
@@ -74,6 +80,8 @@ fn watch<D: Deck, F: Future<Output = Result<Option<D>, DeviceError>>>(
     app: App,
     actions: Sender<(Actions, Servers)>,
     feeds: Feeds,
+    // How long to wait before looking for the deck again.
+    pause: Duration,
 ) {
     thread::spawn(move || {
         // The image conversion needs a runtime with worker threads.
@@ -98,7 +106,7 @@ fn watch<D: Deck, F: Future<Output = Result<Option<D>, DeviceError>>>(
                     // Most often another program, such as the maker's, has the deck.
                     Err(e) => report::<D>(&app, &handle, Some(e.to_string())),
                 }
-                tokio::time::sleep(Duration::from_secs(2)).await;
+                tokio::time::sleep(pause).await;
             }
         });
     });
@@ -245,7 +253,8 @@ async fn serve(
             let minutes = app.lock().engine.config().sleep_after;
             let limit = Duration::from_secs(u64::from(minutes) * 60);
             let idle = deckflux_platform::idle_time().min(touched.elapsed());
-            let now = minutes > 0 && idle >= limit;
+            // The deck on the screen has nothing to switch off.
+            let now = minutes > 0 && idle >= limit && d.id != panel::DESCRIPTOR.id;
             if now != asleep {
                 asleep = now;
                 // Sends the brightness again.
@@ -549,7 +558,7 @@ fn act(
     }
 }
 
-fn data_url(picture: &DynamicImage) -> Option<String> {
+pub(crate) fn data_url(picture: &DynamicImage) -> Option<String> {
     let mut png = std::io::Cursor::new(Vec::new());
     picture.write_to(&mut png, ImageFormat::Png).ok()?;
     Some(format!("data:image/png;base64,{}", STANDARD.encode(png.into_inner())))

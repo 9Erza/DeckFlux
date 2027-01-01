@@ -50,7 +50,7 @@
         .map(([button, picture]) => [button.slice(prefix.length), picture]),
     );
   });
-  const deckName = (d) => config.deck_names?.[d.id] || d.name;
+  const deckName = (d) => config.deck_names?.[d.id] || (d.id === "screen" ? t("deck.screen") : d.name);
   let profile = $derived(config?.profiles[config.active_profile]);
   let controls = $derived(profile?.folders[folder] ?? {});
   let pages = $derived(profile?.pages ?? []);
@@ -814,6 +814,9 @@
           </button>
         </div>
       </details>
+      <button aria-label={t("app.panel")} title={t("app.panel")} onclick={() => invoke("open_panel")}>
+        <Icon name="monitor" size={16} />
+      </button>
       <button aria-label={t("app.settings")} title={t("app.settings")} onclick={() => (settings = true)}>
         <Icon name="settings" size={16} />
       </button>

@@ -1,5 +1,5 @@
 {
   "identifier": "default",
-  "windows": ["main"],
+  "windows": ["main", "panel"],
   "permissions": ["core:default", "autostart:default", "dialog:allow-open", "dialog:allow-save"]
 }

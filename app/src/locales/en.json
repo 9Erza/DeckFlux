@@ -402,5 +402,8 @@
   "app.pageLater": "Move page later",
   "app.copyPage": "Duplicate page",
   "fields.zone": "Time zone",
-  "fields.zoneOwn": "This computer's"
+  "fields.zoneOwn": "This computer's",
+  "tray.panel": "On-screen deck",
+  "deck.screen": "On-screen deck",
+  "app.panel": "Open the on-screen deck"
 }

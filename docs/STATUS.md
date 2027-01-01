@@ -62,6 +62,9 @@ After alpha.2, to check:
 
 1. A key that opens a missing program gets a red frame for a few seconds.
 
+2. The on-screen deck: a click runs the key, and a shortcut or text lands in the program that was
+   in front. It can be dragged, and opens again where it was left.
+
 ## Known limits
 
 - Long text is pasted through the clipboard, which comes back as plain text.
@@ -76,5 +79,5 @@ After alpha.2, to check:
 
 ## Ideas for next time
 
-- Twitch, Spotify and Philips Hue actions; a deck on the screen.
+- Twitch, Spotify and Philips Hue actions.
 - Twitch actions need an application registered by the owner.
