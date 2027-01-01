@@ -200,13 +200,13 @@ pub fn view(dial: &str, mode: &DialMode) -> DialReading {
             let Ok(program) = named(program) else {
                 return DialReading { value: "-".into(), ..DialReading::default() };
             };
-            level_view(crate::level(&Action::AppVolume { program, command: Volume::Up }))
+            level_view(crate::level(&Action::AppVolume { program, command: Volume::Up, step: 1 }))
         }
         DialFunction::ActiveVolume => {
             let Some(program) = crate::foreground_program() else {
                 return DialReading { value: "-".into(), ..DialReading::default() };
             };
-            level_view(crate::level(&Action::AppVolume { program, command: Volume::Up }))
+            level_view(crate::level(&Action::AppVolume { program, command: Volume::Up, step: 1 }))
         }
         DialFunction::Mixer => {
             let programs = sound_programs();

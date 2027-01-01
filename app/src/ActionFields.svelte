@@ -432,6 +432,16 @@
         {/each}
       </select>
     </label>
+    {#if action.params.command !== "mute"}
+      <label>
+        {t("fields.volumeStep")}
+        <select value={action.params.step ?? 1} onchange={(e) => set("step", Number(e.target.value))}>
+          {#each [1, 2, 5, 10] as n (n)}
+            <option value={n}>{n}%</option>
+          {/each}
+        </select>
+      </label>
+    {/if}
     <p>{t("fields.appVolumeHint")}</p>
   {/if}
 {:else if action?.id === "audio_output" || action?.id === "audio_input"}

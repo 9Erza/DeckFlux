@@ -1234,6 +1234,26 @@ pub fn bar(image: DynamicImage, percent: u8, muted: bool) -> DynamicImage {
     image.into()
 }
 
+/// Sets a cover into a rounded card with a thin light edge, black around it.
+pub fn card(image: DynamicImage) -> DynamicImage {
+    let mut image = image.into_rgba8();
+    let (width, height) = (image.width() as f32, image.height() as f32);
+    let (inset, radius) = ((height * 0.045).round(), height * 0.16);
+    for (x, y, pixel) in image.enumerate_pixels_mut() {
+        // The distance outside the rounded rectangle, negative inside it.
+        let dx = (x as f32 + 0.5 - width / 2.0).abs() - (width / 2.0 - inset - radius);
+        let dy = (y as f32 + 0.5 - height / 2.0).abs() - (height / 2.0 - inset - radius);
+        let out = dx.max(0.0).hypot(dy.max(0.0)) + dx.max(dy).min(0.0) - radius;
+        let cover = (0.5 - out).clamp(0.0, 1.0);
+        let edge = (1.2 - (out + 1.0).abs()).clamp(0.0, 1.0) * 0.35;
+        for channel in &mut pixel.0[..3] {
+            let lit = f32::from(*channel) * (1.0 - edge) + 255.0 * edge;
+            *channel = (lit * cover).round() as u8;
+        }
+    }
+    image.into()
+}
+
 /// `#rrggbb`, as the window stores colours.
 pub fn color(hex: Option<&str>) -> [u8; 3] {
     let parsed = hex.and_then(|h| u32::from_str_radix(h.strip_prefix('#')?, 16).ok());
@@ -1614,4 +1634,13 @@ fn people_samples() {
         }
     }
     sheet.save(std::env::temp_dir().join("deckflux-people.png")).unwrap();
+}
+
+#[cfg(test)]
+#[test]
+fn a_card_is_black_around_and_keeps_its_middle() {
+    let white = DynamicImage::ImageRgba8(RgbaImage::from_pixel(112, 112, Rgba([200; 4])));
+    let card = card(white).into_rgba8();
+    assert_eq!(card.get_pixel(0, 0).0[..3], [0; 3]);
+    assert_eq!(card.get_pixel(56, 56).0[..3], [200; 3]);
 }

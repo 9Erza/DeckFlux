@@ -493,6 +493,9 @@ async fn serve(
                 let mut picture = from_picture
                     .or_else(|| face.image.as_deref().and_then(decode_data_url))
                     .unwrap_or_else(|| DynamicImage::new_rgb8(width, height));
+                if face.overlay.media.as_ref().is_some_and(|m| m.art) {
+                    picture = tile::card(picture);
+                }
                 if let Some((percent, muted)) = face.level {
                     picture = tile::bar(picture, percent, muted);
                 }

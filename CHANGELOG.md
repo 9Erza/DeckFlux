@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Album art sits in a rounded card. A program's volume moves by 1% a notch (2, 5 or 10 to choose),
+  and changing the program on a knob changes left, right and press together.
 - "Who's talking" shows avatars (now on unless switched off), centred on black, with an icon beside
   anyone muted or deafened. A Discord microphone key shows struck-through headphones while you are
   deafened, and pressing it brings microphone and sound back, as in Discord.

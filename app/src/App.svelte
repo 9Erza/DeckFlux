@@ -204,9 +204,34 @@
     });
   }
 
+  /**
+   * A knob's other two controls that set the volume of the same program as this one did, moved to
+   * its new program and step, so that left, right and press are changed at once.
+   */
+  function sameKnob(control, action) {
+    const [kind, knob] = control.split(":");
+    const old = controls[control]?.action?.params?.program;
+    if (!kind.startsWith("knob-") || action?.id !== "app_volume" || !old) return [];
+    return ["knob-left", "knob-right", "knob-press"]
+      .map((k) => `${k}:${knob}`)
+      .filter((other) => {
+        const a = controls[other]?.action;
+        return other !== control && a?.id === "app_volume" && a.params.program === old;
+      })
+      .map((other) => {
+        const { program, step } = action.params;
+        const params = { ...controls[other].action.params, program, step };
+        return [other, { ...controls[other], action: { ...controls[other].action, params } }];
+      });
+  }
+
   function update(patch) {
     const [control, name] = [selected, folder];
+    const others = sameKnob(control, patch.action);
     return put(control, { ...controls[control], ...patch })
+      .then(async () => {
+        for (const [other, binding] of others) await put(other, binding, name);
+      })
       .then(() => patch.action?.id === "open" && siteIcon(control, name, patch.action.params.target))
       .catch((e) => (error = e.message));
   }

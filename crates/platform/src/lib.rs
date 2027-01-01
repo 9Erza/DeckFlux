@@ -98,8 +98,8 @@ pub fn execute(action: &Action) -> Result<(), ExecuteError> {
         Action::Mouse { command } => mouse(*command)?,
         Action::System { command } => system(*command)?,
         Action::Microphone { command } => microphone(*command)?,
-        Action::AppVolume { program, command } => {
-            program_volume(&named(program)?, *command)?
+        Action::AppVolume { program, command, step } => {
+            program_volume(&named(program)?, *command, *step)?
         }
         Action::AudioOutput { devices } => next_output(devices)?,
         Action::AudioInput { devices } => next_input(devices)?,
@@ -197,7 +197,7 @@ pub fn open_programs() -> Vec<String> {
 pub fn is_on(action: &Action) -> bool {
     let muted = match action {
         Action::Microphone { .. } => audio::microphone_muted(),
-        Action::AppVolume { program, command: Volume::Mute } => {
+        Action::AppVolume { program, command: Volume::Mute, .. } => {
             named(program).and_then(|p| audio::program_muted(&p))
         }
         Action::Media { command: Media::Mute } => audio::output_muted(),
@@ -449,7 +449,7 @@ fn microphone(_: deckflux_core::Microphone) -> Result<(), ExecuteError> {
 }
 
 #[cfg(not(windows))]
-fn program_volume(_: &str, _: deckflux_core::Volume) -> Result<(), ExecuteError> {
+fn program_volume(_: &str, _: deckflux_core::Volume, _: u8) -> Result<(), ExecuteError> {
     Err(NO_AUDIO.into())
 }
 
