@@ -647,7 +647,6 @@ struct ScreenSlot {
     dial: Option<DialView>,
 }
 
-#[allow(clippy::too_many_arguments)]
 /// How often this screen's picture moves, if it does.
 fn moves(slot: &ScreenSlot) -> Option<Duration> {
     let action = slot.binding.as_ref()?.action.as_ref()?.resolve()?;
@@ -663,6 +662,7 @@ fn moves(slot: &ScreenSlot) -> Option<Duration> {
     Some(crate::mascot::step(crate::agents::state(tool).phase))
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_screens(
     slots: Vec<ScreenSlot>,
     language: Option<&str>,
