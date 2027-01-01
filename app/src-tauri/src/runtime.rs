@@ -265,6 +265,8 @@ async fn serve(
     let mut last_redraw = Instant::now();
     // Whether a tile that moves by itself (now playing, a waiting agent) is visible.
     let mut media_visible = false;
+    // How often the moving pictures on show want to be drawn.
+    let mut motion: Option<Duration> = None;
     // What each screen shows, so only changes are sent.
     let mut shown: BTreeMap<Control, Face> = BTreeMap::new();
     loop {
@@ -322,6 +324,8 @@ async fn serve(
         // The fast path for meters and speaking rings, capped at ten redraws a second.
         let live_due = live_rev != last_live && last_redraw.elapsed() >= Duration::from_millis(100);
         let media_due = media_visible && last_redraw.elapsed() >= Duration::from_millis(250);
+        let motion_due = motion.is_some_and(|step| last_redraw.elapsed() >= step);
+        let moving_only;
         // Snapshot the targets, then do audio and DDC/CI reads outside the app lock.
         if !dark && (ask <= Instant::now() || app.lock().revision != seen) {
             let (mut checks, knobs) = app.lock().engine.on_deck(d.id, |engine| {
@@ -373,7 +377,9 @@ async fn serve(
             let dirty = shared.revision != std::mem::replace(&mut seen, shared.revision);
             shared.failed.retain(|_, until| *until > Instant::now());
             let failed = shared.failed.clone();
-            (!dark && (due || dirty || live_due || media_due)).then(|| {
+            let slow = due || dirty || live_due || media_due;
+            moving_only = !slow;
+            (!dark && (slow || motion_due)).then(|| {
                 let now = Instant::now();
                 let (obs_server, discord_settings, ask_wanted, language, brightness, slots) =
                     shared.engine.on_deck(d.id, |engine| {
@@ -425,6 +431,7 @@ async fn serve(
             })
         };
         let redrew = redraw.is_some();
+        let started = Instant::now();
         if let Some((
             obs_server,
             discord_settings,
@@ -441,6 +448,9 @@ async fn serve(
             live.set_discord(discord_settings);
             media_visible = ask_wanted.media || ask_wanted.agents;
             live.want(d.id, ask_wanted);
+            motion = slots.iter().filter_map(moves).min();
+            // Between the regular redraws only what moves is drawn again.
+            let slots = slots.into_iter().filter(|s| !moving_only || moves(s).is_some()).collect();
             let screens = render_screens(
                 slots,
                 language.as_deref(),
@@ -469,7 +479,8 @@ async fn serve(
                 if overlay {
                     picture = tile::draw(picture, &face.overlay, face.color);
                 }
-                if watched {
+                // The window asks twice a second, so it need not follow the movement.
+                if watched && !moving_only {
                     let url =
                         (overlay || face.level.is_some() || face.on || face.picture.is_some())
                             .then(|| data_url(&picture))
@@ -492,7 +503,8 @@ async fn serve(
         }
         if redrew {
             last_live = live_rev;
-            last_redraw = Instant::now();
+            // From when it began, so that drawing does not slow the pace.
+            last_redraw = started;
         }
 
         if app.lock().quitting {
@@ -502,7 +514,11 @@ async fn serve(
         // Input ends the wait at once; the timeout only paces redraws and holds.
         let pending = app.lock().engine.on_deck(d.id, |e| e.pending());
         let live_pending = deckflux_platform::live().revision() != last_live;
-        let wait = Duration::from_millis(if pending || live_pending { 25 } else { 100 });
+        let mut wait = Duration::from_millis(if pending || live_pending { 25 } else { 100 });
+        if let Some(step) = motion.filter(|_| !sleeping) {
+            wait =
+                wait.min(step.saturating_sub(last_redraw.elapsed()).max(Duration::from_millis(1)));
+        }
         let inputs = deck.read(wait).await?;
         if !inputs.is_empty() {
             touched = Instant::now();
@@ -629,6 +645,21 @@ struct ScreenSlot {
     binding: Option<deckflux_core::Binding>,
     tile: Option<Tile>,
     dial: Option<DialView>,
+}
+
+/// How often this screen's picture moves, if it does.
+fn moves(slot: &ScreenSlot) -> Option<Duration> {
+    let action = slot.binding.as_ref()?.action.as_ref()?.resolve()?;
+    let Action::Agent { tool, mascot, view, still, .. } = action else { return None };
+    if still || view == "usage" || mascot == "none" || slot.dial.is_some() {
+        return None;
+    }
+    let tool = match tool.as_str() {
+        "claude_app" => "claude",
+        "chatgpt" => "codex",
+        other => other,
+    };
+    Some(crate::mascot::step(crate::agents::state(tool).phase))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -890,11 +921,17 @@ fn agent_face(
     AgentLook { mascot, view, pool, used, still }: AgentLook,
 ) -> Face {
     let word = |key: &str| i18n::text(language, &i18n::system_language(), key);
+    // The desktop apps share their tool's account and events.
+    let tool = match tool {
+        "claude_app" => "claude",
+        "chatgpt" => "codex",
+        other => other,
+    };
     let state = crate::agents::state(tool);
     let usage = crate::usage::get(tool, pool);
     let phase_key = match state.phase {
-        Phase::NoData => "agent.noData",
-        Phase::Idle => "agent.idle",
+        // Nothing to say before the first event: the tool's name is more use.
+        Phase::NoData | Phase::Idle => "",
         Phase::Working => "agent.working",
         Phase::Waiting => "agent.waiting",
         Phase::Done => "agent.done",
@@ -920,16 +957,19 @@ fn agent_face(
         _ if detailed || image.is_some() => None,
         "none" => None,
         "" => match tool {
-            "claude" | "claude_app" => Some("fox"),
-            "codex" | "chatgpt" => Some("robot"),
+            "claude" => Some("pixel_crab"),
+            "codex" => Some("code_cloud"),
             "antigravity" => Some("jelly"),
             "opencode" => Some("cat_hacker"),
             _ => None,
         },
         name => Some(name),
     };
-    let phase = word(phase_key);
-    let status = if shown.is_some() { phase } else { format!("{name} · {phase}") };
+    let status = match (phase_key, shown) {
+        ("", _) => name,
+        (key, Some(_)) => word(key),
+        (key, None) => format!("{name} · {}", word(key)),
+    };
     let now =
         SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
     // Claude Code's status line is fresher than what was last asked.
@@ -949,7 +989,7 @@ fn agent_face(
     let note = match usage.tokens {
         // Without limits the tokens are what there is to show.
         Some(tokens) if detailed || (bars.is_empty() && usage.problem.is_none()) => {
-            Some(format!("{} tok", short_count(tokens)))
+            Some(word("agent.tokens").replace("{n}", &short_count(tokens)))
         }
         _ if bars.is_empty() => usage.problem.map(word),
         _ => None,
@@ -958,10 +998,7 @@ fn agent_face(
         agent: Some(tile::AgentOverlay {
             status,
             status_color: alert.unwrap_or([235; 3]),
-            mascot: shown.and_then(|name| {
-                let frame = if still { 0 } else { crate::mascot::frame(state.phase, millis) };
-                crate::mascot::picture(name, state.phase, frame)
-            }),
+            mascot: shown.and_then(|name| crate::mascot::picture(name, state.phase, millis, still)),
             bars,
             note,
         }),

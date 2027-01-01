@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Mascots move smoothly; new ones for Claude Code and Codex; your own GIF or PNG mascots from a
+  folder. Keys name the tool instead of "No data"; ChatGPT and the Claude app are part of Codex and
+  Claude Code.
 - OpenCode 2 on the AI tool tile: its state through a small plugin, and the tokens of today.
 - 20 animated mascots made with Blender, picked from pictures; limits can show what is used; a
   step-by-step guide for connecting each AI tool.

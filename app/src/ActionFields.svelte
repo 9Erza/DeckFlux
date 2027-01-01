@@ -81,8 +81,13 @@
 
   let mascotList = $state.raw([]);
   $effect(() => {
-    if (action?.id === "agent" && !mascotList.length) invoke("mascots").then((list) => (mascotList = list || []));
+    if (action?.id === "agent" && !mascotList.length) loadMascots();
   });
+  function loadMascots() {
+    invoke("mascots").then((list) => (mascotList = list || []));
+  }
+  const mascotName = (name) =>
+    name.startsWith("custom:") ? name.slice(7) : t(`agent.mascot.${name || "own"}`);
 
   // Media sessions that could be followed by a now-playing key or media dial.
   let mediaSources = $state.raw([]);
@@ -628,8 +633,8 @@
 {:else if action?.id === "agent"}
   <label>
     {t("fields.agentTool")}
-    <select value={action.params?.tool ?? "claude"} onchange={(e) => set("tool", e.target.value)}>
-      {#each ["claude", "codex", "antigravity", "opencode", "claude_app", "chatgpt"] as tool (tool)}
+    <select value={{ claude_app: "claude", chatgpt: "codex" }[action.params?.tool] ?? action.params?.tool ?? "claude"} onchange={(e) => set("tool", e.target.value)}>
+      {#each ["claude", "codex", "antigravity", "opencode"] as tool (tool)}
         <option value={tool}>{t(`agent.tool.${tool}`)}</option>
       {/each}
     </select>
@@ -655,12 +660,17 @@
           type="button"
           class:chosen={(action.params?.mascot ?? "") === name}
           aria-pressed={(action.params?.mascot ?? "") === name}
-          title={t(`agent.mascot.${name || "own"}`)}
+          title={mascotName(name)}
           onclick={() => set("mascot", name)}
         >
-          {#if picture}<img src={picture} alt={t(`agent.mascot.${name}`)} />{:else}{t(`agent.mascot.${name || "own"}`)}{/if}
+          {#if picture}<img src={picture} alt={mascotName(name)} />{:else}{mascotName(name)}{/if}
         </button>
       {/each}
+    </div>
+    <p class="hint">{t("fields.agentOwn")}</p>
+    <div class="mascot-tools">
+      <button type="button" onclick={() => invoke("open_mascots")}>{t("fields.agentFolder")}</button>
+      <button type="button" onclick={loadMascots}>{t("fields.agentReload")}</button>
     </div>
     <label class="check">
       <input
@@ -1008,6 +1018,14 @@
   }
   .mascots button.chosen {
     outline: 2px solid var(--accent, #38bdf8);
+  }
+  .mascot-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .mascot-tools button {
+    width: auto;
   }
   .mascots img {
     width: 52px;

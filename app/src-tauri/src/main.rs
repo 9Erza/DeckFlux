@@ -414,11 +414,22 @@ fn ai_status(refresh: bool) -> Vec<AiTool> {
 }
 
 /// The mascots with a picture of each, for the editor.
-#[tauri::command]
-fn mascots() -> Vec<(&'static str, String)> {
+#[tauri::command(async)]
+fn mascots() -> Vec<(String, String)> {
     mascot::previews()
+        .into_iter()
         .map(|(name, png)| (name, format!("data:image/png;base64,{}", STANDARD.encode(png))))
         .collect()
+}
+
+/// Opens the folder where the user puts mascots of their own.
+#[tauri::command]
+fn open_mascots(app: State<'_, App>) -> Result<(), String> {
+    let folder = app.lock().path.with_file_name("mascots");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let target = folder.display().to_string();
+    let action = deckflux_core::Action::Open { target };
+    deckflux_platform::execute(&action).map_err(|e| e.to_string())
 }
 
 /// Adds or removes DeckFlux's hooks in one tool's own settings.
@@ -707,6 +718,7 @@ fn main() {
             ai_hooks,
             ai_status,
             mascots,
+            open_mascots,
             install_claude_statusline,
             remove_claude_statusline,
             claude_integration,
@@ -735,6 +747,7 @@ fn main() {
                 std::process::exit(0);
             }
             let path = app.path().app_config_dir()?.join("config.json");
+            mascot::set_folder(path.with_file_name("mascots"));
             log::start(&app.path().app_log_dir()?);
             log::line(&format!("DeckFlux {} started", env!("CARGO_PKG_VERSION")));
             let (config, load_error) = match Config::load(&path) {

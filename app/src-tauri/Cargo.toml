@@ -19,7 +19,7 @@ chrono-tz = { version = "0.10", default-features = false }
 deckflux-core = { path = "../../crates/core" }
 deckflux-devices = { path = "../../crates/devices" }
 deckflux-platform = { path = "../../crates/platform" }
-image = { workspace = true, features = ["png"] }
+image = { workspace = true, features = ["gif", "png"] }
 serde.workspace = true
 serde_json.workspace = true
 sys-locale = "0.3"

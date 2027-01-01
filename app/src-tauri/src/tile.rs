@@ -168,7 +168,7 @@ pub struct Overlay {
 pub struct AgentOverlay {
     pub status: String,
     pub status_color: [u8; 3],
-    pub mascot: Option<std::sync::Arc<deckflux_platform::Picture>>,
+    pub mascot: Option<(std::sync::Arc<deckflux_platform::Picture>, crate::mascot::Pose)>,
     /// A bar's text, how full it is, and what is left of the limit (its colour).
     pub bars: Vec<(String, u8, u8)>,
     pub note: Option<String>,
@@ -287,18 +287,21 @@ fn draw_agent(image: &mut RgbaImage, agent: &AgentOverlay, font: &FontVec, color
     let bars = &agent.bars[..agent.bars.len().min(2)];
     // Beside a mascot on a square key the two bars share a row, which leaves it room.
     let paired = agent.mascot.is_some() && !wide && bars.len() == 2 && agent.note.is_none();
-    let rows = if paired { 1 } else { bars.len() + usize::from(agent.note.is_some()) };
+    let notes = agent.note.as_deref().map_or(0, |n| n.lines().count());
+    let rows = if paired { 1 } else { bars.len() + notes };
     let below = height - margin - rows as f32 * (row + 2.0);
     let middle = (left + room / 2.0, margin + row / 2.0);
     centred(image, font, &agent.status, row, middle, room, agent.status_color);
-    if let Some(picture) = &agent.mascot {
+    if let Some((picture, pose)) = &agent.mascot {
         let (x, y, size) = if wide {
             (margin, margin, height - 2.0 * margin)
         } else {
             let size = (below - margin - row).min(room);
             ((width - size) / 2.0, margin + row, size)
         };
-        draw_smooth(image, picture, x, y, size);
+        let part = |of: i32| size * of as f32 / 1000.0;
+        let place = (x + part(pose.x), y + part(pose.y), part(pose.width), part(pose.height));
+        draw_smooth(image, picture, place);
     }
     // Without a mascot the rows sit under the state instead of at the bottom.
     let top = if agent.mascot.is_some() && !wide { below } else { margin + row * 1.5 };
@@ -324,34 +327,55 @@ fn draw_agent(image: &mut RgbaImage, agent: &AgentOverlay, font: &FontVec, color
         let at = (x + long / 2.0, y + row / 2.0);
         centred(image, font, text, row * 0.9, at, long * 0.96, color);
     }
-    if let Some(note) = &agent.note {
-        let at = (left + room / 2.0, top + bars.len() as f32 * (row + 2.0) + row / 2.0);
-        centred(image, font, note, row * 0.9, at, room, color);
+    for (i, line) in agent.note.iter().flat_map(|n| n.lines()).enumerate() {
+        let y = top + (bars.len() + i) as f32 * (row + 2.0) + row / 2.0;
+        centred(image, font, line, row * 0.9, (left + room / 2.0, y), room, color);
     }
 }
 
-/// Draws a picture scaled with smooth edges.
+/// Draws a picture into a place of any size, between pixels too, so that slow
+/// movement does not jerk.
 fn draw_smooth(
     image: &mut RgbaImage,
     picture: &deckflux_platform::Picture,
-    x: f32,
-    y: f32,
-    size: f32,
+    (x, y, width, height): (f32, f32, f32, f32),
 ) {
-    let Some(source) = RgbaImage::from_raw(picture.width, picture.height, picture.rgba.clone())
-    else {
-        return;
-    };
-    if size < 8.0 {
+    let (w, h) = (picture.width as i32, picture.height as i32);
+    if width < 8.0 || height < 8.0 || picture.rgba.len() < (w * h * 4) as usize {
         return;
     }
-    let scaled = image::imageops::resize(
-        &source,
-        size as u32,
-        size as u32,
-        image::imageops::FilterType::Triangle,
-    );
-    image::imageops::overlay(image, &scaled, x as i64, y as i64);
+    let texel = |tx: i32, ty: i32| -> [f32; 4] {
+        if tx < 0 || ty < 0 || tx >= w || ty >= h {
+            return [0.0; 4];
+        }
+        let p = &picture.rgba[((ty * w + tx) * 4) as usize..][..4];
+        let alpha = f32::from(p[3]) / 255.0;
+        // Colours weighted by their cover, so clear pixels do not darken edges.
+        [f32::from(p[0]) * alpha, f32::from(p[1]) * alpha, f32::from(p[2]) * alpha, alpha]
+    };
+    for py in y.floor() as i32..(y + height).ceil() as i32 {
+        let sy = (py as f32 + 0.5 - y) / height * h as f32 - 0.5;
+        for px in x.floor() as i32..(x + width).ceil() as i32 {
+            let sx = (px as f32 + 0.5 - x) / width * w as f32 - 0.5;
+            let (tx, ty) = (sx.floor() as i32, sy.floor() as i32);
+            let (fx, fy) = (sx - tx as f32, sy - ty as f32);
+            let mut mixed = [0.0; 4];
+            for (dx, dy, part) in [
+                (0, 0, (1.0 - fx) * (1.0 - fy)),
+                (1, 0, fx * (1.0 - fy)),
+                (0, 1, (1.0 - fx) * fy),
+                (1, 1, fx * fy),
+            ] {
+                for (sum, value) in mixed.iter_mut().zip(texel(tx + dx, ty + dy)) {
+                    *sum += value * part;
+                }
+            }
+            if mixed[3] > 0.004 {
+                let color = [0, 1, 2].map(|i| (mixed[i] / mixed[3]).round().min(255.0) as u8);
+                blend(image, px, py, color, mixed[3].min(1.0));
+            }
+        }
+    }
 }
 
 /// Mixes `color` into one pixel; outside the image nothing happens.
@@ -1232,10 +1256,10 @@ fn agent_samples() {
     let folder = std::env::temp_dir().join("deckflux-samples");
     std::fs::create_dir_all(&folder).unwrap();
     let cases = [
-        ("cat_hacker", Phase::Working, "Pracuje…", (112, 112), false),
-        ("capybara", Phase::Waiting, "Czeka na Ciebie", (176, 112), false),
+        ("pixel_crab", Phase::Working, "Pracuje…", (112, 112), false),
+        ("code_cloud", Phase::Waiting, "Czeka na Ciebie", (176, 112), false),
         ("shiba", Phase::Done, "Gotowe", (112, 112), false),
-        ("cat_black", Phase::NoData, "Brak danych", (112, 112), false),
+        ("cat_black", Phase::NoData, "Codex", (112, 112), false),
         ("fox", Phase::Idle, "Codex · Gotowe", (112, 112), true),
     ];
     for (i, (name, phase, status, (w, h), usage)) in cases.into_iter().enumerate() {
@@ -1243,7 +1267,7 @@ fn agent_samples() {
             agent: Some(AgentOverlay {
                 status: status.into(),
                 status_color: [235; 3],
-                mascot: (!usage).then(|| crate::mascot::picture(name, phase, 0)).flatten(),
+                mascot: (!usage).then(|| crate::mascot::picture(name, phase, 0, true)).flatten(),
                 bars: vec![("5h 83%".into(), 83, 83), ("7d 12% · 5d 2h".into(), 12, 12)],
                 note: usage.then(|| "13.8M tok".into()),
             }),
