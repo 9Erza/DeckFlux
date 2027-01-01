@@ -90,8 +90,12 @@
     const timer = setInterval(async () => {
       if (!document.hidden && deck) values = await invoke("live");
     }, 500);
+    const drawn = listen("live", async ({ payload: id }) => {
+      if (!document.hidden && id === deck?.id) values = await invoke("live");
+    });
     return () => {
       clearInterval(timer);
+      drawn.then((stop) => stop());
       unlisten.then((stop) => stop());
     };
   });
