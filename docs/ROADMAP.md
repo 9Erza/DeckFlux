@@ -114,6 +114,15 @@ or anyone else's artwork.
 - Themes for a whole profile, and sharing a style between keys.
 - Our own graphic assets (Blender is welcome as a tool; ship only what we made).
 
+## Icons, third-party plugins and games (later)
+
+- Ready-made icon sets, starting with sim racing and driving games (Euro Truck Simulator 2,
+  Assetto Corsa, Forza); only our own drawings.
+- Game integrations: telemetry and controls for Forza, Euro Truck Simulator 2 and Assetto Corsa,
+  through interfaces the games publish.
+- Running plugins made for Elgato, Mirabox and AJAZZ software, unofficially: the user adds the
+  files, DeckFlux ships none. Needs research into each format and its licence terms.
+
 ## Later
 
 Twitch and Philips Hue, macOS support ([MACOS.md](MACOS.md)), a release when the owner asks.

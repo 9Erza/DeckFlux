@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Installed plugins' actions are listed on their own under "Your plugins".
 - The support key now starts at the top left, also on new profiles; remove it like any other.
 - A first-start tour: choose keys (now also AI tools and Discord), connect them with help, and
   read four hints. It can be run again from the settings.

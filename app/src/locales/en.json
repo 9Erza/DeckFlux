@@ -799,5 +799,7 @@
   "app.runTour": "Run the tour",
   "page.ai": "AI tools",
   "page.discord": "Discord",
-  "page.streaming": "Streaming"
+  "page.streaming": "Streaming",
+  "fields.pluginsNone": "No plugins yet. Put a plugin's folder into the one below. Running plugins made for Elgato, Mirabox and AJAZZ is planned and does not work yet.",
+  "fields.pluginsMore": "After adding a plugin, open the list again."
 }
