@@ -817,6 +817,12 @@ impl Session {
         if !want_avatars {
             return;
         }
+        let current: HashSet<(String, String)> = state
+            .members
+            .iter()
+            .filter_map(|m| Some((m.user_id.clone(), m.avatar_hash.clone()?)))
+            .collect();
+        self.failed_avatars.retain(|key, _| current.contains(key));
         let now = Instant::now();
         for m in &mut state.members {
             let Some(hash) = m.avatar_hash.clone() else { continue };

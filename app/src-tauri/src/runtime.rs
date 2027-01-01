@@ -558,7 +558,9 @@ async fn serve(
             }
         }
 
-        if app.lock().quitting {
+        let quitting = app.lock().quitting;
+        if quitting {
+            app.lock().flush_pending_save();
             return within(deck.off()).await;
         }
 
@@ -607,6 +609,10 @@ async fn serve(
             // shortcut: a held key's failure is logged but not marked on the key, name
             // the control in the engine's tick to do that.
             act(handle, app, actions, d.id, None, |e| e.tick(Instant::now()));
+        }
+        if app.lock().pending_save_due() {
+            let mut shared = app.lock();
+            shared.flush_pending_save();
         }
 
         if keep_alive.elapsed() >= Duration::from_secs(10) {
@@ -1471,8 +1477,9 @@ fn act(
             let changed = switched || dimmed || before.as_ref() != engine.visible();
             (batch, changed, switched || dimmed, button)
         });
-        if save && let Err(e) = shared.save(&before) {
-            crate::log::line(&e);
+        if save {
+            // Especially brightness turns: write once the knob rests, not every tick.
+            shared.defer_save(before);
         }
         shared.revision += u64::from(changed);
         let servers = Servers { button, ..Servers::of(shared.engine.config(), &shared.path) };

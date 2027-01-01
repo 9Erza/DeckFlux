@@ -36,6 +36,7 @@ struct DialState {
     monitor: Option<u8>,
     monitor_asked: Option<Instant>,
     monitor_busy: bool,
+    monitor_epoch: u64,
 }
 
 fn state() -> &'static Mutex<DialState> {
@@ -47,6 +48,7 @@ fn state() -> &'static Mutex<DialState> {
             monitor: None,
             monitor_asked: None,
             monitor_busy: false,
+            monitor_epoch: 0,
         })
     })
 }
@@ -118,10 +120,11 @@ pub fn turn(dial: &str, mode: &DialMode, steps: i32) -> Result<(), ExecuteError>
         DialFunction::Zoom => {
             let repeat = steps.abs().clamp(1, 6);
             let wheel = if steps > 0 { -repeat } else { repeat };
+            let modifier = if cfg!(target_os = "macos") { Key::Meta } else { Key::Control };
             let mut enigo = crate::enigo()?;
-            enigo.key(Key::Control, Direction::Press)?;
+            enigo.key(modifier, Direction::Press)?;
             let result = enigo.scroll(wheel, Axis::Vertical);
-            let release = enigo.key(Key::Control, Direction::Release);
+            let release = enigo.key(modifier, Direction::Release);
             result?;
             release?;
             Ok(())
@@ -131,14 +134,7 @@ pub fn turn(dial: &str, mode: &DialMode, steps: i32) -> Result<(), ExecuteError>
             enigo.scroll(amount, Axis::Vertical)?;
             Ok(())
         }
-        DialFunction::History => {
-            let keys: Vec<String> = if steps < 0 {
-                ["ctrl", "z"].iter().map(|k| k.to_string()).collect()
-            } else {
-                ["ctrl", "y"].iter().map(|k| k.to_string()).collect()
-            };
-            repeat_hotkey(&keys, amount.abs().clamp(1, 8))
-        }
+        DialFunction::History => repeat_hotkey(&history_keys(steps), amount.abs().clamp(1, 8)),
         DialFunction::Shortcuts { left, right } => {
             let keys = if steps < 0 { left } else { right };
             if keys.is_empty() {
@@ -150,6 +146,17 @@ pub fn turn(dial: &str, mode: &DialMode, steps: i32) -> Result<(), ExecuteError>
         // Handled in the engine, which owns brightness and dial timers.
         DialFunction::Brightness | DialFunction::Timer => Ok(()),
     }
+}
+
+/// Undo and redo shortcut for the History dial.
+fn history_keys(steps: i32) -> Vec<String> {
+    let keys: &[&str] = match (cfg!(target_os = "macos"), steps < 0) {
+        (true, true) => &["meta", "z"],
+        (true, false) => &["meta", "shift", "z"],
+        (false, true) => &["ctrl", "z"],
+        (false, false) => &["ctrl", "y"],
+    };
+    keys.iter().map(|key| (*key).to_string()).collect()
 }
 
 fn repeat_hotkey(keys: &[String], times: i32) -> Result<(), ExecuteError> {
@@ -376,7 +383,7 @@ fn icon_for_cached(path: &str) -> Option<Arc<Picture>> {
 }
 
 fn cached_monitor_brightness() -> Option<u8> {
-    let (cached, refresh) = {
+    let (cached, refresh, epoch) = {
         let mut s = lock(state());
         let due = !s.monitor_busy
             && s.monitor_asked.is_none_or(|at| at.elapsed() >= Duration::from_secs(10));
@@ -384,15 +391,15 @@ fn cached_monitor_brightness() -> Option<u8> {
             s.monitor_busy = true;
             s.monitor_asked = Some(Instant::now());
         }
-        (s.monitor, due)
+        (s.monitor, due, s.monitor_epoch)
     };
     if refresh {
-        std::thread::spawn(|| {
+        std::thread::spawn(move || {
             let reading = monitor_brightness_percent();
             let changed = {
                 let mut s = lock(state());
                 s.monitor_busy = false;
-                if reading.is_some() && s.monitor != reading {
+                if s.monitor_epoch == epoch && reading.is_some() && s.monitor != reading {
                     s.monitor = reading;
                     true
                 } else {
@@ -530,6 +537,7 @@ fn adjust_monitor_brightness(delta: f32) -> Result<(), ExecuteError> {
                 let mut s = lock(state());
                 s.monitor = Some(value);
                 s.monitor_asked = Some(Instant::now());
+                s.monitor_epoch = s.monitor_epoch.wrapping_add(1);
             }
             crate::live().touch();
             Ok(())
@@ -633,6 +641,17 @@ mod tests {
         crate::media::set_wanted(false, changed);
         println!("microphone: {:?}", crate::dial::input_level());
         println!("brightness: {:?}", crate::dial::monitor_brightness_percent());
+    }
+
+    #[test]
+    fn history_shortcuts_follow_the_system() {
+        if cfg!(target_os = "macos") {
+            assert_eq!(super::history_keys(-1), ["meta", "z"]);
+            assert_eq!(super::history_keys(1), ["meta", "shift", "z"]);
+        } else {
+            assert_eq!(super::history_keys(-1), ["ctrl", "z"]);
+            assert_eq!(super::history_keys(1), ["ctrl", "y"]);
+        }
     }
 
     #[test]

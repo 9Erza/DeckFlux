@@ -65,23 +65,14 @@ pub fn url_status(url: &str) -> Result<(u16, Duration), ExecuteError> {
     Ok((response.status().as_u16(), start.elapsed()))
 }
 
-fn bytes(url: &str, limit: u64) -> Result<Vec<u8>, ExecuteError> {
-    let mut response = agent().get(url).header("user-agent", "DeckFlux").call()?;
-    if !response.status().is_success() {
-        return Err(format!("error.webhook|{}", response.status()).into());
-    }
-    let mut out = Vec::new();
-    response.body_mut().as_reader().take(limit).read_to_end(&mut out)?;
-    Ok(out)
-}
-
 /// The icon a web page names for itself, as a data URL. Only that site is asked.
 pub fn favicon(page: &str) -> Result<String, ExecuteError> {
-    let html = bytes(page, 256 * 1024).unwrap_or_default();
+    let origin = origin_of(page).ok_or("error.image")?;
+    let html = get_same_origin(page, &origin, 256 * 1024).unwrap_or_default();
     let mut places = icon_links(page, &String::from_utf8_lossy(&html));
-    places.extend(resolve(page, "/favicon.ico"));
+    places.extend(resolve(page, "/favicon.ico").filter(|url| same_origin(url, &origin)));
     for place in places.iter().take(3) {
-        let Ok(picture) = bytes(place, 512 * 1024) else { continue };
+        let Ok(picture) = get_same_origin(place, &origin, 512 * 1024) else { continue };
         if let Some(kind) = picture_kind(&picture) {
             return Ok(format!("data:{kind};base64,{}", STANDARD.encode(picture)));
         }
@@ -89,8 +80,62 @@ pub fn favicon(page: &str) -> Result<String, ExecuteError> {
     Err("error.image".into())
 }
 
-/// The addresses of `<link rel="…icon…">` tags, the large touch icon first.
+/// `scheme://host[:port]` in lower case, for http and https only.
+fn origin_of(url: &str) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    if scheme != "http" && scheme != "https" {
+        return None;
+    }
+    let host = rest.split(['/', '?', '#']).next()?.to_ascii_lowercase();
+    if host.is_empty() {
+        return None;
+    }
+    Some(format!("{scheme}://{host}"))
+}
+
+fn same_origin(url: &str, origin: &str) -> bool {
+    origin_of(url).as_deref() == Some(origin)
+}
+
+/// Fetches URL bytes, following only redirects that stay on `origin`.
+fn get_same_origin(url: &str, origin: &str, limit: u64) -> Result<Vec<u8>, ExecuteError> {
+    let client: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(TIMEOUT))
+        .http_status_as_error(false)
+        .max_redirects(0)
+        .build()
+        .into();
+    let mut current = url.to_string();
+    for _ in 0..4 {
+        if !same_origin(&current, origin) {
+            return Err("error.image".into());
+        }
+        let mut response = client.get(&current).header("user-agent", "DeckFlux").call()?;
+        let status = response.status().as_u16();
+        if (300..400).contains(&status) {
+            let location = response
+                .headers()
+                .get("location")
+                .and_then(|value| value.to_str().ok())
+                .and_then(|location| resolve(&current, location))
+                .ok_or("error.image")?;
+            current = location;
+            continue;
+        }
+        if !response.status().is_success() {
+            return Err(format!("error.webhook|{}", response.status()).into());
+        }
+        let mut out = Vec::new();
+        response.body_mut().as_reader().take(limit).read_to_end(&mut out)?;
+        return Ok(out);
+    }
+    Err("error.image".into())
+}
+
+/// The addresses of `<link rel="…icon…">` tags on the same site, the large touch icon first.
 fn icon_links(page: &str, html: &str) -> Vec<String> {
+    let Some(origin) = origin_of(page) else { return Vec::new() };
     let lower = html.to_ascii_lowercase();
     let mut found: Vec<(bool, String)> = lower
         .match_indices("<link")
@@ -102,7 +147,7 @@ fn icon_links(page: &str, html: &str) -> Vec<String> {
                 return None;
             }
             let address = resolve(page, attribute(tag, low, "href")?)?;
-            Some((!rel.contains("apple"), address))
+            same_origin(&address, &origin).then_some((!rel.contains("apple"), address))
         })
         .collect();
     found.sort_by_key(|(plain, _)| *plain);
@@ -321,15 +366,23 @@ mod tests {
 #[test]
 fn a_page_names_its_icon() {
     let html = r#"<head><LINK rel="icon" href="img/a.png"><link rel='apple-touch-icon' href='//cdn.example/b.png'>
+        <link rel="apple-touch-icon" href="//example.com/b.png"><link rel="icon" href="https://other.example/c.png">
         <link rel="mask-icon" href="/m.svg"><link rel="icon" href="javascript:1"><link rel="stylesheet" href="/c.css">"#;
     assert_eq!(
         icon_links("https://example.com/a/page?x=1", html),
-        ["https://cdn.example/b.png", "https://example.com/a/img/a.png"]
+        ["https://example.com/b.png", "https://example.com/a/img/a.png"]
     );
     assert_eq!(
         resolve("https://example.com", "/favicon.ico").unwrap(),
         "https://example.com/favicon.ico"
     );
+    assert_eq!(
+        origin_of("https://Example.COM:443/a?b").as_deref(),
+        Some("https://example.com:443")
+    );
+    assert!(same_origin("https://example.com/x", "https://example.com"));
+    assert!(!same_origin("https://cdn.example.com/x", "https://example.com"));
+    assert!(!same_origin("http://example.com/x", "https://example.com"));
     assert_eq!(resolve("file:///c:/x", "/favicon.ico"), None);
     assert_eq!(picture_kind(b"<html>"), None);
     assert_eq!(picture_kind(&[0, 0, 1, 0, 1]), Some("image/x-icon"));

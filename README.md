@@ -38,8 +38,8 @@ stream decków (np. AJAZZ i klonów Mirabox), z interfejsem po polsku.*
 - **Organisation**: profiles that follow the program in front, folders, pages, ready-made pages and
   buttons, your own icons, icon sets and colours, undo and redo, export and import, daily backups.
 - **Quiet**: decks go dark on a locked or idle computer and can be dimmed at night. Readings are
-  taken only while a tile that shows them is on a deck. In the tray it used 3 to 12 MB of memory
-  and under 1% of one core [on the computer it was measured on](docs/ARCHITECTURE.md#resource-use).
+  taken only while a tile that shows them is on a deck. In the tray it used about 4 to 16 MB of
+  private working set and under 1% of one core [on the computer it was measured on](docs/ARCHITECTURE.md#resource-use).
 - **No hardware needed to try it**: an on-screen deck of 6, 15 or 32 keys.
 - **English and Polish** ([adding a language](docs/TRANSLATING.md) needs no code).
 
@@ -102,7 +102,8 @@ Nothing, until you set something up that needs it:
   `cdn.discordapp.com` is contacted for member avatars while a tile or knob about people is on
   show (kept in RAM only; Settings can switch the list and the avatars off).
   All voice control uses local IPC.
-- Setting the address of a key that **opens a web page** asks that site for its icon.
+- Setting the address of a key that **opens a web page** asks that site for its icon (only that
+  site's origin is contacted, including redirects).
 - A **weather** tile sends the town name to [Open-Meteo](https://open-meteo.com).
 - **Website status**, **web value**, **webhook** and **Home Assistant** actions contact the
   addresses you enter.

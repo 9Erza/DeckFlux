@@ -9,6 +9,11 @@
   folder references, locales and countdown reset behaviour, tightened Discord privacy/lifecycle/IPC
   peer verification, moved DDC/CI monitor brightness reads off the device thread, bounded slow
   action threads, unified media session selection and hardened AI hooks and OBS polling.
+- Follow-up stabilization: deck changes such as brightness are written once input settles; unchanged
+  secrets are not rewritten and a refused credential store leaves a warning in Settings (`config.json`
+  is private on Unix); Discord reconnect/disconnect resets a stuck worker; favicon fetches stay on the
+  page origin; macOS History/Zoom dials use Command; imports with odd shapes are skipped safely and
+  errors show inside welcome/tour dialogs.
 - Starting sets also fill the knobs, the touch strip and the side screens, and no longer add
   OBS keys that do nothing. A [user guide](docs/GUIDE.md) was added.
 - "Save replay" has its own icon, a tape running back on itself, with its name under it.

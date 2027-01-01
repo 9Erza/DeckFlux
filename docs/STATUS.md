@@ -192,29 +192,33 @@ Checked against the owner's requests on 2027-01-01:
 ## Also open
 
 - The editor is checked in a browser with a stand-in deck, not by clicking the program's own window.
-- The tray resource figures were measured again after integrations and dials on 2027-01-01: static
-  5 MB / 0.1%, live case 20 MB / 1.2% of one core (ten keys, a dial, OBS off). The window, on-screen
-  deck and editor rows still come from before those changes; measure them again.
+- Resource use on 2027-01-01 after the stabilization follow-up: tray static 3.6 MB private working
+  set / 0.2% of one core / 251 handles; tray live tiles 15.6 MB / 0.7% / 480 handles; on-screen deck
+  with live tiles (32-key window) 110 MB / 1.6% / 4271 handles (see
+  [ARCHITECTURE.md](ARCHITECTURE.md#resource-use)). The editor window was not opened again because
+  it takes focus; the window-opened-closed and editor rows remain from the earlier measurement.
 - Measure resource use on a slower computer (see [ARCHITECTURE.md](ARCHITECTURE.md#resource-use)).
+- Decided in the 2027-01-01 stabilization follow-up:
+  - Discord member list and avatars stay on when a member tile/dial is visible (matching
+    `DiscordSettings::default()`, the wizard and the changelog); Settings can switch them off.
+  - Favicons and their redirects stay on the page's own origin; cross-host icon links are ignored.
+  - When the credential store refuses a secret, it stays in `config.json` and Settings shows a
+    warning; on Unix `config.json` is written with mode `0600`.
+  - Changes made on a deck, including brightness turns, are saved once the input settles.
+  - macOS `Zoom`/`History` dial shortcuts use Command (undo `Command+Z`, redo `Command+Shift+Z`).
+  - Discord reload/disconnect requests that do not confirm now reset the worker so an old session
+    cannot keep publishing or survive Disconnect.
+  - Imported payloads with odd shapes are skipped instead of crashing the import, and errors are
+    shown inside the welcome/tour dialogs too.
 - Open decisions from the stabilization review (2027-01-01):
-  - Discord privacy defaults: `DiscordSettings::default()` currently enables `show_members` and
-    `show_avatars` when a member tile/dial is visible (matching the UI checkboxes), whereas earlier
-    notes described them as off by default. Decide whether to keep on-by-default or switch to
-    off-by-default.
   - Night brightness vs manual brightness changes on a deck (`#27`): decide whether turning
     brightness while night dimming is active should adjust night brightness, temporarily override it,
     or keep changing daytime brightness with a UI hint.
-  - Favicon network policy (`#29`): decide whether `favicon` should keep following `<link>` icon
-    URLs and redirects across hosts or restrict to the page's own origin.
-  - Credential store refusal fallback (`#30`): decide whether to keep silently leaving secrets in
-    `config.json` when the OS credential store refuses, or show a warning / refuse saving secrets in
-    plain text.
   - Blank/duplicated page opener keys (`#10`): decide whether `New page` / `Duplicate page` should
     also add an opener key on the home page like ready-made pages do.
   - Sequence/Wait and nested `toggle`/`counter` semantics (`#26`): decide whether `Wait` steps add
     on top of `delay_ms` and whether imported nested toggles/counters need engine support.
-  - OpenCode `form.*` event payload schema (`#38`) and macOS `Zoom`/`History` dial shortcuts
-    (`ctrl` vs `meta`) still need verification against real targets.
-  - Hardware & runtime checks still owed after stabilization fixes: panel CPU/memory re-measurement
-    with delta updates, OBS Bridge/WebSocket behavior under delays and scene-item changes, real
-    Discord reconnect/disconnect and rapid member-volume turns, and physical AKP05E / FHOU checks.
+  - OpenCode `form.*` event payload schema (`#38`) still needs verification against a real target.
+  - Hardware & runtime checks still owed after stabilization fixes: OBS Bridge/WebSocket behavior
+    under delays and scene-item changes, real Discord reconnect/disconnect and rapid member-volume
+    turns, and physical AKP05E / FHOU checks.
