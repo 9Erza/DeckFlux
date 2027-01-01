@@ -68,7 +68,8 @@ The core imports no Tauri, operating system or HID library.
 - **The OBS password, the Home Assistant token and the Discord OAuth2 tokens live in the system's
   credential store** (Credential Manager, Keychain; crate `keyring`, MIT/Apache), not in
   `config.json`. A file from an earlier version is moved over at start and its backups are cleaned.
-  Where the store refuses, they stay in the file.
+  Where the store refuses, they stay in the file and Settings says so; config files are private to
+  the user on Unix (`0600`).
 - **Discord Desktop** ([DISCORD.md](DISCORD.md)) connects over local IPC (`\\?\pipe\discord-ipc-*`
   on Windows, Unix sockets elsewhere) using OAuth2 Authorization Code + PKCE (`S256`) as a public
   client (no client secret, no backend). Its worker follows the OBS pattern: it runs only while a
@@ -79,7 +80,8 @@ The core imports no Tauri, operating system or HID library.
   starts, deck errors, failed actions and panics. Settings has a button that opens it.
 - **Closing the window destroys the webview.** The device loop keeps running in the tray.
 - The configuration is `config.json` in the Tauri application config directory. A file
-  that cannot be read, or has a newer version, is never overwritten.
+  that cannot be read, or has a newer version, is never overwritten. Changes made on a deck, such
+  as turning brightness, are written once the input settles rather than on every tick.
 
 - **The on-screen deck is one more `Deck`** (`panel.rs`), so the device loop, profiles and live
   tiles treat it like hardware. Its window never takes the keyboard, and exists only while open.
@@ -131,32 +133,33 @@ The core imports no Tauri, operating system or HID library.
 
 ## Resource use
 
-Measured on 2027-01-01 on Windows 11 with an AMD Ryzen 7 9800X3D (16 threads), both owned decks
-connected. Memory is the private working set of the application and its WebView2 processes; CPU is
-a share of **one core**, over 30 seconds in the tray after start-up had settled.
+Measured on 2027-01-01 on Windows 11 with an AMD Ryzen 7 9800X3D (16 threads). Memory is the
+private working set of the application and its WebView2 processes; CPU is a share of **one core**,
+over 30 seconds after start-up had settled. Handles and threads sum the same processes.
 
-The tray rows were measured again after live integrations and dials landed. The static case had no
-keys configured. The live case had ten keys (clock with seconds, three monitor tiles, now playing
-for a paused Spotify session, two AI tool tiles, an OBS mute key with OBS off, timer, counter), one
-dial mode on the strip and a side-screen reading. The window, on-screen deck and editor rows were
-measured earlier the same day before those changes and were not repeated.
+The tray and on-screen deck rows were measured again after the stabilization changes. The static
+tray case had the owner's ten ordinary keys. The live case had ten keys (clock with seconds, CPU,
+memory, disk and graphics card tiles, now playing for a paused Spotify session, timer, counter,
+download and upload tiles) and one volume dial mode. The on-screen deck row had the same live keys
+in a 32-key window. The window opened and closed, editor and older static on-screen deck rows were
+measured earlier before those changes and were not repeated.
 
-| State | Memory | CPU |
-|-------|--------|-----|
-| In the tray, static keys | 5 MB | 0.1% |
-| In the tray, live tiles (ten keys, a dial, OBS off) | 20 MB | 1.2% |
-| Window opened and closed again, live tiles (earlier) | 15 MB | 0.5% |
-| On-screen deck, static keys (earlier) | 84 MB | 0.7% |
-| On-screen deck, live tiles (earlier) | 107 MB | 1.9% |
-| Editor open, static keys (earlier) | 120 MB | 0.3 to 1.9% |
-| Editor open, live tiles (earlier) | 140 MB | 2.0 to 2.9% |
+| State | Memory | CPU | Handles | Threads |
+|-------|--------|-----|---------|---------|
+| In the tray, static keys | 3.6 MB | 0.2% | 251 | 21 |
+| In the tray, live tiles (ten keys, a dial) | 15.6 MB | 0.7% | 480 | 27 |
+| On-screen deck, live tiles (32-key window) | 110 MB | 1.6% | 4271 | 209 |
+| Window opened and closed again, live tiles (earlier) | 15 MB | 0.5% | — | — |
+| On-screen deck, static keys (earlier) | 84 MB | 0.7% | — | — |
+| Editor open, static keys (earlier) | 120 MB | 0.3 to 1.9% | — | — |
+| Editor open, live tiles (earlier) | 140 MB | 2.0 to 2.9% | — | — |
 
-Almost all memory with a window open belongs to WebView2, which is why closing a window destroys
-it. The numbers have not been taken on a slower computer, where the same work costs a larger share.
-Live handling adds threads only while a key asks for it (OBS, media) and caps live redraws at ten a
-second, so the tray with the live case stays under the 2% target on this computer; an OBS session
-with a high-rate meter shown and a scrolling title on several keys has not been measured on a slow
-machine.
+Almost all memory, handles and threads with a window open belong to WebView2, which is why closing
+a window destroys it. The numbers have not been taken on a slower computer, where the same work
+costs a larger share. Live handling adds threads only while a key asks for it (OBS, media) and draws
+live meters and speaking rings at most twenty times a second (thirty for moving mascots), and deck
+changes such as brightness are saved once the input settles. An OBS session with a high-rate meter
+shown and a scrolling title on several keys has not been measured on a slow machine.
 
 ## Where things are
 

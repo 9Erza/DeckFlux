@@ -60,7 +60,9 @@ No user IDs, tokens, nicknames, avatars, or channel names were kept.
 - Access and refresh tokens are stored exclusively in the system credential store
   (`DeckFlux` / `discord-tokens` in Windows Credential Manager or macOS Keychain),
   never in `config.json`, backups, exports, logs, or command lines.
-- **Disconnect** calls `POST /oauth2/token/revoke` and removes the credential store entry.
+- **Disconnect** stops the active worker session, calls `POST /oauth2/token/revoke` and removes the
+  credential store entry. Reconnect asks the worker to reload credentials and resets the worker if
+  it cannot confirm within 500 ms.
 - Profile exports strip `config.discord` completely.
 - Channel member lists and avatars are active while a member tile or dial is visible
   and can be switched off in Settings (names/avatars are hidden when `hide_names` is
@@ -68,7 +70,7 @@ No user IDs, tokens, nicknames, avatars, or channel names were kept.
   `media.discordapp.net`), capped at 1 MiB, scaled to 128×128 in RAM (max 64 entries),
   and cleared on disconnect or when no visible key needs them.
 - **Network traffic:** `discord.com` only for OAuth2 exchange, refresh, and revoke;
-  `cdn.discordapp.com` only when member avatars are opted in; all voice control stays
+  `cdn.discordapp.com` only while member avatars are enabled; all voice control stays
   on local IPC.
 
 ## Controls and AKP05E support
@@ -77,12 +79,12 @@ No user IDs, tokens, nicknames, avatars, or channel names were kept.
   - `mute` — toggles confirmed self mute; optional speaking ring (hollow grey while silent, green while speaking).
   - `deafen` — toggles confirmed self deafen.
   - `status` — shows connection/in-channel state and ping (never the channel name).
-  - `member` — AKP05E channel member tile for slot `1..16` (opt-in); shows name or `#N`, local mute state, optional speaking ring and avatar. Pressing toggles local mute (own slot redirects to `SET_VOICE_SETTINGS` to avoid error `4010`).
+  - `member` — “Who's talking” tile for slot `1..16`; shows the speaker's avatar and name in a green ring, or the channel's people when nobody talks. Pressing does nothing; a knob still sets a member's volume. Names and avatars follow the privacy switches above.
 - **Discord dial modes**:
   - `discord_mic` — Discord input volume (0–100%).
   - `discord_output` — Discord output volume (0–200%).
   - `discord_member_volume` — local volume (0–200%) for a member slot, with 50 ms coalescing and 3 s target locking by `user_id`.
 - Per-user mute and volume are always sent in **separate** `SET_USER_VOICE_SETTINGS` frames (`mute` first, verified after 400 ms up to 3 retries).
 - Speaking state is cleared on disconnect, channel leave, `VOICE_STATE_DELETE`, mute, deafen, and suppression.
-- Distinct key states: `Setup` (not configured), `Authorize` (needs auth), `Approve` (waiting in Discord), `Offline`, `Wait…` (connecting), `No data`, `No call`, `Empty`.
+- Distinct key states: `Setup` (not configured), `Authorize` (needs auth), `Approve` (waiting in Discord), `Offline`, `Wait…` (connecting), `Standby` (authorized, no Discord key/dial visible), `Ready`, `No data`, `No call`, `Empty`.
 - Push-to-talk on keys is not implemented yet.
