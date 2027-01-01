@@ -120,17 +120,24 @@ impl Default for AgentsSettings {
 
 /// Settings for the optional Discord IPC integration. Tokens live only in the
 /// system's credential store, never in this file.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct DiscordSettings {
     /// Public application Client ID from the Discord Developer Portal.
     pub client_id: String,
-    /// Opt-in: subscribe to voice channel members and speaking states.
+    /// Subscribe to voice channel members and speaking states.
     pub show_members: bool,
-    /// Opt-in: fetch member avatars (128 px, RAM only, never saved to disk).
+    /// Fetch member avatars (128 px, RAM only, never saved to disk).
     pub show_avatars: bool,
     /// Hide member names and avatars in the editor UI.
     pub hide_names: bool,
+}
+
+// A tile or knob about people is the request for them, so both lists start switched on.
+impl Default for DiscordSettings {
+    fn default() -> Self {
+        Self { client_id: String::new(), show_members: true, show_avatars: true, hide_names: false }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

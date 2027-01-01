@@ -546,7 +546,6 @@ fn to_segment((x, y): (f32, f32), a: (f32, f32), b: (f32, f32)) -> f32 {
 /// A round badge with a microphone or headphones: blurple while on, red and struck through while
 /// off, inside a thick green ring while talking.
 fn draw_voice(image: &mut RgbaImage, voice: Voice) {
-    const PAGE: [u8; 3] = [30, 31, 34];
     const BLURPLE: [u8; 3] = [88, 101, 242];
     const DIMMED: [u8; 3] = [74, 38, 42];
     const RED: [u8; 3] = [242, 63, 67];
@@ -558,7 +557,6 @@ fn draw_voice(image: &mut RgbaImage, voice: Voice) {
     let (badge, ink) = if voice.off { (DIMMED, RED) } else { (BLURPLE, [255; 3]) };
     for py in 0..height as i32 {
         for px in 0..width as i32 {
-            blend(image, px, py, PAGE, 1.0);
             let (x, y) = (px as f32 + 0.5 - cx, py as f32 + 0.5 - cy);
             let out = x.hypot(y);
             blend(image, px, py, badge, radius - out + 0.5);
@@ -567,36 +565,15 @@ fn draw_voice(image: &mut RgbaImage, voice: Voice) {
                 blend(image, px, py, color, size * half - (out - size * 0.43).abs() + 0.5);
             }
             // The drawing is laid out in units of the badge's radius.
-            let p = (x / radius, y / radius);
-            let stroke = |from, to, half: f32| half - to_segment(p, from, to);
-            let mut inside = if voice.headset {
-                let band =
-                    if p.1 <= 0.05 { 0.065 - (p.0.hypot(p.1 - 0.05) - 0.47).abs() } else { -1.0 };
-                let left = stroke((-0.42, 0.12), (-0.42, 0.34), 0.15);
-                let right = stroke((0.42, 0.12), (0.42, 0.34), 0.15);
-                band.max(left).max(right)
-            } else {
-                let cradle =
-                    if p.1 >= -0.02 { 0.06 - (p.0.hypot(p.1 + 0.02) - 0.37).abs() } else { -1.0 };
-                let capsule = stroke((0.0, -0.36), (0.0, -0.02), 0.21);
-                let stem = stroke((0.0, 0.36), (0.0, 0.53), 0.06);
-                let foot = stroke((-0.2, 0.55), (0.2, 0.55), 0.06);
-                capsule.max(cradle).max(stem).max(foot)
-            };
-            if voice.off {
-                let slash = to_segment(p, (0.56, -0.56), (-0.56, 0.56));
-                // The badge shows around the line, so that it reads across the drawing.
-                inside = inside.min(slash - 0.17).max(0.075 - slash);
-            }
+            let inside = glyph((x / radius, y / radius), voice.headset, voice.off);
             blend(image, px, py, ink, inside * radius + 0.5);
         }
     }
 }
 
-/// A round avatar, or the first letter of the name on a blurple disc.
+/// A round avatar, or the outline of a person when there is none.
 fn avatar(
     image: &mut RgbaImage,
-    font: &FontVec,
     person: &deckflux_platform::Person,
     (cx, cy): (f32, f32),
     radius: f32,
@@ -623,12 +600,13 @@ fn avatar(
                 None => [88, 101, 242],
             };
             blend(image, px, py, color, cover);
+            if picture.is_none() {
+                let head = radius * 0.3 - x.hypot(y + radius * 0.2);
+                let body = radius * 0.58 - x.hypot(y - radius * 0.78);
+                let white = head.max(body.min(radius * 0.84 - x.hypot(y))) + 0.5;
+                blend(image, px, py, [255; 3], white.min(cover));
+            }
         }
-    }
-    if picture.is_none() {
-        let letter: String = person.name.trim_start_matches('#').chars().take(1).collect();
-        let letter = letter.to_uppercase();
-        centred(image, font, &letter, radius * 1.3, (cx, cy), radius * 1.6, [255; 3]);
     }
 }
 
@@ -643,33 +621,44 @@ fn ring(image: &mut RgbaImage, (cx, cy): (f32, f32), radius: f32, half: f32, col
     }
 }
 
-/// Whoever talks, large, in a green ring. While nobody does, the people of the channel from the
-/// top down, the last line counting those that did not fit.
-fn draw_people(image: &mut RgbaImage, people: &[deckflux_platform::Person], font: &FontVec) {
-    const PAGE: [u8; 3] = [30, 31, 34];
-    const TALKING: [u8; 3] = [35, 165, 90];
+/// A small red struck-through icon beside a name: headphones when deafened, else a microphone.
+fn silenced_mark(image: &mut RgbaImage, (cx, cy): (f32, f32), half: f32, deaf: bool) {
     const RED: [u8; 3] = [242, 63, 67];
+    let unit = half / 0.65;
+    let reach = half.ceil() as i32 + 1;
+    for py in cy as i32 - reach..=cy as i32 + reach {
+        for px in cx as i32 - reach..=cx as i32 + reach {
+            let p = ((px as f32 + 0.5 - cx) / unit, (py as f32 + 0.5 - cy) / unit);
+            blend(image, px, py, RED, glyph(p, deaf, true) * unit + 0.5);
+        }
+    }
+}
+
+/// Whoever talks, large, in a green ring. While nobody does, the people of the channel from the
+/// top down, the last line counting those that did not fit. Black around, so it floats on the key.
+fn draw_people(image: &mut RgbaImage, people: &[deckflux_platform::Person], font: &FontVec) {
+    const TALKING: [u8; 3] = [35, 165, 90];
     const QUIET: [u8; 3] = [148, 155, 164];
     for pixel in image.pixels_mut() {
-        *pixel = image::Rgba([PAGE[0], PAGE[1], PAGE[2], 255]);
+        *pixel = image::Rgba([0, 0, 0, 255]);
     }
     let (width, height) = (image.width() as f32, image.height() as f32);
     let talking: Vec<_> = people.iter().filter(|p| p.speaking).collect();
-    if let Some(first) = talking.first() {
+    // One person, talking or alone, takes the whole screen.
+    if let Some(first) = talking.first().copied().or((people.len() == 1).then(|| &people[0])) {
         let at = (width / 2.0, height * 0.4);
         let radius = height * 0.29;
-        avatar(image, font, first, at, radius);
-        ring(image, at, radius + height * 0.045, height * 0.025, TALKING);
-        let name = &first.name;
-        centred(
-            image,
-            font,
-            name,
-            height * 0.17,
-            (width / 2.0, height * 0.87),
-            width * 0.94,
-            [255; 3],
-        );
+        avatar(image, first, at, radius);
+        if first.speaking {
+            ring(image, at, radius + height * 0.05, height * 0.028, TALKING);
+        }
+        let (name, size) = fit_line(font, &first.name, height * 0.17, width * 0.9);
+        centred(image, font, &name, size, (width / 2.0, height * 0.87), width * 0.94, [255; 3]);
+        if first.muted || first.deaf {
+            let corner = (width / 2.0 + radius, height * 0.62);
+            ring(image, corner, 0.0, height * 0.14, [0; 3]);
+            silenced_mark(image, corner, height * 0.11, first.deaf);
+        }
         if talking.len() > 1 {
             let more = format!("+{}", talking.len() - 1);
             let corner = (width - height * 0.14, height * 0.13);
@@ -680,25 +669,57 @@ fn draw_people(image: &mut RgbaImage, people: &[deckflux_platform::Person], font
     // Four lines: everyone when there are four or fewer, else three and the count of the rest.
     let shown = if people.len() > 4 { 3 } else { people.len() };
     let line = height / 4.0;
+    let radius = line * 0.44;
+    let (face, mark, size) = (line * 1.1, line * 0.85, line * 0.62);
+    let marks = people.iter().take(shown).any(|p| p.muted || p.deaf);
+    let room = width - face - if marks { mark } else { 0.0 } - line * 0.3;
+    let names: Vec<(String, f32)> =
+        people.iter().take(shown).map(|p| fit_line(font, &p.name, size, room)).collect();
+    // The block of avatars, names and icons sits in the middle of the screen.
+    let longest = names.iter().map(|(n, s)| text_width(font, n, *s)).fold(0.0, f32::max);
+    let block = face + longest + if marks { mark } else { 0.0 };
+    let left = ((width - block) / 2.0).max(line * 0.1);
     let top = (height - line * people.len().min(4) as f32) / 2.0;
-    let radius = line * 0.4;
-    let (left, size) = (line * 1.15, line * 0.62);
-    for (i, person) in people.iter().take(shown).enumerate() {
+    for (i, (person, (name, fitted))) in people.iter().zip(&names).enumerate() {
         let middle = top + line * (i as f32 + 0.5);
-        avatar(image, font, person, (line * 0.58, middle), radius);
-        let room = width - left - if person.muted { line * 0.6 } else { line * 0.15 };
-        let (name, fitted) = fit_line(font, &person.name, size, room);
-        let centre = (left + text_width(font, &name, fitted) / 2.0, middle);
-        let color = if person.muted { QUIET } else { [255; 3] };
-        centred(image, font, &name, fitted, centre, room + 2.0, color);
-        if person.muted {
-            ring(image, (width - line * 0.35, middle), 0.0, line * 0.14, RED);
+        avatar(image, person, (left + radius, middle), radius);
+        let silent = person.muted || person.deaf;
+        let centre = (left + face + text_width(font, name, *fitted) / 2.0, middle);
+        let color = if silent { QUIET } else { [255; 3] };
+        centred(image, font, name, *fitted, centre, room + 2.0, color);
+        if silent {
+            let at = (left + face + longest + mark * 0.6, middle);
+            silenced_mark(image, at, line * 0.36, person.deaf);
         }
     }
     if people.len() > shown {
         let more = format!("+{}", people.len() - shown);
         centred(image, font, &more, size, (width / 2.0, top + line * 3.5), width, QUIET);
     }
+}
+
+/// How far inside the microphone or headphones a point is, struck through when off. The drawing
+/// fits a square from -0.65 to 0.65.
+fn glyph(p: (f32, f32), headset: bool, off: bool) -> f32 {
+    let stroke = |from, to, half: f32| half - to_segment(p, from, to);
+    let inside = if headset {
+        let band = if p.1 <= 0.05 { 0.065 - (p.0.hypot(p.1 - 0.05) - 0.47).abs() } else { -1.0 };
+        let left = stroke((-0.42, 0.12), (-0.42, 0.34), 0.15);
+        let right = stroke((0.42, 0.12), (0.42, 0.34), 0.15);
+        band.max(left).max(right)
+    } else {
+        let cradle = if p.1 >= -0.02 { 0.06 - (p.0.hypot(p.1 + 0.02) - 0.37).abs() } else { -1.0 };
+        let capsule = stroke((0.0, -0.36), (0.0, -0.02), 0.21);
+        let stem = stroke((0.0, 0.36), (0.0, 0.53), 0.06);
+        let foot = stroke((-0.2, 0.55), (0.2, 0.55), 0.06);
+        capsule.max(cradle).max(stem).max(foot)
+    };
+    if !off {
+        return inside;
+    }
+    let slash = to_segment(p, (0.56, -0.56), (-0.56, 0.56));
+    // A gap around the line, so that it reads across the drawing.
+    inside.min(slash - 0.17).max(0.075 - slash)
 }
 
 /// The speaking indicator of other tiles, in the top right corner: a filled green dot and a green
@@ -1555,7 +1576,8 @@ fn crowd(count: usize, talking: bool) -> Overlay {
         name: (*name).into(),
         picture: None,
         speaking: talking && i < 2,
-        muted: i == 1 && !talking,
+        muted: (i == 1 || i == 2) && !talking,
+        deaf: i == 2 && !talking,
     });
     Overlay { people: Some(std::sync::Arc::new(people.collect())), ..Overlay::default() }
 }
@@ -1578,7 +1600,7 @@ fn the_channel_tile_rings_only_a_talker() {
 fn people_samples() {
     let mut sheet = RgbaImage::new(4 * 186, 2 * 122);
     for (row, width) in [112, 176].into_iter().enumerate() {
-        for (i, overlay) in [crowd(6, true), crowd(6, false), crowd(4, false), crowd(1, false)]
+        for (i, overlay) in [crowd(6, true), crowd(6, false), crowd(3, false), crowd(1, false)]
             .into_iter()
             .enumerate()
         {

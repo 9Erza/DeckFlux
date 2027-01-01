@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- "Who's talking" shows avatars (now on unless switched off), centred on black, with an icon beside
+  anyone muted or deafened. A Discord microphone key shows struck-through headphones while you are
+  deafened, and pressing it brings microphone and sound back, as in Discord.
 - The speaking ring follows your voice without the delay that moving mascots caused.
 - A key that opens a web page takes that site's icon when the address is set, unless it has a
   picture of its own. Only the site itself is asked.
