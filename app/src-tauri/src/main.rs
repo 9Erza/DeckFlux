@@ -188,6 +188,12 @@ fn program_icon(path: String) -> Option<String> {
     Some(format!("data:image/png;base64,{}", STANDARD.encode(png.into_inner())))
 }
 
+/// Where the daily copies of the configuration are, to restore profiles from.
+#[tauri::command]
+fn backups_folder(app: State<'_, App>) -> PathBuf {
+    app.lock().path.with_file_name("backups")
+}
+
 /// The Start menu's programs, to pick one for a key.
 #[tauri::command(async)]
 fn installed_programs() -> Vec<deckflux_platform::Installed> {
@@ -349,6 +355,7 @@ fn main() {
             open_programs,
             program_icon,
             installed_programs,
+            backups_folder,
             list_icons,
             read_icon_file,
             open_icons,

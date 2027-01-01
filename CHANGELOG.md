@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Profiles can be brought back from the daily backups in settings.
 - Fixed: the decks only dimmed, instead of going dark, on quit, on a locked computer and when idle.
 - Fixed: the application froze when its window was open and a Program key was on a deck.
 - A program can be picked from the list of installed ones.

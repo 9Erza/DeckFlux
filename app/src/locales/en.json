@@ -396,5 +396,6 @@
   "icons.folder": "Icon sets folder",
   "icons.refresh": "Refresh",
   "fields.installed": "Installed programs",
-  "fields.chooseInstalled": "Choose one…"
+  "fields.chooseInstalled": "Choose one…",
+  "app.restore": "Restore profiles from a backup…"
 }

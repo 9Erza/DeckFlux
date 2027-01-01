@@ -412,9 +412,9 @@
     }
   }
 
-  async function chooseImport() {
+  async function chooseImport(defaultPath) {
     try {
-      const path = await open({ filters: FILES, multiple: false });
+      const path = await open({ filters: FILES, multiple: false, defaultPath });
       if (!path) return;
       const { profiles } = await invoke("read_export", { path });
       incoming = { profiles, effects: effects(profiles) };
@@ -597,7 +597,8 @@
           </label>
           <button onclick={() => invoke("open_logs")}>{t("app.openLogs")}</button>
           <button onclick={exportProfiles}>{t("app.export")}</button>
-          <button onclick={chooseImport}>{t("app.import")}</button>
+          <button onclick={() => chooseImport()}>{t("app.import")}</button>
+          <button onclick={async () => chooseImport(await invoke("backups_folder"))}>{t("app.restore")}</button>
           <button title={t("app.updateHint")} onclick={checkUpdate}>{t("app.checkUpdate")}</button>
           {#if newer}
             <button onclick={() => invoke("open_releases")}>{t("app.updateFound", { version: newer })}</button>

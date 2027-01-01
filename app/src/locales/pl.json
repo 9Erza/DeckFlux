@@ -396,5 +396,6 @@
   "icons.folder": "Folder z ikonami",
   "icons.refresh": "Odśwież",
   "fields.installed": "Zainstalowane programy",
-  "fields.chooseInstalled": "Wybierz…"
+  "fields.chooseInstalled": "Wybierz…",
+  "app.restore": "Przywróć profile z kopii…"
 }
