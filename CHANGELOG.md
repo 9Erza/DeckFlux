@@ -1,13 +1,10 @@
 # Changelog
 
-## Unreleased
-
-- A short window now shrinks the deck in the editor instead of cutting off the knobs.
-
 ## 0.2.0
 
 The first release that is not a pre-release.
 
+- A short window now shrinks the deck in the editor instead of cutting off the knobs.
 - New and duplicated pages get an opening key on the first page, if a key is free.
 - During the night hours a brightness knob or key changes the night level, and the knob says so.
 - A password or token the system refuses to store is no longer written to `config.json` unless

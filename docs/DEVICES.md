@@ -45,7 +45,7 @@ rotated 90° and mirrored both ways. Slots count down each column starting at th
 key's input code is its slot plus one. A key reports its press only, so it cannot be held: use a
 double press. The narrow screen beside the keys is driven as three fields (slots 15 to 17, as on the
 original 293S). Images
-and the clock on the side screen show on the FHOU (checked by the owner). No keep-alive is
+and the clock on the side screen show on the FHOU (I checked this). No keep-alive is
 sent.
 
 To check by hand: every key shows its own image upright, each press lights the matching key in
@@ -61,5 +61,5 @@ has a deck selector when more than one is connected.
 Brightness 0 leaves the backlight lit (seen on both owned decks). `CRT HAN` turns the screens off
 and `CRT DIS` turns them on again; on quit `CRT CLE DC` clears them first. These are what
 [DeckBridge](https://github.com/lukasMega/DeckBridge/pull/332) reports for the 293S, with key
-input still arriving while asleep. Checked by the owner on both decks for Win+L (off, and back after unlock) and quit (off); that
+input still arriving while asleep. I checked both decks for Win+L (off, and back after unlock) and quit (off); that
 report itself does not cover the AKP05E.

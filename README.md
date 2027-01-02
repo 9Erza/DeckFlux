@@ -4,7 +4,7 @@
 
 # DeckFlux
 
-**Free, open-source software for affordable macro decks.**
+**Free, open-source software for affordable macro decks, for Windows and macOS.**
 
 Keys, knobs, touch strips and side screens, live tiles, OBS Studio, Discord and AI tool tiles in one
 small desktop application. No account, no subscription, no telemetry, and it works offline.
@@ -12,6 +12,7 @@ small desktop application. No account, no subscription, no telemetry, and it wor
 [**English**](README.md) · [Polski](README.pl.md)
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square)
+![macOS](https://img.shields.io/badge/macOS-in%20testing-DBAB09?style=flat-square&logo=apple&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-Tauri%202-B7410E?style=flat-square)
 [![CI](https://github.com/9Erza/DeckFlux/actions/workflows/ci.yml/badge.svg)](https://github.com/9Erza/DeckFlux/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-2EA44F?style=flat-square)](LICENSE)
@@ -25,7 +26,7 @@ small desktop application. No account, no subscription, no telemetry, and it wor
 
 [**Website**](https://erza.studio/deckflux/) · [Release notes](https://github.com/9Erza/DeckFlux/releases/tag/v0.2.0) · [Changelog](CHANGELOG.md) · [User guide](docs/GUIDE.md)
 
-Made by [**Erza Studio**](https://erza.studio/): see the other apps there.
+I make DeckFlux at [**Erza Studio**](https://erza.studio/). My other apps are there too.
 
 [![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/9erza)
 
@@ -40,6 +41,16 @@ Made by [**Erza Studio**](https://erza.studio/): see the other apps there.
 Cheaper decks such as the AJAZZ AKP05E or the 15-key decks on Mirabox 293S hardware (FHOU) are good
 hardware with weak software. DeckFlux is an open-source alternative to Stream Deck software made for
 them. You choose what each key, knob and screen does, and it runs from the tray.
+
+## Windows, macOS and Linux
+
+I have been writing DeckFlux for Windows and macOS from the start.
+
+| System | Status |
+|--------|--------|
+| Windows 10 and 11 (64-bit) | Released. |
+| macOS | No release yet. It is in testing: the code builds and passes its tests in CI. |
+| Linux | Planned for later, not for now. |
 
 ## What it does
 
@@ -87,14 +98,13 @@ own GIF:
 | AJAZZ AKP05E | Screens and input checked on Windows 11. |
 | FHOU 15-key deck (Mirabox 293S hardware) | Key images and the screen beside the keys checked. Key presses are not yet confirmed by hand. |
 
-Only these two have been tested, because they are the only ones the author owns. Other Stream Deck-style
+I have only tested these two, because they are the ones I own. Other Stream Deck-style
 devices, especially clones and other revisions of these two, could work in theory, but DeckFlux
 recognises only the USB ids in [docs/DEVICES.md](docs/DEVICES.md), so a new one has to be added first.
 Have another deck? [Open an issue](https://github.com/9Erza/DeckFlux/issues) with its name and USB id
-and support can follow. Elgato devices are not supported, and it is hard to say how much work they need.
+and I can add support. I do not support Elgato devices yet, and I cannot say how much work they need.
 Several features have only automated tests behind them; [docs/STATUS.md](docs/STATUS.md) lists what
-still needs a check by hand. macOS builds in CI but has never been run, so there is no macOS
-installer. Linux is not supported.
+still needs a check by hand.
 
 ## Install
 
@@ -148,6 +158,9 @@ The core is written in Rust, the window with Tauri 2 and Svelte 5.
 
 ## Built with AI assistance
 
+Several AI tools, agents and models helped me build DeckFlux, among other things with code, finding
+and fixing bugs, testing and benchmarks:
+
 - Claude Code: Sonnet 5.6, Opus 5.6
 - Codex: Astra 6.3
 - Antigravity: Helium, Hydrogen, Carbon
@@ -161,8 +174,8 @@ agents must follow [AGENTS.md](AGENTS.md).
 
 ## Support
 
-DeckFlux is a personal, non-commercial project. If it is useful to you, you can
-[buy the author a coffee](https://buymeacoffee.com/9erza).
+DeckFlux is my personal, non-commercial project. If it is useful to you, you can
+[buy me a coffee](https://buymeacoffee.com/9erza).
 
 ## License
 

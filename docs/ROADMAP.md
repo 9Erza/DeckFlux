@@ -1,6 +1,6 @@
 # Roadmap
 
-What the owner asked for on 2027-01-01, in the order to build it. Each stage ends in `main` with
+What I want built next (as of 2027-01-01), in order. Each stage ends in `main` with
 passing CI. Update this file as stages land; move finished items to [STATUS.md](STATUS.md) or the
 [changelog](../CHANGELOG.md).
 

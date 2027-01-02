@@ -6,7 +6,7 @@ DeckFlux runs on Windows. Polish and English are built in; the language is picke
 
 1. Quit the program that came with your deck. Only one program can drive it.
 2. Start DeckFlux and tick what you want: music, everyday work, calls, OBS, AI tools, Discord.
-   The first key (top left) links to the author's support page; change or delete it like any other.
+   The first key (top left) links to my support page; change or delete it like any other.
 3. The chosen sets fill free keys. Knobs, the touch strip (AJAZZ AKP05E) and the side screens
    (15-key Mirabox 293S decks) get a clock, readings and what is playing.
 

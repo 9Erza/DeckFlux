@@ -10,7 +10,7 @@ hand with that tag. Check and publish the draft it makes.
 
 ## Check by hand
 
-Seen working by the owner: both decks draw their screens, and the clock on the FHOU side screen
+I have seen these work: both decks draw their screens, and the clock on the FHOU side screen
 shows the right time. Nothing below has been confirmed by hand yet.
 
 FHOU deck:
@@ -31,7 +31,7 @@ AKP05E and the computer:
    roughly, and their captions are readable on both decks.
 7. The reworked editor looks and feels right.
 
-Added 2026-12-31 in the cloud. On 2027-01-01 the readings behind them answered on the owner's
+Added 2026-12-31 in the cloud. On 2027-01-01 the readings behind them answered on my
 Windows 11 computer (weather, website status, JSON value, command output, now playing, memory,
 drive, uptime, graphics card), but nobody has looked at the tiles on a deck. On its AMD card the
 driver reports no power, and CPU temperature shows "-" without LibreHardwareMonitor. The first
@@ -51,7 +51,7 @@ Still to check:
 New on 2027-01-01, to check:
 
 1. Choosing a program for a key (Browse) puts its icon on the key.
-2. Seen by the owner: both decks turn off on quit and on Win+L, and come back after unlocking.
+2. I have seen this: both decks turn off on quit and on Win+L, and come back after unlocking.
    Still to check: the idle time, and that the first press then only wakes the deck.
 3. A profile set to follow a program on one deck leaves the other alone.
 4. "Icon sets folder" in the icon picker opens the folder; pictures put there show up after Refresh.
@@ -102,13 +102,13 @@ Checked by tests and on this computer, not yet by hand on the decks:
 - OBS meter subscriptions follow visible meters, speaking rings and the active volume dial. The tray
   figures with live keys were measured after this change (see ARCHITECTURE.md).
 
-Now playing, checked on 2027-01-01 against the owner's paused Spotify through Windows media
+Now playing, checked on 2027-01-01 against my paused Spotify through Windows media
 sessions: program name "Spotify" and its 128 px icon, title, artist, position and length (101963 of
 216140 ms), 160 px album art, and seeking one dial step forward and back while paused (position
 restored). The new formats (album art, text, ring with time, artist and time line, program icon)
 were generated as PNG samples at 120x120 and 176x112 and looked at; tests cover the drawn title,
 progress and scrolling. Not yet checked by hand or live: play/pause and next/previous presses (the
-owner's Spotify was paused and was not started), a browser video with a timeline or without one,
+my Spotify was paused and was not started), a browser video with a timeline or without one,
 a session without a timeline, two programs playing with a chosen source, the four-tick scrolling
 on a physical deck, and the editor screen for the new style options.
 
@@ -177,7 +177,7 @@ Added on 2027-01-01 and not yet tried by hand:
 
 ## Asked for and not built yet
 
-Checked against the owner's requests on 2027-01-01:
+Checked against my requests on 2027-01-01:
 
 - Strip-wide widgets on the AKP05E (now playing bar, VU meter, status).
 - Push-to-talk for Discord on the AKP05E keys.
@@ -217,7 +217,7 @@ Checked against the owner's requests on 2027-01-01:
     cannot keep publishing or survive Disconnect.
   - Imported payloads with odd shapes are skipped instead of crashing the import, and errors are
     shown inside the welcome/tour dialogs too.
-- Owner decisions from the stabilization review (2027-01-01), all in place:
+- My decisions from the stabilization review (2027-01-01), all in place:
   - A brightness turn at night changes the night level.
   - New and duplicated pages get an opener key on the first free key of the first page.
   - The editor shows a sequence's pauses plus waits. Nested sequences, toggles, dials and live
