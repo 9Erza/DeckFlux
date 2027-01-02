@@ -68,7 +68,7 @@ The core imports no Tauri, operating system or HID library.
 - **The OBS password, the Home Assistant token and the Discord OAuth2 tokens live in the system's
   credential store** (Credential Manager, Keychain; crate `keyring`, MIT/Apache), not in
   `config.json`. A file from an earlier version is moved over at start and its backups are cleaned.
-  Where the store refuses, Settings says so and they are written to the file only with the owner's
+  Where the store refuses, Settings says so and they are written to the file only with the user's
   consent (`plain_secrets`); config files are private to the user on Unix (`0600`).
 - **Discord Desktop** ([DISCORD.md](DISCORD.md)) connects over local IPC (`\\?\pipe\discord-ipc-*`
   on Windows, Unix sockets elsewhere) using OAuth2 Authorization Code + PKCE (`S256`) as a public
@@ -138,7 +138,7 @@ private working set of the application and its WebView2 processes; CPU is a shar
 over 30 seconds after start-up had settled. Handles and threads sum the same processes.
 
 The tray and on-screen deck rows were measured again after the stabilization changes. The static
-tray case had the owner's ten ordinary keys. The live case had ten keys (clock with seconds, CPU,
+tray case had my ten ordinary keys. The live case had ten keys (clock with seconds, CPU,
 memory, disk and graphics card tiles, now playing for a paused Spotify session, timer, counter,
 download and upload tiles) and one volume dial mode. The on-screen deck row had the same live keys
 in a 32-key window. The window opened and closed, editor and older static on-screen deck rows were

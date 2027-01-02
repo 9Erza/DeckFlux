@@ -4,7 +4,7 @@
 
 # DeckFlux
 
-**Darmowy program o otwartym kodzie do niedrogich decków z przyciskami.**
+**Darmowy program o otwartym kodzie do niedrogich decków z przyciskami, na Windows i macOS.**
 
 Klawisze, pokrętła, paski dotykowe i boczne ekrany, kafelki na żywo, OBS Studio, Discord i kafelki
 narzędzi AI w jednej małej aplikacji. Bez konta, subskrypcji i telemetrii, działa bez internetu.
@@ -12,6 +12,7 @@ narzędzi AI w jednej małej aplikacji. Bez konta, subskrypcji i telemetrii, dzi
 [English](README.md) · [**Polski**](README.pl.md)
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square)
+![macOS](https://img.shields.io/badge/macOS-w%20testach-DBAB09?style=flat-square&logo=apple&logoColor=white)
 ![Rust](https://img.shields.io/badge/Rust-Tauri%202-B7410E?style=flat-square)
 [![CI](https://github.com/9Erza/DeckFlux/actions/workflows/ci.yml/badge.svg)](https://github.com/9Erza/DeckFlux/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-GPL--3.0--or--later-2EA44F?style=flat-square)](LICENSE)
@@ -25,7 +26,7 @@ narzędzi AI w jednej małej aplikacji. Bez konta, subskrypcji i telemetrii, dzi
 
 [**Strona**](https://erza.studio/deckflux/) · [Opis wydania](https://github.com/9Erza/DeckFlux/releases/tag/v0.2.0) · [Lista zmian](CHANGELOG.pl.md) · [Instrukcja (EN)](docs/GUIDE.md)
 
-Projekt [**Erza Studio**](https://erza.studio/). Zajrzyj tam po inne aplikacje.
+DeckFlux tworzę w [**Erza Studio**](https://erza.studio/). Są tam też moje inne aplikacje.
 
 [![Postaw mi kawę](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/9erza)
 
@@ -41,6 +42,16 @@ Tańsze decki, takie jak AJAZZ AKP05E albo 15-klawiszowe urządzenia na sprzęci
 to dobry sprzęt ze słabym programem. DeckFlux to otwarta alternatywa dla oprogramowania Stream Deck,
 zrobiona właśnie dla nich. Ustawiasz, co robi każdy klawisz, pokrętło i ekran, a program działa w
 zasobniku.
+
+## Windows, macOS i Linux
+
+DeckFlux od początku piszę pod Windows i macOS.
+
+| System | Stan |
+|--------|------|
+| Windows 10 i 11 (64-bit) | Wydany. |
+| macOS | Nie ma jeszcze wydania. Trwają testy: kod buduje się i przechodzi testy w CI. |
+| Linux | W dalszych planach, nie na teraz. |
 
 ## Co potrafi
 
@@ -87,14 +98,13 @@ własny GIF:
 | AJAZZ AKP05E | Ekrany i wejścia sprawdzone na Windows 11. |
 | 15-klawiszowy deck FHOU (sprzęt Mirabox 293S) | Obrazy na klawiszach i boczny ekran sprawdzone. Naciśnięcia klawiszy nie są jeszcze potwierdzone ręcznie. |
 
-Przetestowane są tylko te dwa, bo tylko takie ma autor. Inne urządzenia typu Stream Deck, zwłaszcza
+Testuję tylko na tych dwóch, bo takie posiadam. Inne urządzenia typu Stream Deck, zwłaszcza
 klony i inne rewizje tych dwóch, w teorii mogą działać, ale DeckFlux rozpoznaje tylko identyfikatory
 USB z [docs/DEVICES.md](docs/DEVICES.md), więc nowe trzeba najpierw dodać. Masz inny deck?
-[Zgłoś go](https://github.com/9Erza/DeckFlux/issues) z nazwą i identyfikatorem USB, a wsparcie można
-dopisać. Urządzenia Elgato nie są obsługiwane i trudno powiedzieć, ile by to wymagało.
+[Zgłoś go](https://github.com/9Erza/DeckFlux/issues) z nazwą i identyfikatorem USB, a mogę dopisać
+wsparcie. Urządzeń Elgato jeszcze nie obsługuję i nie wiem, ile by to wymagało.
 Część funkcji ma tylko testy automatyczne; [docs/STATUS.md](docs/STATUS.md) wymienia to, co czeka na
-ręczne sprawdzenie. Wersja na macOS buduje się w CI, ale nikt jej nie uruchamiał, więc nie ma
-instalatora. Linux nie jest obsługiwany.
+ręczne sprawdzenie.
 
 ## Instalacja
 
@@ -117,6 +127,9 @@ oraz pytanie narzędzi AI o limity, gdy ich kafelek jest widoczny.
 
 ## Pomoc AI przy tworzeniu
 
+W budowie DeckFlux asystuje mi kilka narzędzi, agentów i modeli AI, między innymi przy kodzie,
+szukaniu i naprawianiu błędów, testach i benchmarkach:
+
 - Claude Code: Sonnet 5.6, Opus 5.6
 - Codex: Astra 6.3
 - Antigravity: Helium, Hydrogen, Carbon
@@ -124,8 +137,8 @@ oraz pytanie narzędzi AI o limity, gdy ich kafelek jest widoczny.
 
 ## Wsparcie
 
-DeckFlux to osobisty, niekomercyjny projekt. Jeśli się przydaje, możesz
-[postawić autorowi kawę](https://buymeacoffee.com/9erza).
+DeckFlux to mój osobisty, niekomercyjny projekt. Jeśli Ci się przydaje, możesz
+[postawić mi kawę](https://buymeacoffee.com/9erza).
 
 ## Licencja
 
