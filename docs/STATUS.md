@@ -1,6 +1,6 @@
 # Status and next steps
 
-Last updated 2027-01-01. The current release is `v0.2.0`, Windows only; its changes are in the
+Last updated 2027-01-01. The current release is `v0.2.0`, for Windows (macOS is in testing); its changes are in the
 [changelog](../CHANGELOG.md). What to build next is in
 [ROADMAP.md](ROADMAP.md).
 
