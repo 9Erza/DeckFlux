@@ -28,7 +28,7 @@ small desktop application. No account, no subscription, no telemetry, and it wor
 
 I make DeckFlux at [**Erza Studio**](https://erza.studio/). My other apps are there too.
 
-[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/9erza)
+[![Buy me a coffee](https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=☕&slug=9Erza&button_colour=BD5CF5&font_colour=ffffff&font_family=Cookie&outline_colour=000000&coffee_colour=FFDD00)](https://buymeacoffee.com/9Erza)
 
 <a href="docs/images/en/ajazz.png"><img src="docs/images/en/ajazz.png" alt="The DeckFlux editor with an AJAZZ AKP05E: keys, AI tool tiles, a touch strip and four knobs" width="100%"></a>
 
