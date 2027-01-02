@@ -28,7 +28,7 @@ narzędzi AI w jednej małej aplikacji. Bez konta, subskrypcji i telemetrii, dzi
 
 DeckFlux tworzę w [**Erza Studio**](https://erza.studio/). Są tam też moje inne aplikacje.
 
-[![Postaw mi kawę](https://img.shields.io/badge/Buy%20me%20a%20coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/9erza)
+[![Postaw mi kawę](https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=☕&slug=9Erza&button_colour=BD5CF5&font_colour=ffffff&font_family=Cookie&outline_colour=000000&coffee_colour=FFDD00)](https://buymeacoffee.com/9Erza)
 
 <a href="docs/images/pl/ajazz.png"><img src="docs/images/pl/ajazz.png" alt="Edytor DeckFlux z AJAZZ AKP05E: klawisze, kafelki AI, pasek dotykowy i cztery pokrętła" width="100%"></a>
 
